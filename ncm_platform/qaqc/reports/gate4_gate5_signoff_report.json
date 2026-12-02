@@ -1,0 +1,120 @@
+{
+  "gate": "GATE_4_AND_GATE_5_PRODUCTION_SIGNOFF",
+  "verdict": "PASS",
+  "daemon_url": "http://127.0.0.1:8765",
+  "memory_gb_before": 1.4938,
+  "memory_gb_after": 1.4938,
+  "leakage_audit": {
+    "leakage_count": 0,
+    "leaking_files": []
+  },
+  "gate4_runtime_hardening": {
+    "stress_calls": 130,
+    "daemon_5xx_errors": 0,
+    "http_404_ok": true,
+    "http_422_ok": true,
+    "sandbox_containment_ok": true
+  },
+  "gate5_benchmark_signoff": {
+    "multi_domain_tasks": 48,
+    "multi_domain_ast_rate": 1.0,
+    "multi_domain_pass_rate": 1.0,
+    "per_domain": {
+      "data": {
+        "tasks": 6,
+        "ast_valid": 6,
+        "passed": 6,
+        "ast_rate": 1.0,
+        "pass_rate": 1.0,
+        "median_latency_ms": 2542.61
+      },
+      "godot_4_7": {
+        "tasks": 6,
+        "ast_valid": 6,
+        "passed": 6,
+        "ast_rate": 1.0,
+        "pass_rate": 1.0,
+        "median_latency_ms": 907.19
+      },
+      "grid": {
+        "tasks": 6,
+        "ast_valid": 6,
+        "passed": 6,
+        "ast_rate": 1.0,
+        "pass_rate": 1.0,
+        "median_latency_ms": 1029.93
+      },
+      "java_core": {
+        "tasks": 6,
+        "ast_valid": 6,
+        "passed": 6,
+        "ast_rate": 1.0,
+        "pass_rate": 1.0,
+        "median_latency_ms": 2100.12
+      },
+      "matlab_sim": {
+        "tasks": 6,
+        "ast_valid": 6,
+        "passed": 6,
+        "ast_rate": 1.0,
+        "pass_rate": 1.0,
+        "median_latency_ms": 584.39
+      },
+      "scimath": {
+        "tasks": 6,
+        "ast_valid": 6,
+        "passed": 6,
+        "ast_rate": 1.0,
+        "pass_rate": 1.0,
+        "median_latency_ms": 1112.35
+      },
+      "web_js": {
+        "tasks": 6,
+        "ast_valid": 6,
+        "passed": 6,
+        "ast_rate": 1.0,
+        "pass_rate": 1.0,
+        "median_latency_ms": 829.18
+      },
+      "web_ui": {
+        "tasks": 6,
+        "ast_valid": 6,
+        "passed": 6,
+        "ast_rate": 1.0,
+        "pass_rate": 1.0,
+        "median_latency_ms": 2390.12
+      }
+    },
+    "core_mbpp25": {
+      "tasks": 25,
+      "ast_rate": 1.0,
+      "pass_rate": 0.72,
+      "median_latency_ms": 2043.85
+    },
+    "fim_infill": {
+      "calls": 15,
+      "ast_valid": 15,
+      "passed": 9,
+      "median_latency_ms": 564.96
+    },
+    "mcp_bridge_live": {
+      "all_ok": true,
+      "web_ui_required_selector_passed": true,
+      "infill_passed": true
+    },
+    "logic_reasoner_30": {
+      "tasks": 30,
+      "ast_valid": 30,
+      "passed": 27,
+      "pass_rate": 0.9,
+      "median_latency_ms": 1550.14
+    },
+    "openai_compatibility": {
+      "all_ok": true,
+      "model_count": 22,
+      "logprobs_mc_accuracy": 0.75,
+      "chat_natural_code_passed": true
+    },
+    "overall_benchmark_ast_rate": 1.0
+  }
+}

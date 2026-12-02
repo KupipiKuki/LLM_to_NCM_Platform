@@ -1,0 +1,429 @@
+from contextlib import asynccontextmanager
+import os
+import re
+import time
+import uuid
+from typing import Dict, List, Optional, Tuple, Union
+
+from fastapi import Body, FastAPI, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from runtime.engine.inference import NCMInferenceEngine, WindowExceededError
+from runtime.engine.loader import NCMModelRegistry
+from runtime.server.api_ensemble_route import create_ensemble_router
+from runtime.telemetry.knowledge_db import NCMKnowledgeDB
+
+
+class GenerateRequest(BaseModel):
+    expert: str = Field(..., description="Specialist name from registry (e.g., 'core', 'scimath', 'godot_4_7', 'web_ui').")
+    header: str = Field(..., min_length=1, description="Function signature + docstring / doc-comment.")
+    unit_tests: List[str] = Field(default_factory=list, description="Inline assert statements for sandbox verification.")
+    required_selectors: Optional[List[str]] = Field(default=None, description="Optional CSS selectors for web_ui verification.")
+    num_candidates: int = Field(default=4, ge=1, le=8)
+    temperature: Optional[float] = Field(default=None, ge=0.0, le=1.5)
+    enable_branching: bool = Field(default=True)
+
+
+class InfillRequest(BaseModel):
+    expert: str = Field(..., description="Specialist name from registry.")
+    prefix_code: str = Field(..., description="Exact code preceding the masked block.")
+    suffix_code: str = Field(..., description="Exact code following the masked block.")
+    unit_tests: List[str] = Field(default_factory=list)
+    num_candidates: int = Field(default=4, ge=1, le=8)
+    temperature: Optional[float] = Field(default=None, ge=0.0, le=1.5)
+
+
+class CodeResponse(BaseModel):
+    code: str
+    ast_valid: bool
+    tests_passed: bool
+    error: Optional[str] = None
+    entropy_score: float
+    branched_to: Optional[str] = None
+    latency_ms: float
+    candidate_index: int
+    pool_id: str = "default"
+
+
+class ReloadRequest(BaseModel):
+    expert: Optional[str] = Field(
+        default=None,
+        description="Optional single expert name to hot-swap without reloading the shared backbone.",
+    )
+
+
+class OpenAICompletionRequest(BaseModel):
+    model: str = Field(default="ncm-auto")
+    prompt: Union[str, List[str]]
+    max_tokens: Optional[int] = Field(default=160, ge=0, le=512)
+    temperature: Optional[float] = Field(default=0.0, ge=0.0, le=2.0)
+    top_p: Optional[float] = Field(default=0.95, ge=0.0, le=1.0)
+    n: int = Field(default=1, ge=1, le=16)
+    stop: Optional[Union[str, List[str]]] = None
+    echo: bool = False
+    logprobs: Optional[int] = Field(default=None, ge=0, le=20)
+
+
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
+
+class OpenAIChatRequest(BaseModel):
+    model: str = Field(default="ncm-auto")
+    messages: List[ChatMessage]
+    max_tokens: Optional[int] = Field(default=256, ge=1, le=512)
+    temperature: Optional[float] = Field(default=0.0, ge=0.0, le=2.0)
+    top_p: Optional[float] = Field(default=0.95, ge=0.0, le=1.0)
+    n: int = Field(default=1, ge=1, le=16)
+    stop: Optional[Union[str, List[str]]] = None
+
+
+def _should_log_telemetry(request: Request, db: Optional[NCMKnowledgeDB]) -> bool:
+    if db is None:
+        return False
+    if os.environ.get("NCM_BENCHMARK_MODE", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    hdr_val = request.headers.get("X-NCM-No-Log", "").strip().lower()
+    return hdr_val not in ("1", "true", "yes")
+
+
+def _frame_chat_prompt(messages: List[ChatMessage], model: str) -> Tuple[str, str, str]:
+    """Frames free-form chat instructions into header-anchored code or structured QA prompts."""
+    raw_text = "\n".join(m.content.strip("\r\n") for m in messages if m.content and m.content.strip()).strip()
+    if not raw_text:
+        return model, raw_text, ""
+
+    # Strip a single outer markdown code fence when harnesses wrap raw code prompts
+    fence_m = re.match(r"^\s*```[a-zA-Z0-9_+-]*\n([\s\S]*?)\n```\s*$", raw_text)
+    if fence_m:
+        raw_text = fence_m.group(1).strip("\r\n")
+
+    # Structured QA/logic prompt stays unframed
+    if any(tok in raw_text for tok in ("Question:", "Premise 1:", "Reasoning:", "Answer:")):
+        return model, raw_text, ""
+
+    # Raw code declaration (including HumanEval/EvalPlus import, comment, or decorator prefixes) or markup
+    if re.match(
+        r"^\s*(?:from\s+|import\s+|#|@|package\s+|//|/\*|export\s+|def\s+|async\s+def\s+|class\s+|function\s+|public\s+|func\s+|<!--|<div\b|<section\b|<nav\b|<article\b|<aside\b)",
+        raw_text,
+    ) or re.search(
+        r"(?:^|\n)\s*(?:async\s+def|def|class|function|public\s+(?:static|class)|func)\s+\w+",
+        raw_text,
+    ):
+        hdr = raw_text.rstrip() + "\n"
+        return model, hdr, hdr
+
+    low = raw_text.lower()
+    padded_low = f" {low} "
+    sig_m = re.search(r"`([a-zA-Z_]\w*\s*\([^)]*\))`", raw_text)
+    is_code_ask = sig_m is not None or any(
+        kw in low
+        for kw in ("write a python", "python function", "write a function", "javascript function", "pandas", "numpy", "method ")
+    )
+    if is_code_ask:
+        sig = sig_m.group(1) if sig_m else "solution(*args)"
+        if "javascript" in low or " js " in padded_low:
+            hdr = f"/** {raw_text} */\nfunction {sig} {{\n"
+        else:
+            clean_doc = raw_text.replace('"""', "'''")
+            hdr = f'def {sig}:\n    """{clean_doc}"""\n'
+        return model, hdr, hdr
+
+    # Free-form natural-language reasoning / multiple-choice QA
+    suffix = "\nAnswer:" if (re.search(r"\bA\.\s+", raw_text) and re.search(r"\bB\.\s+", raw_text)) else "\nReasoning:"
+    return model, raw_text + suffix, ""
+
+
+def create_app(
+    registry_path: Optional[str] = None,
+    knowledge_db_path: Optional[str] = None,
+    skip_missing_experts: bool = False,
+) -> FastAPI:
+    reg_file = registry_path or os.environ.get("NCM_REGISTRY_PATH", "config/registry.json")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        registry = NCMModelRegistry(registry_path=reg_file)
+        registry.load_all(skip_missing_experts=skip_missing_experts)
+        app.state.registry = registry
+        app.state.engine = NCMInferenceEngine(registry)
+
+        db_path = (
+            knowledge_db_path
+            or os.environ.get("NCM_KNOWLEDGE_DB")
+            or registry.raw_registry.get("knowledge_db_path")
+        )
+        app.state.knowledge_db = NCMKnowledgeDB(db_path) if db_path else None
+
+        # Warm up CUDA kernels & Python sandbox once at startup to eliminate 15-20s first-request spike
+        if registry.experts:
+            try:
+                from runtime.engine.verifiers import verify_python_candidates_batch
+                first_exp = next(iter(registry.experts.keys()))
+                warm_hdr = "def _ncm_warmup(x):\n    \"\"\"Warmup.\"\"\""
+                warm_cond = app.state.engine.pack_header_condition(first_exp, warm_hdr, num_candidates=1)
+                app.state.engine.generate_candidates(first_exp, warm_cond, temperature=0.0, enable_branching=False)
+                verify_python_candidates_batch(["def _w(): return 1"], ["assert _w() == 1"])
+            except Exception:
+                pass
+        yield
+
+    app = FastAPI(
+        title="NCM Multi-Pool Specialist Inference Runtime",
+        version="2.5.0",
+        lifespan=lifespan,
+    )
+    app.include_router(
+        create_ensemble_router(
+            get_engine=lambda: getattr(app.state, "engine", None),
+            get_db=lambda: getattr(app.state, "knowledge_db", None),
+            should_log_fn=_should_log_telemetry,
+        )
+    )
+
+    @app.get("/health")
+    def health() -> Dict:
+        reg: NCMModelRegistry = app.state.registry
+        return {
+            "status": "ok",
+            "device": reg.device,
+            "loaded_pools": list(reg.pools.keys()),
+            "loaded_experts": list(reg.experts.keys()),
+            "memory_gb": round(reg.get_memory_footprint_gb(), 4),
+        }
+
+    @app.post("/v1/ncm/reload")
+    def reload_models(req: Optional[ReloadRequest] = Body(default=None)) -> Dict:
+        reg: NCMModelRegistry = app.state.registry
+        try:
+            if req and req.expert:
+                reg.load_single_expert(req.expert, skip_missing_experts=skip_missing_experts)
+            else:
+                reg.load_all(skip_missing_experts=skip_missing_experts)
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return {
+            "status": "reloaded",
+            "reloaded_expert": req.expert if (req and req.expert) else "all",
+            "device": reg.device,
+            "loaded_pools": list(reg.pools.keys()),
+            "loaded_experts": list(reg.experts.keys()),
+            "memory_gb": round(reg.get_memory_footprint_gb(), 4),
+        }
+
+    @app.get("/v1/ncm/roster")
+    def get_roster() -> Dict:
+        reg: NCMModelRegistry = app.state.registry
+        return {
+            "memory_gb": round(reg.get_memory_footprint_gb(), 4),
+            "pools": {
+                pid: {
+                    "seq_len": p.vq_config.seq_len,
+                    "vocab_size": p.vq_config.vocab_size,
+                    "scales": list(p.vq_config.scales),
+                    "description": p.description,
+                }
+                for pid, p in reg.pools.items()
+            },
+            "experts": {
+                name: {
+                    "pool": spec.pool_id,
+                    "verifier": spec.verifier_type,
+                    "default_temperature": spec.default_temperature,
+                    "fallback_expert": spec.fallback_expert,
+                    "description": spec.description,
+                }
+                for name, spec in reg.experts.items()
+            },
+        }
+
+    @app.post("/v1/ncm/generate", response_model=CodeResponse)
+    def generate_function(req: GenerateRequest, request: Request) -> CodeResponse:
+        engine: NCMInferenceEngine = app.state.engine
+        db: Optional[NCMKnowledgeDB] = app.state.knowledge_db
+        try:
+            resolved_expert = engine.resolve_expert_name(req.expert, req.header)
+            cond = engine.pack_header_condition(resolved_expert, req.header, num_candidates=req.num_candidates)
+            res = engine.generate_candidates(
+                expert_name=resolved_expert,
+                cond_tokens=cond,
+                unit_tests=req.unit_tests,
+                temperature=req.temperature,
+                enable_branching=req.enable_branching,
+                required_selectors=req.required_selectors,
+            )
+            if _should_log_telemetry(request, db):
+                db.log_invocation(
+                    expert=resolved_expert,
+                    pool_id=res.pool_id,
+                    header=req.header,
+                    code=res.code,
+                    ast_valid=res.ast_valid,
+                    tests_passed=res.tests_passed,
+                    error=res.error,
+                    entropy_score=res.entropy_score,
+                    branched_to=res.branched_to,
+                    latency_ms=res.latency_ms,
+                    unit_tests=req.unit_tests,
+                )
+            return CodeResponse(**res.__dict__)
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except WindowExceededError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    @app.post("/v1/ncm/infill", response_model=CodeResponse)
+    def infill_block(req: InfillRequest, request: Request) -> CodeResponse:
+        engine: NCMInferenceEngine = app.state.engine
+        db: Optional[NCMKnowledgeDB] = app.state.knowledge_db
+        try:
+            resolved_expert = engine.resolve_expert_name(req.expert, req.prefix_code)
+            cond = engine.pack_infill_condition(
+                expert_name=resolved_expert,
+                prefix_code=req.prefix_code,
+                suffix_code=req.suffix_code,
+                num_candidates=req.num_candidates,
+            )
+            res = engine.generate_candidates(
+                expert_name=resolved_expert,
+                cond_tokens=cond,
+                unit_tests=req.unit_tests,
+                temperature=req.temperature,
+            )
+            if _should_log_telemetry(request, db):
+                db.log_invocation(
+                    expert=resolved_expert,
+                    pool_id=res.pool_id,
+                    header=req.prefix_code,
+                    code=res.code,
+                    ast_valid=res.ast_valid,
+                    tests_passed=res.tests_passed,
+                    error=res.error,
+                    entropy_score=res.entropy_score,
+                    branched_to=res.branched_to,
+                    latency_ms=res.latency_ms,
+                    unit_tests=req.unit_tests,
+                )
+            return CodeResponse(**res.__dict__)
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except WindowExceededError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    @app.get("/v1/models")
+    def list_openai_models() -> Dict:
+        reg: NCMModelRegistry = app.state.registry
+        now = int(time.time())
+        model_ids = ["ncm-auto", "ncm-base"] + [f"ncm-{name}" for name in reg.experts.keys()]
+        return {
+            "object": "list",
+            "data": [{"id": mid, "object": "model", "created": now, "owned_by": "ncm-platform"} for mid in model_ids],
+        }
+
+    @app.post("/v1/completions")
+    def openai_completions(req: OpenAICompletionRequest) -> Dict:
+        engine: NCMInferenceEngine = app.state.engine
+        prompts = [req.prompt] if isinstance(req.prompt, str) else list(req.prompt)
+        stops = [req.stop] if isinstance(req.stop, str) else req.stop
+        choices = []
+        prompt_tokens = 0
+        completion_tokens = 0
+        try:
+            choice_idx = 0
+            for p in prompts:
+                res = engine.openai_complete(
+                    model_name=req.model,
+                    prompt=p,
+                    max_tokens=160 if req.max_tokens is None else req.max_tokens,
+                    temperature=0.0 if req.temperature is None else req.temperature,
+                    top_p=0.95 if req.top_p is None else req.top_p,
+                    n=req.n,
+                    stop=stops,
+                    echo=req.echo,
+                    logprobs=req.logprobs,
+                )
+                texts = res.get("texts") or [res["text"]]
+                finish_reasons = res.get("finish_reasons") or [res["finish_reason"]] * len(texts)
+                logprobs_list = res.get("logprobs_list") or [res.get("logprobs")] * len(texts)
+                for txt, fr, lp in zip(texts, finish_reasons, logprobs_list):
+                    choices.append({
+                        "index": choice_idx,
+                        "text": txt,
+                        "logprobs": lp,
+                        "finish_reason": fr,
+                    })
+                    choice_idx += 1
+                prompt_tokens += res["tokens_prompt"]
+                completion_tokens += res["tokens_completion"]
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        return {
+            "id": f"cmpl-{uuid.uuid4().hex[:16]}",
+            "object": "text_completion",
+            "created": int(time.time()),
+            "model": req.model,
+            "choices": choices,
+            "usage": {
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": prompt_tokens + completion_tokens,
+            },
+        }
+
+    @app.post("/v1/chat/completions")
+    def openai_chat_completions(req: OpenAIChatRequest) -> Dict:
+        engine: NCMInferenceEngine = app.state.engine
+        eff_model, prompt, code_prefix = _frame_chat_prompt(req.messages, req.model)
+        stops = [req.stop] if isinstance(req.stop, str) else req.stop
+        try:
+            res = engine.openai_complete(
+                model_name=eff_model,
+                prompt=prompt,
+                max_tokens=256 if req.max_tokens is None else req.max_tokens,
+                temperature=0.0 if req.temperature is None else req.temperature,
+                top_p=0.95 if req.top_p is None else req.top_p,
+                n=req.n,
+                stop=stops,
+                echo=False,
+                logprobs=None,
+            )
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        texts = res.get("texts") or [res["text"]]
+        finish_reasons = res.get("finish_reasons") or [res["finish_reason"]] * len(texts)
+        chat_choices = []
+        for idx, (txt, fr) in enumerate(zip(texts, finish_reasons)):
+            content_out = (code_prefix + txt).rstrip() if code_prefix else txt.strip()
+            chat_choices.append({
+                "index": idx,
+                "message": {"role": "assistant", "content": content_out},
+                "finish_reason": fr,
+            })
+        return {
+            "id": f"chatcmpl-{uuid.uuid4().hex[:16]}",
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": req.model,
+            "choices": chat_choices,
+            "usage": {
+                "prompt_tokens": res["tokens_prompt"],
+                "completion_tokens": res["tokens_completion"],
+                "total_tokens": res["tokens_prompt"] + res["tokens_completion"],
+            },
+        }
+
+    return app
+
+
+def run_cli() -> None:
+    import uvicorn
+
+    host = os.environ.get("NCM_HOST", "127.0.0.1")
+    port = int(os.environ.get("NCM_PORT", "8765"))
+    uvicorn.run("runtime.server.api:app", host=host, port=port)
+
+
+app = create_app()

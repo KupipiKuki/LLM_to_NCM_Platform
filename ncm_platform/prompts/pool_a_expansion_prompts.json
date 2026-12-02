@@ -1,0 +1,37 @@
+[
+  {
+    "specialist": "ncm-py-core",
+    "domain": "core",
+    "verifier": "python_ast_exec",
+    "window_tokens": 256,
+    "prompt": "Generate 15 standalone Python 3.11+ functions (6 to 35 lines each, <= 256 tokens) covering algorithms, string parsing, interval merging, graphs, and standard library data structures. Include full type hints, a 1-2 line docstring, and 2 self-contained `assert` statements. Return strictly a JSON array of objects with keys `header`, `full_code`, and `unit_tests`."
+  },
+  {
+    "specialist": "ncm-py-data",
+    "domain": "data",
+    "verifier": "python_ast_exec",
+    "window_tokens": 256,
+    "prompt": "Generate 15 standalone Python functions (6 to 35 lines each, <= 256 tokens) using modern Pandas 2.x/3.x (no deprecated DataFrame.append or iteritems) for grouping, rolling windows, joins, pivoting, and time-series resampling. Include full type hints, a concise docstring, and 2 inline `assert` tests using small synthetic DataFrames. Return strictly a JSON array with keys `header`, `full_code`, and `unit_tests`."
+  },
+  {
+    "specialist": "ncm-py-scimath",
+    "domain": "scimath",
+    "verifier": "python_ast_exec",
+    "window_tokens": 256,
+    "prompt": "Generate 15 standalone Python functions (6 to 35 lines each, <= 256 tokens) using NumPy 2.x / SciPy for linear algebra, numerical integration, root finding, FFT filtering, and optimization. Include full type hints, docstring, and 2 inline `assert` checks with `np.allclose`. Return strictly a JSON array with keys `header`, `full_code`, and `unit_tests`."
+  },
+  {
+    "specialist": "ncm-py-grid",
+    "domain": "grid",
+    "verifier": "python_ast_exec",
+    "window_tokens": 256,
+    "prompt": "Generate 8 standalone Python power-systems engineering functions (6 to 35 lines each, <= 256 tokens) covering per-unit impedance conversion, Y-bus matrix assembly, DC power flow, symmetrical components, fault currents, line losses, and power factor calculations. Put any needed `import math` or `import numpy as np` INSIDE the function body (immediately below the docstring) so `full_code` starts verbatim with `header` (`def ...:\\n    \"\"\"...\"\"\"`). For `unit_tests`, write 2 self-contained `assert` statements that verify exact algebraic/physical invariants or trivial base cases (e.g., `assert np.allclose(Y, Y.T)`, `assert Y.shape == (2, 2)`, `assert abs(S - math.hypot(P, Q)) < 1e-6`, `assert 0.0 <= pf <= 1.0`, `assert loss >= 0.0`, or exact integer inputs like `1.0, 2.0`) — NEVER guess rounded decimal constants by hand. Return strictly a JSON array of objects with keys `header`, `full_code`, and `unit_tests`."
+  },
+  {
+    "specialist": "ncm-godot-4_7",
+    "domain": "godot_4_7",
+    "verifier": "gdscript_static_headless",
+    "window_tokens": 256,
+    "prompt": "Generate 10 standalone strictly typed Godot 4.7 GDScript functions (6 to 35 lines each, <= 256 tokens) using `@export`, `CharacterBody2D`, `NavigationAgent2D`, `create_tween().tween_property(...)`, `Vector2`/`Vector3`, `PackedVector2Array`, `randf_range`, `deg_to_rad`, 0-arg `move_and_slide()`, and `await` (NEVER Godot 3 `yield`, `KinematicBody`, `Spatial`, `interpolate_property`, `tween.start()`, `move_and_slide(velocity)`, `rand_range`, `deg2rad`, `Pool*Array`, or untyped `export var`). EVERY function MUST begin with a leading `# ` doc-comment line directly above `func ...:` in BOTH `header` and `full_code` so `full_code` starts verbatim with `header`. Return strictly a JSON array of objects with keys `header`, `full_code`, and `unit_tests` (empty array)."
+  }
+]

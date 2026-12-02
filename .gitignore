@@ -1,0 +1,27 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+ncm_platform/.venv/
+ncm_platform/.venv-bench/
+venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Local Checkpoints, Large Corpora, Outputs & Telemetry Databases
+ncm_platform/checkpoints/
+ncm_platform/data/
+*.db
+*.db-journal
+ncm_platform/benchmarks/results/
+ncm_platform/demos/output/
+archive/
+
+# OS & Editor Artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

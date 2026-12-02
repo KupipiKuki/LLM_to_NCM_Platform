@@ -1,0 +1,96 @@
+[
+  {
+    "name": "ncm_generate_function",
+    "description": "Generates a standalone function (<= 35 lines) using a fast parallel Next-Concept Modeling (NCM) specialist and verifies it via AST and sandboxed unit tests.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "expert": {
+          "type": "string",
+          "enum": [
+            "core",
+            "data",
+            "scimath",
+            "grid",
+            "godot_4_7"
+          ],
+          "description": "Target specialist model from the NCM roster."
+        },
+        "header": {
+          "type": "string",
+          "description": "Function signature with type hints and concise docstring (Python) or leading # doc-comments + func signature (GDScript 4.7)."
+        },
+        "unit_tests": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Self-contained Python assert statements using inline mock inputs to verify the generated function."
+        },
+        "num_candidates": {
+          "type": "integer",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 8,
+          "description": "Number of parallel batch candidates to sample for Best-of-N sandbox selection."
+        },
+        "temperature": {
+          "type": "number",
+          "default": 0.6,
+          "minimum": 0.0,
+          "maximum": 1.2
+        }
+      },
+      "required": [
+        "expert",
+        "header"
+      ]
+    }
+  },
+  {
+    "name": "ncm_infill_block",
+    "description": "Infills a masked middle block between fixed prefix_code and suffix_code using parallel coarse-to-fine NCM conditioning.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "expert": {
+          "type": "string",
+          "enum": [
+            "core",
+            "data",
+            "scimath",
+            "grid",
+            "godot_4_7"
+          ]
+        },
+        "prefix_code": {
+          "type": "string",
+          "description": "Exact code preceding the missing span."
+        },
+        "suffix_code": {
+          "type": "string",
+          "description": "Exact code following the missing span (e.g., return statement)."
+        },
+        "unit_tests": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "expert",
+        "prefix_code",
+        "suffix_code"
+      ]
+    }
+  },
+  {
+    "name": "ncm_list_experts",
+    "description": "Returns the currently loaded NCM specialist models, sequence window sizes, and VRAM status.",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  }
+]

@@ -1,0 +1,30 @@
+[
+  {
+    "specialist": "ncm-web-ui",
+    "domain": "web_ui",
+    "verifier": "web_ui",
+    "window_tokens": 512,
+    "prompt": "You are a synthetic dataset generator for training `ncm-web-ui` (HTML + CSS component specialist). Generate 4 self-contained, responsive HTML+CSS UI components (10 to 35 lines each, <= 512 tokens). Include a `<style>` block with CSS Grid or Flexbox, clean semantic HTML (`<section>`, `<nav>`, `<form>`, `<article>`), and a leading `<!-- Component: ... -->` comment. Output strictly as a JSON array of objects with keys `header` (the `<!-- Component: ... -->` comment + opening root tag) and `full_code` (complete HTML+CSS snippet)."
+  },
+  {
+    "specialist": "ncm-web-js",
+    "domain": "web_js",
+    "verifier": "web_js",
+    "window_tokens": 512,
+    "prompt": "You are a synthetic dataset generator for training `ncm-web-js` (Interactive JavaScript & DOM/Canvas specialist). Generate 10 standalone, deterministic JavaScript functions (6 to 35 lines each, <= 512 tokens) covering array/state transforms, debouncing, DOM/Canvas data formatting, and event helpers. Each function must include a JSDoc comment (`/** ... */`), standard `function name(args) { ... }` syntax, and 2 self-contained Node `assert.strictEqual` / `assert.deepStrictEqual` statements. Output strictly as a JSON array with keys `header`, `full_code`, and `unit_tests`."
+  },
+  {
+    "specialist": "ncm-java-core",
+    "domain": "java_core",
+    "verifier": "java_core",
+    "window_tokens": 512,
+    "prompt": "You are a synthetic dataset generator for training `ncm-java-core` (Java 17+ utility & algorithm specialist). Generate 10 standalone `public static` Java methods (6 to 35 lines each, <= 512 tokens) using `java.util.*` collections and Streams. Include a concise Javadoc (`/** ... */`) and 2 self-contained Java `assert` statements (`assert methodName(...) == expected;`). Output strictly as a JSON array with keys `header`, `full_code`, and `unit_tests`."
+  },
+  {
+    "specialist": "ncm-matlab-sim",
+    "domain": "matlab_sim",
+    "verifier": "matlab_sim",
+    "window_tokens": 512,
+    "prompt": "Generate 8 standalone MATLAB/Octave `.m` functions (6 to 30 lines each, <= 256 tokens) covering matrix factorizations, RK4 ODE integration, discrete FFT filtering, control systems, and power-system Y-bus calculations. Use Octave-compatible syntax (`function [out] = name(in)` terminated by `end`), include a `%` help comment directly below `function ...` in BOTH `header` and `full_code`, and return strictly a JSON array of objects with keys `header`, `full_code`, and `unit_tests` (empty array)."
+  }
+]

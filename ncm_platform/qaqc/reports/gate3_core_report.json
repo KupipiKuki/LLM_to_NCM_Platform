@@ -1,0 +1,74 @@
+{
+  "gate": "GATE_3_STAGE2_SPECIALIST",
+  "verdict": "PASS",
+  "expert": "core",
+  "memory_gb": 1.2152,
+  "header_immutability_100pct": true,
+  "greedy_metrics": {
+    "expert": "core",
+    "tasks": 252,
+    "num_candidates": 1,
+    "temperature": 0.0,
+    "syntax_valid_rate": 1.0,
+    "pass_at_1": 0.5,
+    "median_latency_ms": 2163.22,
+    "memory_gb": 1.2152
+  },
+  "best_of_4_metrics": {
+    "expert": "core",
+    "tasks": 252,
+    "num_candidates": 4,
+    "temperature": 0.6,
+    "syntax_valid_rate": 1.0,
+    "pass_at_1": 0.6071,
+    "median_latency_ms": 4256.58,
+    "memory_gb": 1.2152
+  },
+  "sample_generations": [
+    {
+      "id": "MBPP-11",
+      "header": "def remove_Occ(s,ch): \n    \"\"\"Write a python function to remove first and last occurrence of a given character from the string.\"\"\"",
+      "generated_code": "def remove_Occ(s,ch): \n    \"\"\"Write a python function to remove first and last occurrence of a given character from the string.\"\"\"\n    if ch in s: \n        s = s.replace(ch, '') \n    return s",
+      "ast_valid": true,
+      "tests_passed": true,
+      "error": null,
+      "latency_ms": 5686.97
+    },
+    {
+      "id": "MBPP-12",
+      "header": "def sort_matrix(M):\n    \"\"\"Write a function to sort a given matrix in ascending order according to the sum of its rows.\"\"\"",
+      "generated_code": "def sort_matrix(M):\n    \"\"\"Write a function to sort a given matrix in ascending order according to the sum of its rows.\"\"\"\n    rows = len(M)\n    cols = len(M[0])\n    \n    for i in range(rows):\n        for j in range(i+1, cols):\n            if sum(M[i]) > sum(M[j]):\n                M[i], M[j] = M[j], M[i]\n    \n    return M",
+      "ast_valid": true,
+      "tests_passed": true,
+      "error": null,
+      "latency_ms": 8214.27
+    },
+    {
+      "id": "MBPP-14",
+      "header": "def find_Volume(l,b,h) : \n    \"\"\"Write a python function to find the volume of a triangular prism.\"\"\"",
+      "generated_code": "def find_Volume(l,b,h) : \n    \"\"\"Write a python function to find the volume of a triangular prism.\"\"\"\n    volume = (l*b*h)/3\n    return volume",
+      "ast_valid": true,
+      "tests_passed": false,
+      "error": "AssertionError",
+      "latency_ms": 1871.96
+    },
+    {
+      "id": "MBPP-16",
+      "header": "def text_lowercase_underscore(text):\n        \"\"\"Write a function to that returns true if the input string contains sequences of lowercase letters joined with an underscore and false otherwise.\"\"\"",
+      "generated_code": "def text_lowercase_underscore(text):\n        \"\"\"Write a function to that returns true if the input string contains sequences of lowercase letters joined with an underscore and false otherwise.\"\"\"\n        # Check if the string contains sequences of lowercase letters joined with an underscore\n        if re.search(r\"^[a-z_]*$\", text):\n            return True\n        else:\n            return False",
+      "ast_valid": true,
+      "tests_passed": true,
+      "error": null,
+      "latency_ms": 4033.36
+    },
+    {
+      "id": "MBPP-17",
+      "header": "def square_perimeter(a):\n  \"\"\"Write a function that returns the perimeter of a square given its side length as input.\"\"\"",
+      "generated_code": "def square_perimeter(a):\n  \"\"\"Write a function that returns the perimeter of a square given its side length as input.\"\"\"\n  return 4 * a",
+      "ast_valid": true,
+      "tests_passed": true,
+      "error": null,
+      "latency_ms": 1107.99
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "phase": "v2.4.0_phase2_targeted_retraining",
+  "total_elapsed_sec": 8339.2,
+  "results": [
+    {
+      "expert": "data",
+      "resumed": false,
+      "elapsed_sec": 926.85,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\data"
+    },
+    {
+      "expert": "grid",
+      "resumed": false,
+      "elapsed_sec": 222.02,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\grid"
+    },
+    {
+      "expert": "scimath",
+      "resumed": false,
+      "elapsed_sec": 733.19,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\scimath"
+    },
+    {
+      "expert": "logic_reasoner",
+      "resumed": false,
+      "elapsed_sec": 1016.41,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\logic_reasoner"
+    },
+    {
+      "expert": "core",
+      "resumed": true,
+      "elapsed_sec": 5440.71,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\core"
+    }
+  ]
+}

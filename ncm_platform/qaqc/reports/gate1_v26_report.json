@@ -1,0 +1,98 @@
+{
+  "gate": "GATE_1_DATA_HYGIENE",
+  "pool_prefix": "v26_",
+  "seq_len": 512,
+  "verdict": "PASS",
+  "mbpp_holdout_docstring_coverage": 1.0,
+  "buckets": {
+    "algo_polish": {
+      "count": 400,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "api_schema_contracts": {
+      "count": 1050,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "bugfix_diff_patch": {
+      "count": 1050,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "devops_config_yaml": {
+      "count": 344,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "security_sast_hardening": {
+      "count": 1050,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "shell_cli_ops": {
+      "count": 456,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "structured_data_extract": {
+      "count": 1050,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "web_js_polish": {
+      "count": 200,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    }
+  },
+  "random_samples": []
+}

@@ -1,0 +1,99 @@
+{
+  "runtime_version": "2.0",
+  "max_vram_gb": 1.5,
+  "entropy_branch_threshold": 4.5,
+  "knowledge_db_path": "ncm_knowledge.db",
+  "pools": {
+    "pool_a_py_gd": {
+      "enabled": true,
+      "description": "Pool A: Python (Core, Data, SciMath, Grid) & Godot 4.7 GDScript (L=256, 8,192 BPE)",
+      "tokenizer_path": "checkpoints/pool_a/tokenizer_py_gd.json",
+      "shared_vq_path": "checkpoints/pool_a/vq_shared_py_gd.pt"
+    },
+    "pool_b_web_sys": {
+      "enabled": true,
+      "description": "Pool B: HTML/CSS Web UI, Interactive JS, Java, MATLAB/Octave (L=512, 12,288 BPE)",
+      "tokenizer_path": "checkpoints/pool_b/tokenizer_web_sys.json",
+      "shared_vq_path": "checkpoints/pool_b/vq_shared_web_sys.pt"
+    }
+  },
+  "experts": {
+    "core": {
+      "enabled": true,
+      "pool": "pool_a_py_gd",
+      "checkpoint_path": "checkpoints/pool_a/ncm_py_core.pt",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.6,
+      "fallback_expert": "scimath",
+      "description": "General Python algorithms, data structures, control flow, and standard library routines."
+    },
+    "data": {
+      "enabled": true,
+      "pool": "pool_a_py_gd",
+      "checkpoint_path": "checkpoints/pool_a/ncm_py_data.pt",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.6,
+      "fallback_expert": "scimath",
+      "description": "Pandas / Polars DataFrame transformations, joins, grouping, and time-series indexing."
+    },
+    "scimath": {
+      "enabled": true,
+      "pool": "pool_a_py_gd",
+      "checkpoint_path": "checkpoints/pool_a/ncm_py_scimath.pt",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.4,
+      "fallback_expert": "core",
+      "description": "Numerical computing, linear algebra, ODEs, and optimization with NumPy, SciPy, and SymPy."
+    },
+    "grid": {
+      "enabled": true,
+      "pool": "pool_a_py_gd",
+      "checkpoint_path": "checkpoints/pool_a/ncm_py_grid.pt",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.5,
+      "fallback_expert": "scimath",
+      "description": "Power system analysis (pandapower, PyPSA, Y-bus matrices, power flow)."
+    },
+    "godot_4_7": {
+      "enabled": true,
+      "pool": "pool_a_py_gd",
+      "checkpoint_path": "checkpoints/pool_a/ncm_godot_4_7.pt",
+      "verifier": "gdscript_static_headless",
+      "default_temperature": 0.5,
+      "fallback_expert": null,
+      "description": "Strictly typed Godot 4.7 GDScript functions, physics, navigation, and UI routines."
+    },
+    "web_ui": {
+      "pool": "pool_b_web_sys",
+      "checkpoint_path": "checkpoints/pool_b/ncm_web_ui.pt",
+      "verifier": "web_ui",
+      "default_temperature": 0.5,
+      "fallback_expert": null,
+      "description": "Self-contained responsive HTML + CSS UI components (Flexbox/Grid cards, forms, modals)."
+    },
+    "web_js": {
+      "pool": "pool_b_web_sys",
+      "checkpoint_path": "checkpoints/pool_b/ncm_web_js.pt",
+      "verifier": "web_js",
+      "default_temperature": 0.5,
+      "fallback_expert": null,
+      "description": "Interactive JavaScript, DOM/Canvas rendering, event helpers, and async handlers."
+    },
+    "java_core": {
+      "pool": "pool_b_web_sys",
+      "checkpoint_path": "checkpoints/pool_b/ncm_java_core.pt",
+      "verifier": "java_core",
+      "default_temperature": 0.5,
+      "fallback_expert": null,
+      "description": "Java 17+ typed utility methods, Stream pipelines, collections, and algorithm kernels."
+    },
+    "matlab_sim": {
+      "pool": "pool_b_web_sys",
+      "checkpoint_path": "checkpoints/pool_b/ncm_matlab_sim.pt",
+      "verifier": "matlab_sim",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "MATLAB / GNU Octave numerical routines (FFT, RK4 ODEs, LU/Cholesky, Y-bus assembly)."
+    }
+  }
+}

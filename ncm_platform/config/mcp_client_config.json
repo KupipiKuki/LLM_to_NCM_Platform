@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "ncm-platform": {
+      "command": "O:/Data/Programming/Github/NCM_Workflow/ncm_platform/.venv/Scripts/python.exe",
+      "args": [
+        "-m",
+        "runtime.server.mcp_bridge"
+      ],
+      "cwd": "O:/Data/Programming/Github/NCM_Workflow/ncm_platform",
+      "env": {
+        "NCM_DAEMON_URL": "http://127.0.0.1:8765"
+      }
+    }
+  }
+}

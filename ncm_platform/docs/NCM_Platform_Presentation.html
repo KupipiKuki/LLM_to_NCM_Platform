@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NCM Platform v2.1 — Architecture, Features, Use Cases & Future Roadmap</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #131b31;
+      --surface-2: #1a2542;
+      --border: #2a3963;
+      --text: #eef3ff;
+      --muted: #9fb0d6;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --green: #34d399;
+      --amber: #fbbf24;
+      --coral: #fb7185;
+      --code-bg: #090e1a;
+      --mono: "Cascadia Code", "Fira Code", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background: radial-gradient(circle at top right, #162140 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: var(--sans);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      z-index: 40;
+    }
+
+    .progress {
+      height: 100%;
+      width: 6.25%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--green));
+      transition: width 0.25s ease;
+    }
+
+    .stage {
+      width: 100vw;
+      height: calc(100vh - 58px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 28px 10px;
+    }
+
+    .deck {
+      width: min(1240px, 100%);
+      height: min(698px, 100%);
+      position: relative;
+    }
+
+    section.slide {
+      display: none;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(165deg, rgba(19, 27, 49, 0.96), rgba(11, 16, 32, 0.98));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 34px 42px 28px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+      overflow-y: auto;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 16px;
+    }
+
+    section.slide.active {
+      display: flex;
+      animation: fadeSlide 0.18s ease-out;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0.45; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: var(--accent);
+    }
+
+    .badge.green {
+      background: rgba(52, 211, 153, 0.14);
+      border-color: rgba(52, 211, 153, 0.4);
+      color: var(--green);
+    }
+
+    .badge.amber {
+      background: rgba(251, 191, 36, 0.14);
+      border-color: rgba(251, 191, 36, 0.4);
+      color: var(--amber);
+    }
+
+    h1 {
+      font-size: clamp(28px, 3.2vw, 42px);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #ffffff 10%, #bae6fd 85%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    h2 {
+      font-size: clamp(22px, 2.3vw, 30px);
+      line-height: 1.2;
+      color: #f8fafc;
+    }
+
+    h3 {
+      font-size: 16px;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    p, li {
+      font-size: 15px;
+      line-height: 1.5;
+      color: #d6e0f5;
+    }
+
+    .lead {
+      font-size: 17px;
+      color: var(--muted);
+      max-width: 920px;
+    }
+
+    ul { padding-left: 20px; display: flex; flex-direction: column; gap: 7px; }
+    strong { color: #ffffff; }
+    code {
+      font-family: var(--mono);
+      font-size: 0.9em;
+      background: rgba(56, 189, 248, 0.11);
+      color: #7dd3fc;
+      padding: 1px 6px;
+      border-radius: 5px;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+
+    .card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+
+    .stat-card {
+      background: linear-gradient(180deg, rgba(26, 37, 66, 0.95), rgba(17, 25, 45, 0.95));
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .stat-val {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--green);
+      letter-spacing: -0.02em;
+    }
+
+    .stat-val.blue { color: var(--accent); }
+    .stat-val.amber { color: var(--amber); }
+    .stat-lbl { font-size: 12px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+    .code-wrap {
+      position: relative;
+      background: var(--code-bg);
+      border: 1px solid #233154;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    pre {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.48;
+      color: #dbeafe;
+      padding: 13px 16px;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #bae6fd;
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { background: rgba(56, 189, 248, 0.28); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+
+    th { color: var(--accent); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+
+    .svg-box {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .controls {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 58px;
+      background: rgba(9, 14, 26, 0.92);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 28px;
+      z-index: 30;
+    }
+
+    .ctrl-group { display: flex; align-items: center; gap: 10px; }
+
+    .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover { background: #24335a; border-color: var(--accent); }
+    .btn.primary { background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #e0f2fe; }
+    .slide-num { font-family: var(--mono); font-size: 13px; color: var(--muted); min-width: 72px; text-align: center; }
+    .hint { font-size: 12px; color: var(--muted); }
+
+    .overview-modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 10, 20, 0.92);
+      z-index: 60;
+      padding: 32px;
+      overflow-y: auto;
+    }
+
+    .overview-modal.open { display: block; }
+
+    .overview-grid {
+      max-width: 1220px;
+      margin: 18px auto 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .thumb {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--text);
+    }
+
+    .thumb:hover, .thumb.current { border-color: var(--accent); background: var(--surface-2); }
+    .thumb-num { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-bottom: 4px; }
+    .thumb-title { font-size: 14px; font-weight: 700; line-height: 1.3; }
+
+    @media (max-width: 900px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      section.slide { padding: 22px 20px; }
+      .hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar"><div class="progress" id="progressBar"></div></div>
+
+  <main class="stage">
+    <div class="deck" id="deck">
+
+      <!-- SLIDE 1 -->
+      <section class="slide active" data-title="NCM Platform v2.1 Overview">
+        <div class="eyebrow"><span class="badge green">PRODUCTION VERIFIED • v2.1</span><span>Next-Concept Modeling &amp; Multi-Specialist Runtime</span></div>
+        <h1>NCM Platform v2.1:<br />Verified Local Code Specialists in 1.22 GB VRAM</h1>
+        <p class="lead">
+          A consolidated local code-generation, fill-in-the-middle (FIM), sandbox verification, and continual-learning engine built to offload bounded coding tasks from a primary LLM orchestrator via FastAPI and MCP.
+        </p>
+        <div class="grid-4" style="margin-top: 8px;">
+          <div class="stat-card">
+            <div class="stat-val blue">9 Specialists</div>
+            <div class="stat-lbl">Py, Pandas, SciPy, Grid, Godot, HTML, JS, Java, MATLAB</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val">1.2152 GB</div>
+            <div class="stat-lbl">Combined Resident VRAM (&lt; 1.50 GB Ceiling)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val">91.67% Pass</div>
+            <div class="stat-lbl">48-Task Multi-Domain Benchmark (97.92% AST)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val amber">60.71% Bo4</div>
+            <div class="stat-lbl">Held-Out MBPP-252 Pass@1 (100% AST)</div>
+          </div>
+        </div>
+        <div class="card" style="margin-top: auto;">
+          <strong>Active Runtime Stack:</strong> Shared <code>Qwen/Qwen2.5-Coder-0.5B</code> BF16 backbone (<code>0.9202 GB</code>) + 9 PEFT LoRA adapters (<code>pool_coder_05b</code>) + archived pure scratch Multiscale VQ-VAE pools (<code>registry_ncm_vq_backup.json</code>), serving REST (<code>:8765</code>) and MCP Stdio (<code>v2.1.0</code>).
+        </div>
+      </section>
+
+      <!-- SLIDE 2 -->
+      <section class="slide" data-title="Why NCM Platform? Engineering Motivation">
+        <div class="eyebrow"><span class="badge">PROBLEM &amp; SOLUTION</span><span>Orchestrator Offloading</span></div>
+        <h2>Why NCM Platform? Solving Cost, Latency, Determinism &amp; Privacy</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Monolithic LLM Pain Points</h3>
+            <ul>
+              <li><strong>Token Waste on Boilerplate:</strong> Frontier orchestrators spend slow, expensive context tokens writing routine data transforms, CSS cards, power formulas, or helper functions.</li>
+              <li><strong>Unverified Drafts:</strong> Raw completions frequently fail syntax checks, drift onto deprecated APIs (Pandas 2.x, Godot 3 legacy syntax), or miss edge-case assertions.</li>
+              <li><strong>Cold Heavy Footprints:</strong> Running multiple domain models locally usually exceeds edge GPU budgets (&gt; 1.5 GB VRAM).</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>How NCM Platform Solves It</h3>
+            <ul>
+              <li><strong>Delegated Bounded Synthesis:</strong> Primary LLM handles multi-file architecture while delegating functions (&lt;= 480 conditioning tokens) and UI blocks to specialized workers.</li>
+              <li><strong>Built-In Verification Gate:</strong> Every candidate runs through isolated <code>python -I</code>, Node <code>vm</code>, <code>html5lib</code>, or domain static checks before returning.</li>
+              <li><strong>Single-Base Multi-LoRA Density:</strong> 9 domain adapters share one <code>0.92 GB</code> backbone (`1.2152 GB` total) and improve autonomously via <code>ncm_knowledge.db</code> replay.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card">
+          <strong>Core Design Principle:</strong> Return code only after local structural and unit-test verification succeeds — giving the parent orchestrator deterministic, plug-and-play building blocks or clean error diagnostics to recover immediately.
+        </div>
+      </section>
+
+      <!-- SLIDE 3 -->
+      <section class="slide" data-title="Dual-Backend System Architecture">
+        <div class="eyebrow"><span class="badge">ARCHITECTURE</span><span>Dual-Backend Serving + Closed-Loop Telemetry</span></div>
+        <h2>Dual-Backend System Architecture</h2>
+        <div class="svg-box">
+          <svg viewBox="0 0 1060 360" width="100%" height="310" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="NCM Architecture Diagram">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+              </marker>
+              <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+              </marker>
+            </defs>
+            <rect x="16" y="40" width="190" height="110" rx="10" fill="#1a2542" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="111" y="72" text-anchor="middle" fill="#eef3ff" font-size="15" font-weight="700">LLM Orchestrator</text>
+            <text x="111" y="96" text-anchor="middle" fill="#9fb0d6" font-size="12">mcp_bridge.py (v2.1.0)</text>
+            <text x="111" y="116" text-anchor="middle" fill="#7dd3fc" font-size="11">ncm_generate_function</text>
+            <text x="111" y="133" text-anchor="middle" fill="#7dd3fc" font-size="11">ncm_infill_block / roster</text>
+
+            <rect x="255" y="25" width="230" height="140" rx="10" fill="#131b31" stroke="#818cf8" stroke-width="1.5"/>
+            <text x="370" y="54" text-anchor="middle" fill="#eef3ff" font-size="15" font-weight="700">FastAPI Runtime (:8765)</text>
+            <text x="370" y="78" text-anchor="middle" fill="#9fb0d6" font-size="12">/v1/ncm/generate | /infill</text>
+            <text x="370" y="98" text-anchor="middle" fill="#9fb0d6" font-size="12">/health | /roster | /reload</text>
+            <text x="370" y="122" text-anchor="middle" fill="#fbbf24" font-size="11">NCMModelRegistry (1.2152 GB)</text>
+            <text x="370" y="142" text-anchor="middle" fill="#34d399" font-size="11">pool_coder_05b + 9 LoRAs</text>
+
+            <rect x="535" y="25" width="245" height="140" rx="10" fill="#1a2542" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="657" y="54" text-anchor="middle" fill="#eef3ff" font-size="15" font-weight="700">NCMInferenceEngine</text>
+            <text x="657" y="80" text-anchor="middle" fill="#7dd3fc" font-size="12">1. N=1 Greedy Speculative Pass</text>
+            <text x="657" y="102" text-anchor="middle" fill="#7dd3fc" font-size="12">2. Boundary StoppingCriteria</text>
+            <text x="657" y="124" text-anchor="middle" fill="#9fb0d6" font-size="12">3. B-1 Sampled Fallback Only</text>
+            <text x="657" y="144" text-anchor="middle" fill="#9fb0d6" font-size="11">(+ Archived ncm_vq Pool A / Pool B)</text>
+
+            <rect x="830" y="25" width="212" height="140" rx="10" fill="#131b31" stroke="#34d399" stroke-width="1.5"/>
+            <text x="936" y="54" text-anchor="middle" fill="#eef3ff" font-size="15" font-weight="700">Domain Verifiers</text>
+            <text x="936" y="80" text-anchor="middle" fill="#34d399" font-size="12">python -I (lazy pandas)</text>
+            <text x="936" y="100" text-anchor="middle" fill="#34d399" font-size="12">node --check + Node VM</text>
+            <text x="936" y="120" text-anchor="middle" fill="#9fb0d6" font-size="12">html5lib + CSS Selectors</text>
+            <text x="936" y="140" text-anchor="middle" fill="#9fb0d6" font-size="11">Godot 4.7 / Java / MATLAB</text>
+
+            <rect x="255" y="220" width="350" height="110" rx="10" fill="#131b31" stroke="#fbbf24" stroke-width="1.5"/>
+            <text x="430" y="250" text-anchor="middle" fill="#fbbf24" font-size="15" font-weight="700">ncm_knowledge.db (SQLite Telemetry)</text>
+            <text x="430" y="274" text-anchor="middle" fill="#eef3ff" font-size="12">invocations (all calls) -&gt; verified_samples (replay pool)</text>
+            <text x="430" y="295" text-anchor="middle" fill="#9fb0d6" font-size="12">failures -&gt; frontier_questions (resolved = 0 / 1)</text>
+            <text x="430" y="315" text-anchor="middle" fill="#34d399" font-size="11">Zero duplicate/path-missing pollution</text>
+
+            <rect x="670" y="220" width="372" height="110" rx="10" fill="#1a2542" stroke="#34d399" stroke-width="1.5"/>
+            <text x="856" y="250" text-anchor="middle" fill="#34d399" font-size="15" font-weight="700">Continual Learning &amp; Frontier Loop</text>
+            <text x="856" y="274" text-anchor="middle" fill="#eef3ff" font-size="12">run_continual_replay.py (PeftModel resume lr=5e-5)</text>
+            <text x="856" y="295" text-anchor="middle" fill="#9fb0d6" font-size="12">synthetic_expander.py --from-frontier-db</text>
+            <text x="856" y="315" text-anchor="middle" fill="#7dd3fc" font-size="11">POST /v1/ncm/reload -&gt; Zero-Downtime Update</text>
+
+            <line x1="206" y1="95" x2="253" y2="95" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+            <line x1="485" y1="95" x2="533" y2="95" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+            <line x1="780" y1="95" x2="828" y2="95" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)"/>
+            <line x1="370" y1="165" x2="370" y2="218" stroke="#34d399" stroke-width="2" marker-end="url(#arrG)"/>
+            <line x1="605" y1="275" x2="668" y2="275" stroke="#34d399" stroke-width="2" marker-end="url(#arrG)"/>
+            <path d="M 856 220 L 856 190 L 420 190 L 420 168" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arrG)"/>
+          </svg>
+        </div>
+        <p class="lead" style="font-size: 14px;">
+          Every request logs latency, AST status, pass verdict, and errors to SQLite. Verified outputs feed LoRA replay; failures enter <code>frontier_questions</code> for targeted synthetic expansion and resolution.
+        </p>
+      </section>
+
+      <!-- SLIDE 4 -->
+      <section class="slide" data-title="Production QA/QC &amp; Benchmark Scorecard">
+        <div class="eyebrow"><span class="badge green">GATE 4 &amp; GATE 5 PASS</span><span>Live Verified Benchmarks</span></div>
+        <h2>Production QA/QC &amp; Multi-Domain Benchmark Scorecard</h2>
+        <div class="grid-2">
+          <div class="svg-box">
+            <svg viewBox="0 0 540 310" width="100%" height="290" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Domain Pass Rate Chart">
+              <text x="20" y="24" fill="#eef3ff" font-size="14" font-weight="700">Pass Rate by Specialist (48-Task Gate 5 + MBPP-25 + FIM)</text>
+              <g font-size="12" fill="#d6e0f5">
+                <text x="16" y="58">grid (6/6)</text>
+                <rect x="145" y="45" width="310" height="16" rx="4" fill="#34d399"/><text x="464" y="58" fill="#34d399">100%</text>
+
+                <text x="16" y="84">java_core (6/6)</text>
+                <rect x="145" y="71" width="310" height="16" rx="4" fill="#34d399"/><text x="464" y="84" fill="#34d399">100%</text>
+
+                <text x="16" y="110">matlab_sim (6/6)</text>
+                <rect x="145" y="97" width="310" height="16" rx="4" fill="#34d399"/><text x="464" y="110" fill="#34d399">100%</text>
+
+                <text x="16" y="136">web_js (6/6)</text>
+                <rect x="145" y="123" width="310" height="16" rx="4" fill="#34d399"/><text x="464" y="136" fill="#34d399">100%</text>
+
+                <text x="16" y="162">web_ui (6/6)</text>
+                <rect x="145" y="149" width="310" height="16" rx="4" fill="#34d399"/><text x="464" y="162" fill="#34d399">100%</text>
+
+                <text x="16" y="188">FIM /infill (14/15)</text>
+                <rect x="145" y="175" width="289" height="16" rx="4" fill="#38bdf8"/><text x="444" y="188" fill="#38bdf8">93.3%</text>
+
+                <text x="16" y="214">godot_4_7 (5/6)</text>
+                <rect x="145" y="201" width="258" height="16" rx="4" fill="#38bdf8"/><text x="412" y="214" fill="#38bdf8">83.3%</text>
+
+                <text x="16" y="240">scimath (5/6)</text>
+                <rect x="145" y="227" width="258" height="16" rx="4" fill="#38bdf8"/><text x="412" y="240" fill="#38bdf8">83.3%</text>
+
+                <text x="16" y="266">data (4/6)</text>
+                <rect x="145" y="253" width="206" height="16" rx="4" fill="#fbbf24"/><text x="360" y="266" fill="#fbbf24">66.7%</text>
+
+                <text x="16" y="292">core MBPP-252</text>
+                <rect x="145" y="279" width="188" height="16" rx="4" fill="#818cf8"/><text x="342" y="292" fill="#a5b4fc">60.7%</text>
+              </g>
+            </svg>
+          </div>
+          <div class="card">
+            <h3>Verified Sign-Off Metrics (<code>gate4_gate5_signoff_report.json</code>)</h3>
+            <table>
+              <tr><th>Gate / Metric</th><th>Measured Result</th></tr>
+              <tr><td><strong>Regression Unit Suite</strong></td><td><code>6/6 PASS</code> (46.27s, 0 RuntimeWarnings)</td></tr>
+              <tr><td><strong>Data Hygiene (Gate 1)</strong></td><td><code>41,672</code> clean windows, <code>0</code> benchmark leakage</td></tr>
+              <tr><td><strong>100-Call Stress Test</strong></td><td><code>0</code> HTTP 5xx errors across all 9 specialists</td></tr>
+              <tr><td><strong>Guardrails &amp; Sandbox</strong></td><td>HTTP <code>404</code> / <code>422</code> &amp; <code>0.4s</code> loop / import blocks PASS</td></tr>
+              <tr><td><strong>VRAM Before / After</strong></td><td><code>1.2152 GB</code> -&gt; <code>1.2152 GB</code> (zero reload drift)</td></tr>
+              <tr><td><strong>Overall Benchmark AST</strong></td><td><code>98.63%</code> across 73 evaluated tasks</td></tr>
+              <tr><td><strong>Live MCP Bridge</strong></td><td><code>all_ok: true</code> (roster + web_ui + infill)</td></tr>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 5 -->
+      <section class="slide" data-title="Feature 1: Persistent Daemon &amp; Hot-Reload">
+        <div class="eyebrow"><span class="badge">FEATURE DEEP-DIVE 1</span><span>Serving &amp; Lifecycle Management</span></div>
+        <h2>Persistent FastAPI Daemon &amp; Zero-Downtime Hot-Reload</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Operational Capabilities</h3>
+            <ul>
+              <li><strong>Single-Command Warm Startup:</strong> Loads BF16 base model + 9 LoRAs, warms CUDA kernels and the isolated Python sandbox so live traffic stays fast.</li>
+              <li><strong>Live Inspection:</strong> <code>GET /health</code> reports device, pools, experts, and GPU footprint; <code>GET /v1/ncm/roster</code> exposes window budgets, verifiers, and calibrated temperatures.</li>
+              <li><strong>Hot-Reload (<code>POST /v1/ncm/reload</code>):</strong> Re-reads <code>config/registry.json</code>, runs <code>gc.collect()</code> + <code>torch.cuda.empty_cache()</code>, and swaps updated LoRA adapters with <strong>0.00 GB</strong> VRAM growth.</li>
+              <li><strong>Instant Backend Toggle:</strong> Set <code>NCM_REGISTRY_PATH=config/registry_ncm_vq_backup.json</code> to run the archived scratch Multiscale VQ-VAE specialists.</li>
+            </ul>
+          </div>
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy>Copy</button>
+            <pre># Start persistent daemon on RTX 5080 (port 8765)
+$env:TORCHINDUCTOR_CACHE_DIR = "$env:TEMP\torch_cache"
+Set-Location "O:\Data\Programming\Github\NCM_Workflow\ncm_platform"
+.\.venv\Scripts\python.exe -m uvicorn runtime.server.api:app `
+  --host 127.0.0.1 --port 8765
+
+# Probe /health bypassing Windows proxy
+.\.venv\Scripts\python.exe -c "import urllib.request; \
+  op=urllib.request.build_opener(urllib.request.ProxyHandler({})); \
+  print(op.open('http://127.0.0.1:8765/health').read().decode())"
+
+# Zero-downtime adapter reload after continual replay
+.\.venv\Scripts\python.exe -c "import urllib.request; \
+  op=urllib.request.build_opener(urllib.request.ProxyHandler({})); \
+  req=urllib.request.Request('http://127.0.0.1:8765/v1/ncm/reload', data=b'', method='POST'); \
+  print(op.open(req).read().decode())"</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 6 -->
+      <section class="slide" data-title="Feature 2: Speculative Function Synthesis">
+        <div class="eyebrow"><span class="badge">FEATURE DEEP-DIVE 2</span><span>POST /v1/ncm/generate</span></div>
+        <h2>Verified Function Synthesis: Speculative Greedy + Structural Stopping</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>How Generation Optimizes Speed &amp; Pass@1</h3>
+            <ul>
+              <li><strong>Two-Stage Speculative Verification:</strong> When <code>num_candidates &gt; 1</code> and <code>temperature &gt; 0</code>, the engine generates <strong>1 greedy candidate first</strong> (<code>T=0.0</code>). If it passes AST + tests, it returns immediately without decoding the remaining <code>B-1</code> candidates.</li>
+              <li><strong>Structural <code>StoppingCriteria</code>:</strong> Every 4 steps, <code>_make_boundary_stopper</code> checks unified language-aware boundaries (Python/GDScript unindented code outside triple-quotes, JS/Java string-safe braces, MATLAB <code>end</code> balance, nested HTML root tags).</li>
+              <li><strong>Conditioning Immutability &amp; Budget:</strong> Enforces a hard 480-token header budget (returning HTTP <code>422</code> on overflow) and preserves exact user signatures and docstrings.</li>
+            </ul>
+          </div>
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy>Copy</button>
+            <pre>POST http://127.0.0.1:8765/v1/ncm/generate
+{
+  "expert": "scimath",
+  "header": "def dot_product(a: list[float], b: list[float]) -&gt; float:\n    \"\"\"Compute Euclidean dot product of a and b using numpy.\"\"\"",
+  "unit_tests": [
+    "assert abs(dot_product([1.0, 2.0, 3.0], [4.0, 5.0, 6.0]) - 32.0) &lt; 1e-6"
+  ],
+  "num_candidates": 4
+}
+
+// Response (200 OK):
+{
+  "code": "def dot_product(a: list[float], b: list[float]) -&gt; float:\n    ...",
+  "ast_valid": true,
+  "tests_passed": true,
+  "latency_ms": 1663.33,
+  "candidate_index": 0,
+  "pool_id": "pool_coder_05b"
+}</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 7 -->
+      <section class="slide" data-title="Feature 3: Native FIM Block Infilling">
+        <div class="eyebrow"><span class="badge">FEATURE DEEP-DIVE 3</span><span>POST /v1/ncm/infill</span></div>
+        <h2>Native Fill-in-the-Middle (FIM) Block Infilling</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Precision Localized Editing</h3>
+            <ul>
+              <li><strong>Exact Prefix/Suffix Anchoring:</strong> Wraps surrounding context with <code>&lt;|fim_prefix|&gt;...&lt;|fim_suffix|&gt;...&lt;|fim_middle|&gt;</code> on <code>pool_coder_05b</code> (<code>max_new=128</code>), leaving outer control flow untouched.</li>
+              <li><strong>Cross-Language Versatility:</strong> Verified live across Python (<code>core</code>, <code>scimath</code>, <code>grid</code>), JavaScript (<code>web_js</code>), and Godot/Java spans.</li>
+              <li><strong>Sub-Second Speed &amp; Accuracy:</strong> Achieved <strong><code>599.66 ms</code> median latency</strong> and <strong><code>15/15</code> (`100%`) AST, <code>14/15</code> (`93.3%`) test pass</strong> in Gate 5 sign-off.</li>
+              <li><strong>Fallback Diffusion Mode:</strong> Automatically uses masked bidirectional unmasking (<code>&lt;MASK&gt;=0</code>) if switched to archived <code>ncm_vq</code> pools.</li>
+            </ul>
+          </div>
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy>Copy</button>
+            <pre>POST http://127.0.0.1:8765/v1/ncm/infill
+{
+  "expert": "core",
+  "prefix_code": "def sum_evens(nums):\n    total = 0\n    for x in nums:\n        ",
+  "suffix_code": "\n    return total",
+  "unit_tests": [
+    "assert sum_evens([1, 2, 3, 4, 6]) == 12"
+  ],
+  "num_candidates": 2
+}
+
+// Reassembled &amp; Verified Output (858 ms):
+def sum_evens(nums):
+    total = 0
+    for x in nums:
+        if x % 2 == 0:
+            total += x
+    return total</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 8 -->
+      <section class="slide" data-title="Feature 4: MCP Stdio Bridge &amp; Orchestrator Integration">
+        <div class="eyebrow"><span class="badge">FEATURE DEEP-DIVE 4</span><span>Model Context Protocol v2.1.0</span></div>
+        <h2>MCP Stdio Bridge &amp; Agentic Orchestrator Integration</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Drop-In Tool Server (`mcp_bridge.py`)</h3>
+            <ul>
+              <li><strong>Plug-and-Play Config:</strong> Ready-to-mount <code>config/mcp_client_config.json</code> binds stdio JSON-RPC (<code>2024-11-05</code>) directly to the live <code>:8765</code> daemon.</li>
+              <li><strong>Three Aligned Tools:</strong> <code>ncm_list_experts</code>, <code>ncm_generate_function</code> (supporting <code>required_selectors</code> and expert default temperature), and <code>ncm_infill_block</code> (with <code>num_candidates</code> &amp; <code>temperature</code>).</li>
+              <li><strong>Paired Orchestrator Skill:</strong> <code>skills/ncm_orchestrator_skill/</code> (<code>SKILL.md</code>, <code>AGENTS.md</code>, <code>schemas/ncm_tools.json</code>) guides parent LLMs on when to delegate, test, and retry.</li>
+            </ul>
+          </div>
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy>Copy</button>
+            <pre>// config/mcp_client_config.json
+{
+  "mcpServers": {
+    "ncm-platform": {
+      "command": ".../ncm_platform/.venv/Scripts/python.exe",
+      "args": ["-m", "runtime.server.mcp_bridge"],
+      "cwd": "O:/Data/Programming/Github/NCM_Workflow/ncm_platform",
+      "env": {
+        "NCM_DAEMON_URL": "http://127.0.0.1:8765"
+      }
+    }
+  }
+}
+
+// Live MCP Call Example (web_ui with CSS assertion):
+ncm_generate_function(
+  expert="web_ui",
+  header="&lt;!-- Metric Tile --&gt;\n&lt;section class=\"metric-tile\"&gt;",
+  required_selectors=[".metric-tile"],
+  num_candidates=2
+)</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 9 -->
+      <section class="slide" data-title="Feature 5: Multi-Language Verifiers &amp; Sandbox">
+        <div class="eyebrow"><span class="badge">FEATURE DEEP-DIVE 5</span><span>Isolated Verification Suite</span></div>
+        <h2>Multi-Language Verification &amp; Sandbox Containment</h2>
+        <table>
+          <tr>
+            <th>Language / Expert</th>
+            <th>Syntax &amp; Safety Gate</th>
+            <th>Execution / Behavioral Gate</th>
+            <th>Containment &amp; Edge Protections</th>
+          </tr>
+          <tr>
+            <td><strong>Python</strong> (<code>core</code>, <code>data</code>, <code>scimath</code>, <code>grid</code>)</td>
+            <td><code>ast.parse</code> + AST denylist (blocks <code>eval</code>, <code>exec</code>, <code>open</code>, <code>subprocess</code>, <code>socket</code>)</td>
+            <td>Single-subprocess batch <code>python -I</code> runner with fallback isolation</td>
+            <td>Strict timeout (<code>2.0s</code>; lazy <code>pandas</code> prelude bumps to <code>5.0s</code> only when <code>pd</code> used)</td>
+          </tr>
+          <tr>
+            <td><strong>JavaScript</strong> (<code>web_js</code>)</td>
+            <td>String/comment-aware delimiter balance + <code>node --check</code></td>
+            <td>Isolated Node <code>vm.runInNewContext</code> with strict <code>assert</code> shim</td>
+            <td>Extracts clean <code>AssertionError</code> without leaking temp script paths</td>
+          </tr>
+          <tr>
+            <td><strong>Web UI</strong> (<code>web_ui</code>)</td>
+            <td><code>html5lib(strict=False)</code> + balanced nested HTML tag checker</td>
+            <td>Validates <code>&lt;style&gt;</code> block syntax + <code>required_selectors</code> CSS selectors</td>
+            <td><code>max_new=320</code> ensures complex Flexbox/Grid cards close cleanly</td>
+          </tr>
+          <tr>
+            <td><strong>Godot 4.7</strong> (<code>godot_4_7</code>)</td>
+            <td>Rejects legacy Godot 3 (<code>yield(</code>, <code>KinematicBody</code>, un-annotated <code>export var</code>)</td>
+            <td>Optional <code>godot --headless --check-only</code> if installed on <code>PATH</code></td>
+            <td>Static rules pass cleanly when headless Godot binary is omitted</td>
+          </tr>
+          <tr>
+            <td><strong>Java / MATLAB</strong> (<code>java_core</code>, <code>matlab_sim</code>)</td>
+            <td>Balanced delimiters + block <code>function</code>/<code>end</code> depth balance</td>
+            <td>Optional <code>javac</code> + <code>java -ea</code> / <code>octave-cli</code> if on <code>PATH</code></td>
+            <td>Graceful static-only verdict prevents false frontier telemetry pollution</td>
+          </tr>
+        </table>
+      </section>
+
+      <!-- SLIDE 10 -->
+      <section class="slide" data-title="Feature 6: Data Curation &amp; Freshness Auditing">
+        <div class="eyebrow"><span class="badge">FEATURE DEEP-DIVE 6</span><span>data_pipeline/*</span></div>
+        <h2>Dataset Ingestion, Release Spec Indexing &amp; Freshness Auditing</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>Hygiene &amp; Anti-Decay Workflow</h3>
+            <ul>
+              <li><strong>Multi-Source Slicers:</strong> AST/structural function slicers (`4–40` lines, self-contained only) across Python, GDScript, HTML/CSS, JS, Java, and MATLAB.</li>
+              <li><strong>Live Library Snapshots:</strong> <code>release_spec_indexer.py</code> extracts current APIs directly from installed <code>pandas</code>, <code>numpy</code>, <code>scipy</code>, <code>sympy</code>, and <code>pandapower</code>.</li>
+              <li><strong>Hybrid Auditor &amp; Reviser:</strong> <code>audit_and_revise.py</code> flags deprecated symbols, rewrites stale examples via OpenAI-compatible LLMs against migration docs (<code>--docs</code>), and quarantines failures into <code>frontier_questions</code>.</li>
+              <li><strong>Zero-Leakage Filter:</strong> <code>dedup_and_validate.py</code> deduplicates and guarantees <code>0</code> normalized hash overlap against held-out benchmarks.</li>
+            </ul>
+          </div>
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy>Copy</button>
+            <pre># 1. Snapshot active library API surface
+.\.venv\Scripts\python.exe -m data_pipeline.release_spec_indexer `
+  --module pandas --submodules --out data/specs/release_spec_pandas.json
+
+# 2. Revise stale corpora using migration docs + log failures to DB
+.\.venv\Scripts\python.exe -m data_pipeline.audit_and_revise `
+  --mode revise --domain data `
+  --input data/raw/pandas_raw.jsonl --output data/clean/pandas_fresh.jsonl `
+  --quarantine data/quarantine/pandas_quar.jsonl `
+  --docs data/specs/pandas_migration.md `
+  --release-spec data/specs/release_spec_pandas.json `
+  --deprecated append,iteritems --knowledge-db ncm_knowledge.db
+
+# 3. Deduplicate &amp; verify 0% held-out benchmark leakage
+.\.venv\Scripts\python.exe -m data_pipeline.dedup_and_validate `
+  --inputs data/clean/pandas_fresh.jsonl --out data/train_v5/pool_a_data.jsonl `
+  --benchmarks benchmarks/mbpp_test_holdout.jsonl benchmarks/eval_domains_pool_a_b.jsonl</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 11 -->
+      <section class="slide" data-title="Feature 7: Continual Learning &amp; Frontier Loop">
+        <div class="eyebrow"><span class="badge green">FEATURE DEEP-DIVE 7</span><span>Self-Improving Specialists</span></div>
+        <h2>Closed-Loop Continual Learning &amp; Frontier Resolution</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>How Every Production Call Makes Specialists Stronger</h3>
+            <ul>
+              <li><strong>Automatic Capture:</strong> FastAPI middleware logs passing unit-tested calls into <code>verified_samples</code> and authentic verification misses into <code>frontier_questions</code>.</li>
+              <li><strong>Safe Incremental Replay:</strong> <code>run_continual_replay.py</code> exports verified rows, deduplicates against benchmarks, <strong>resumes existing LoRA weights</strong> via <code>PeftModel.from_pretrained(..., is_trainable=True)</code> at <code>lr=5e-5</code>, and hot-reloads <code>:8765</code>.</li>
+              <li><strong>Frontier Auto-Resolution:</strong> <code>synthetic_expander.py --from-frontier-db</code> turns open failures into targeted prompts, verifier-gates new solutions, and marks rows <code>resolved = 1</code>.</li>
+            </ul>
+          </div>
+          <div class="code-wrap">
+            <button class="copy-btn" data-copy>Copy</button>
+            <pre># Inspect live SQLite counts (166 invocations, 51 verified, 44 open frontier)
+.\.venv\Scripts\python.exe -m runtime.telemetry.knowledge_db --stats
+
+# Generate verified training samples for open failures &amp; mark resolved=1
+.\.venv\Scripts\python.exe -m data_pipeline.synthetic_expander `
+  --from-frontier-db ncm_knowledge.db --domain core --limit 10 `
+  --out data/clean/frontier_resolved.jsonl
+
+# Incremental LoRA replay + zero-downtime /v1/ncm/reload (tested loss=0.3418)
+$env:TORCHINDUCTOR_CACHE_DIR = "$env:TEMP\torch_cache"
+.\.venv\Scripts\python.exe -m training.run_continual_replay `
+  --expert core --base-train data/train_v5/pool_a_core.jsonl `
+  --adapter-dir checkpoints/coder_05b/adapters/core --epochs 1 --device cuda</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 12 -->
+      <section class="slide" data-title="Use Cases I: Python, Data, SciMath &amp; Grid">
+        <div class="eyebrow"><span class="badge">USE CASES I</span><span>Backend, Data Science &amp; Engineering Kernels</span></div>
+        <h2>Real-World Use Cases: <code>core</code>, <code>data</code>, <code>scimath</code> &amp; <code>grid</code></h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3><code>core</code> — Standard Library &amp; Parsing</h3>
+            <p><strong>Scenario:</strong> Orchestrator needs tested string sanitizers, interval mergers, validation helpers, or CLI parsers inside larger services.</p>
+            <p style="margin-top: 6px;"><strong>Payoff:</strong> Generates clean Python with inline assertions verified in <code>~1.88s</code> (<code>100%</code> AST, <code>60.7%</code> Bo4 on MBPP-252).</p>
+          </div>
+          <div class="card">
+            <h3><code>data</code> — Pandas ETL &amp; Feature Transforms</h3>
+            <p><strong>Scenario:</strong> Group-by aggregations, missing-value median imputation, population z-scores, and rolling-window metrics.</p>
+            <p style="margin-top: 6px;"><strong>Payoff:</strong> Lazy on-demand <code>import pandas as pd</code> validates real DataFrame/Series execution cleanly.</p>
+          </div>
+          <div class="card">
+            <h3><code>scimath</code> — Linear Algebra &amp; Numerical Methods</h3>
+            <p><strong>Scenario:</strong> Vector normalization, <code>numpy.linalg.solve</code> linear solvers, trapezoidal integration, polynomial evaluation.</p>
+            <p style="margin-top: 6px;"><strong>Payoff:</strong> Pre-imported NumPy sandbox catches shape and precision bugs immediately (<code>83.3%</code> Pass, <code>1.66s</code>).</p>
+          </div>
+          <div class="card">
+            <h3><code>grid</code> — Power Systems &amp; Microgrid Analytics</h3>
+            <p><strong>Scenario:</strong> Three-phase line losses, base impedance conversions, per-unit calculations, reactive power limits, and Y-bus helpers.</p>
+            <p style="margin-top: 6px;"><strong>Payoff:</strong> Domain-tuned adapter avoids unit/formula mix-ups (<strong><code>6/6 = 100%</code></strong> in <code>1.37s</code> median).</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 13 -->
+      <section class="slide" data-title="Use Cases II: Godot 4.7, Web UI, JS, Java &amp; MATLAB">
+        <div class="eyebrow"><span class="badge">USE CASES II</span><span>Interactive UI, Game Loops &amp; Systems</span></div>
+        <h2>Real-World Use Cases: <code>godot_4_7</code>, <code>web_ui</code>, <code>web_js</code>, <code>java_core</code>, <code>matlab_sim</code></h2>
+        <div class="grid-3">
+          <div class="card">
+            <h3><code>godot_4_7</code> (83.3%, 1.10s)</h3>
+            <p>Typed player movement, clamping velocities, reflection math, and Godot 4 <code>SceneTreeTween</code> helpers — immune to obsolete Godot 3 syntax.</p>
+          </div>
+          <div class="card">
+            <h3><code>web_ui</code> (100%, 3.78s)</h3>
+            <p>Self-contained HTML + CSS cards, navbars, pricing tiers, alerts, and modals verified with <code>html5lib</code> + required CSS selectors.</p>
+          </div>
+          <div class="card">
+            <h3><code>web_js</code> (100%, 1.95s)</h3>
+            <p>Utility modules, array transforms, DOM event handlers, and converters syntax-checked with <code>node --check</code> &amp; tested in Node VM.</p>
+          </div>
+          <div class="card">
+            <h3><code>java_core</code> (100%, 2.00s)</h3>
+            <p>Enterprise Java 17+ <code>public static</code> helpers (array ops, prime checks, string algorithms) with balanced AST checks &amp; optional JDK hook.</p>
+          </div>
+          <div class="card">
+            <h3><code>matlab_sim</code> (100%, 0.68s)</h3>
+            <p>Control &amp; signal processing routines (RMS, apparent power, per-unit impedance, degree/radian conversion) validated for block structure.</p>
+          </div>
+          <div class="card">
+            <h3>Cross-Stack App Assembly</h3>
+            <p>One lightweight 1.22 GB resident daemon supplies Python backend, JS frontend, HTML UI, and engineering kernels in parallel.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 14 -->
+      <section class="slide" data-title="Use Cases III: Hybrid Orchestrator Workflow">
+        <div class="eyebrow"><span class="badge">USE CASES III</span><span>End-to-End Developer &amp; Agent Pattern</span></div>
+        <h2>End-to-End Hybrid Workflow: Orchestrator LLM + NCM Specialists</h2>
+        <div class="grid-4">
+          <div class="card">
+            <h3>1. Discover</h3>
+            <p>Orchestrator calls <code>ncm_list_experts()</code> at session start to inspect available specialists and VRAM headroom.</p>
+          </div>
+          <div class="card">
+            <h3>2. Delegate</h3>
+            <p>Passes typed signature, concise docstring, and 1–3 inline <code>assert</code> unit tests (or CSS selectors for UI) to <code>ncm_generate_function</code>.</p>
+          </div>
+          <div class="card">
+            <h3>3. Infill &amp; Verify</h3>
+            <p>Uses <code>ncm_infill_block</code> (`~600 ms`) for surgical loop bodies; integrates passing code verbatim or retries once using <code>error</code>.</p>
+          </div>
+          <div class="card">
+            <h3>4. Harvest &amp; Evolve</h3>
+            <p>SQLite captures passing samples for <code>run_continual_replay</code> and queues misses for <code>--from-frontier-db</code> expansion.</p>
+          </div>
+        </div>
+        <div class="card">
+          <strong>Outcome:</strong> The primary LLM preserves its full context window for architecture, security boundaries, and multi-file wiring, while bounded domain leaves are generated locally, sandbox-proven, and continuously refined at near-zero marginal compute cost.
+        </div>
+      </section>
+
+      <!-- SLIDE 15 -->
+      <section class="slide" data-title="Future Capabilities I: Performance &amp; Autonomy">
+        <div class="eyebrow"><span class="badge amber">FUTURE CAPABILITIES I</span><span>Near-Term Engineering Roadmap</span></div>
+        <h2>Future Capabilities I: Sub-500ms Serving &amp; Autonomous Toolchains</h2>
+        <div class="grid-3">
+          <div class="card">
+            <h3>1. Sub-500ms Runtime Acceleration</h3>
+            <ul>
+              <li>Apply <code>torch.compile</code> CUDA graphs, FlashAttention / SDPA static KV caching, or INT8/FP8 quantization on the shared 0.5B backbone.</li>
+              <li>Batched speculative multi-adapter decoding with token-level early exit inside custom C++/CUDA kernels.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>2. Full Live Compiler &amp; Browser Sandboxes</h3>
+            <ul>
+              <li>Install host <code>javac</code>/JDK 17+, <code>octave-cli</code>, and headless Godot 4.7 to promote Java, MATLAB, and GDScript from static checks to full runtime test execution.</li>
+              <li>Optional headless Playwright DOM/layout verification for <code>web_ui</code> responsive breakpoints.</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>3. Scheduled Autonomous Self-Improvement</h3>
+            <ul>
+              <li>Nightly cron job combining <code>--from-frontier-db</code> expansion + <code>dedup_and_validate</code> + <code>run_continual_replay</code> + regression gate check before auto-reloading <code>:8765</code>.</li>
+              <li>Automatic rollback if a retrained adapter regresses on held-out Stop Gate 3/5 benchmarks.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- SLIDE 16 -->
+      <section class="slide" data-title="Future Capabilities II: Platform Evolution">
+        <div class="eyebrow"><span class="badge amber">FUTURE CAPABILITIES II</span><span>Next-Generation Platform Vision</span></div>
+        <h2>Future Capabilities II: Domain Expansion, Multi-LoRA &amp; NCM Diffusion Hybrids</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>34 MB Plug-and-Play Domain Expansion</h3>
+            <ul>
+              <li>Add new specialists (<strong>SQL / DuckDB, Rust, C++20, Terraform/IaC, PyTorch Kernels, FastAPI</strong>) in ~2 minutes per <code>33.6 MB</code> LoRA adapter without altering base VRAM footprint beyond incremental MBs.</li>
+              <li>Support runtime <strong>Multi-Adapter Composition</strong> (e.g., blending <code>grid</code> + <code>data</code> for smart-meter time-series analytics, or <code>web_ui</code> + <code>web_js</code> for cohesive single-file widgets).</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>Next-Gen Hybrid NCM &amp; Enterprise Scale</h3>
+            <ul>
+              <li><strong>Pretrained-Initialized Discrete Diffusion (NCM v3):</strong> Initialize coarse-to-fine parallel token diffusion from pretrained 0.5B representations — combining our <code>~180–480 ms</code> parallel latency with <code>60%–90%+</code> Pass@1.</li>
+              <li><strong>Cross-Developer Federated Telemetry:</strong> Shared organization-wide <code>ncm_knowledge.db</code> server syncing anonymized verified idioms and framework migration adapters across engineering workstations.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card" style="margin-top: auto; border-color: rgba(52, 211, 153, 0.45);">
+          <strong>Ready Today:</strong> Run <code>.\.venv\Scripts\python.exe -m qaqc.run_signoff_gate4_gate5</code>, read <code>docs/NCM_OPERATIONS_AND_USER_GUIDE.md</code> to operate the platform, or follow <code>docs/NCM_ARCHITECTURE_DECISIONS_AND_CLASSROOM_GUIDE.md</code> for all 10 ADRs &amp; the 6-lab build walkthrough.
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="controls">
+    <div class="ctrl-group">
+      <button class="btn" id="prevBtn" type="button">← Prev</button>
+      <button class="btn primary" id="nextBtn" type="button">Next →</button>
+      <span class="slide-num" id="slideNum">1 / 16</span>
+    </div>
+    <div class="hint">Keys: ← / → / Space navigate · O overview grid · F fullscreen</div>
+    <div class="ctrl-group">
+      <button class="btn" id="overviewBtn" type="button">Overview (O)</button>
+      <button class="btn" id="fullscreenBtn" type="button">Fullscreen (F)</button>
+    </div>
+  </footer>
+
+  <div class="overview-modal" id="overviewModal" aria-hidden="true">
+    <div style="max-width: 1220px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center;">
+      <h2>All Slides (16) — Click Any Slide to Jump</h2>
+      <button class="btn" id="closeOverviewBtn" type="button">Close (Esc)</button>
+    </div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll("section.slide"));
+      const progressBar = document.getElementById("progressBar");
+      const slideNum = document.getElementById("slideNum");
+      const prevBtn = document.getElementById("prevBtn");
+      const nextBtn = document.getElementById("nextBtn");
+      const overviewBtn = document.getElementById("overviewBtn");
+      const closeOverviewBtn = document.getElementById("closeOverviewBtn");
+      const fullscreenBtn = document.getElementById("fullscreenBtn");
+      const overviewModal = document.getElementById("overviewModal");
+      const overviewGrid = document.getElementById("overviewGrid");
+      let current = 0;
+
+      function renderOverview() {
+        overviewGrid.innerHTML = "";
+        slides.forEach((s, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "thumb" + (idx === current ? " current" : "");
+          const title = s.getAttribute("data-title") || ("Slide " + (idx + 1));
+          btn.innerHTML = `<div class="thumb-num">SLIDE ${idx + 1}</div><div class="thumb-title">${title}</div>`;
+          btn.addEventListener("click", () => {
+            goTo(idx);
+            toggleOverview(false);
+          });
+          overviewGrid.appendChild(btn);
+        });
+      }
+
+      function goTo(index) {
+        const clamped = Math.max(0, Math.min(slides.length - 1, index));
+        slides[current].classList.remove("active");
+        current = clamped;
+        slides[current].classList.add("active");
+        slideNum.textContent = `${current + 1} / ${slides.length}`;
+        progressBar.style.width = `${((current + 1) / slides.length) * 100}%`;
+        history.replaceState(null, "", `#slide-${current + 1}`);
+        if (overviewModal.classList.contains("open")) {
+          renderOverview();
+        }
+      }
+
+      function toggleOverview(force) {
+        const open = typeof force === "boolean" ? force : !overviewModal.classList.contains("open");
+        overviewModal.classList.toggle("open", open);
+        overviewModal.setAttribute("aria-hidden", String(!open));
+        if (open) {
+          renderOverview();
+        }
+      }
+
+      function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+
+      prevBtn.addEventListener("click", () => goTo(current - 1));
+      nextBtn.addEventListener("click", () => goTo(current + 1));
+      overviewBtn.addEventListener("click", () => toggleOverview());
+      closeOverviewBtn.addEventListener("click", () => toggleOverview(false));
+      fullscreenBtn.addEventListener("click", () => toggleFullscreen());
+
+      document.querySelectorAll("[data-copy]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const pre = btn.parentElement.querySelector("pre");
+          if (!pre) return;
+          navigator.clipboard.writeText(pre.textContent || "").then(() => {
+            const orig = btn.textContent;
+            btn.textContent = "Copied!";
+            setTimeout(() => { btn.textContent = orig; }, 1200);
+          }).catch(() => {});
+        });
+      });
+
+      document.addEventListener("keydown", (ev) => {
+        if (ev.key === "ArrowRight" || ev.key === "PageDown" || (ev.key === " " && !overviewModal.classList.contains("open"))) {
+          ev.preventDefault();
+          goTo(current + 1);
+        } else if (ev.key === "ArrowLeft" || ev.key === "PageUp") {
+          ev.preventDefault();
+          goTo(current - 1);
+        } else if (ev.key === "Home") {
+          ev.preventDefault();
+          goTo(0);
+        } else if (ev.key === "End") {
+          ev.preventDefault();
+          goTo(slides.length - 1);
+        } else if (ev.key === "o" || ev.key === "O") {
+          toggleOverview();
+        } else if (ev.key === "f" || ev.key === "F") {
+          toggleFullscreen();
+        } else if (ev.key === "Escape" && overviewModal.classList.contains("open")) {
+          toggleOverview(false);
+        }
+      });
+
+      const hashMatch = window.location.hash.match(/^#slide-(\d+)$/);
+      if (hashMatch) {
+        goTo(parseInt(hashMatch[1], 10) - 1);
+      } else {
+        goTo(0);
+      }
+    })();
+  </script>
+</body>
+</html>

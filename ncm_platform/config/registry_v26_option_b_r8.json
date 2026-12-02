@@ -1,0 +1,197 @@
+{
+  "runtime_version": "2.6.0-option-b",
+  "max_vram_gb": 1.5,
+  "entropy_branch_threshold": 4.5,
+  "knowledge_db_path": "ncm_knowledge.db",
+  "pools": {
+    "pool_coder_05b": {
+      "enabled": true,
+      "backend": "hf_lora",
+      "base_model": "checkpoints/coder_05b_instruct/base",
+      "seq_len": 512,
+      "description": "Shared Qwen2.5-Coder-0.5B-Instruct BF16 Backbone (~0.98 GB) + 15 Rank-16 + 5 Rank-8 Domain LoRA Adapters (Option B, 20 Total)"
+    }
+  },
+  "experts": {
+    "core": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/core",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "General Python algorithms, data structures, control flow, and standard library routines."
+    },
+    "algo_competitive": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters_v26_shared/algo_competitive",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.35,
+      "fallback_expert": "core",
+      "description": "Competitive Python algorithms, dynamic programming, graph search, string manipulation, and edge-case-hardened coding benchmarks."
+    },
+    "data": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/data",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Pandas / Polars DataFrame transformations, joins, grouping, and time-series indexing."
+    },
+    "scimath": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/scimath",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.35,
+      "fallback_expert": null,
+      "description": "Numerical computing, linear algebra, ODEs, and optimization with NumPy, SciPy, and SymPy."
+    },
+    "grid": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/grid",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Power system analysis (pandapower, PyPSA, Y-bus matrices, power flow)."
+    },
+    "godot_4_7": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/godot_4_7",
+      "verifier": "gdscript_static_headless",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Strictly typed Godot 4.7 GDScript functions, physics, navigation, and UI routines."
+    },
+    "web_ui": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/web_ui",
+      "verifier": "web_ui",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Self-contained responsive HTML + CSS UI components (Flexbox/Grid cards, forms, modals)."
+    },
+    "web_js": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters_v26_shared/web_js",
+      "verifier": "web_js",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Interactive JavaScript, DOM/Canvas rendering, event helpers, and async handlers."
+    },
+    "java_core": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/java_core",
+      "verifier": "java_core",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Java 17+ typed utility methods, Stream pipelines, collections, and algorithm kernels."
+    },
+    "matlab_sim": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/matlab_sim",
+      "verifier": "matlab_sim",
+      "default_temperature": 0.35,
+      "fallback_expert": null,
+      "description": "MATLAB / GNU Octave numerical routines (FFT, RK4 ODEs, LU/Cholesky, Y-bus assembly)."
+    },
+    "logic_reasoner": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/logic_reasoner",
+      "verifier": "logic_qa",
+      "default_temperature": 0.2,
+      "fallback_expert": null,
+      "description": "Deductive logic, multi-step arithmetic reasoning, boolean evaluation, ordering constraints, and structured STEM QA."
+    },
+    "math_pot": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/math_pot",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.25,
+      "fallback_expert": "logic_reasoner",
+      "description": "Program-of-Thought (PoT) mathematical reasoning synthesizing executable def solve() Python routines."
+    },
+    "stem_mcq_cot": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/stem_mcq_cot",
+      "verifier": "logic_qa",
+      "default_temperature": 0.2,
+      "fallback_expert": "logic_reasoner",
+      "description": "STEM multiple-choice QA specialist generating concise Reasoning steps before final Answer selection."
+    },
+    "sql_analytics": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters/sql_analytics",
+      "verifier": "sql_sqlite",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Read-only SQLite analytical queries (CTEs, joins, GROUP BY/HAVING, window functions, and rollups)."
+    },
+    "bugfix_diff_patch": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters_v26_a/bugfix_diff_patch",
+      "verifier": "bugfix_diff_patch",
+      "default_temperature": 0.35,
+      "fallback_expert": "core",
+      "description": "Targeted Python bug-fix repair handling mutable defaults, boundary clamping, safe ratios, and dict/string edge cases (r=16)."
+    },
+    "shell_cli_ops": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters_v26_b/shell_cli_ops",
+      "verifier": "shell_cli_ops",
+      "default_temperature": 0.35,
+      "fallback_expert": null,
+      "description": "Windows PowerShell and POSIX Bash pipelines audited by syntax and destructive-command safety checks (r=8)."
+    },
+    "devops_config_yaml": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters_v26_b/devops_config_yaml",
+      "verifier": "devops_config_yaml",
+      "default_temperature": 0.3,
+      "fallback_expert": null,
+      "description": "Docker Compose, GitHub Actions workflows, Kubernetes YAML manifests, and multi-stage Dockerfiles (r=8)."
+    },
+    "api_schema_contracts": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters_v26_b/api_schema_contracts",
+      "verifier": "api_schema_contracts",
+      "default_temperature": 0.3,
+      "fallback_expert": "core",
+      "description": "Pydantic v2 API contracts, Field constraints, Literal enums, and field_validator rules (r=8)."
+    },
+    "security_sast_hardening": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters_v26_b/security_sast_hardening",
+      "verifier": "security_sast_hardening",
+      "default_temperature": 0.3,
+      "fallback_expert": "core",
+      "description": "Security-hardened Python code audited by static SAST checks (SQLi, traversal, HMAC, XSS, SafeLoader) (r=8)."
+    },
+    "structured_data_extract": {
+      "enabled": true,
+      "pool": "pool_coder_05b",
+      "adapter_path": "checkpoints/coder_05b_instruct/adapters_v26_b/structured_data_extract",
+      "verifier": "structured_data_extract",
+      "default_temperature": 0.35,
+      "fallback_expert": "core",
+      "description": "Deterministic extraction from CSV, XML, JSONL, KV logs, semantic versions, and headers (r=8)."
+    }
+  }
+}

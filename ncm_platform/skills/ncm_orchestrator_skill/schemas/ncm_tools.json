@@ -1,0 +1,181 @@
+[
+  {
+    "name": "ncm_generate_function",
+    "description": "Generates a standalone function or UI component using a fast parallel Next-Concept Modeling (NCM) specialist and verifies it via static & sandbox tests.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "expert": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "core",
+            "algo_competitive",
+            "data",
+            "scimath",
+            "grid",
+            "godot_4_7",
+            "web_ui",
+            "web_js",
+            "java_core",
+            "matlab_sim",
+            "logic_reasoner",
+            "math_pot",
+            "stem_mcq_cot",
+            "sql_analytics"
+          ],
+          "description": "Specialist name from NCM roster (auto, core, algo_competitive, data, scimath, grid, godot_4_7, web_ui, web_js, java_core, matlab_sim, logic_reasoner, math_pot, stem_mcq_cot, sql_analytics)."
+        },
+        "header": {
+          "type": "string",
+          "description": "Function signature with type hints and concise docstring / doc-comment."
+        },
+        "unit_tests": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Self-contained assert statements using inline mock inputs."
+        },
+        "required_selectors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Optional CSS selectors required in generated web_ui HTML/CSS."
+        },
+        "num_candidates": {
+          "type": "integer",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 8
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.5,
+          "description": "Sampling temperature (omit to use the expert's registry.json default)."
+        }
+      },
+      "required": [
+        "expert",
+        "header"
+      ]
+    }
+  },
+  {
+    "name": "ncm_infill_block",
+    "description": "Infills a masked middle block between fixed prefix_code and suffix_code using parallel or FIM NCM conditioning.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "expert": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "core",
+            "algo_competitive",
+            "data",
+            "scimath",
+            "grid",
+            "godot_4_7",
+            "web_ui",
+            "web_js",
+            "java_core",
+            "matlab_sim",
+            "logic_reasoner",
+            "math_pot",
+            "stem_mcq_cot",
+            "sql_analytics"
+          ]
+        },
+        "prefix_code": {
+          "type": "string"
+        },
+        "suffix_code": {
+          "type": "string"
+        },
+        "unit_tests": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "num_candidates": {
+          "type": "integer",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 8
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.5,
+          "description": "Sampling temperature (omit to use the expert's registry.json default)."
+        }
+      },
+      "required": [
+        "expert",
+        "prefix_code",
+        "suffix_code"
+      ]
+    }
+  },
+  {
+    "name": "ncm_ensemble_generate",
+    "description": "Fans a Python specification across multiple NCM specialists with deterministic sandbox filtering, static AST/LLM judging, constraint-guided retry, and bounded FIM refactoring.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "header": {
+          "type": "string",
+          "description": "Function signature with type hints and concise docstring."
+        },
+        "unit_tests": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "experts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "candidates_per_expert": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 1,
+          "maximum": 4
+        },
+        "max_iterations": {
+          "type": "integer",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 5
+        },
+        "use_llm_judge": {
+          "type": "boolean",
+          "default": false
+        },
+        "fast_path_primary": {
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": [
+        "header"
+      ]
+    }
+  },
+  {
+    "name": "ncm_list_experts",
+    "description": "Lists currently loaded NCM latent pools, specialist models, sequence window sizes, and VRAM usage.",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    }
+  }
+]

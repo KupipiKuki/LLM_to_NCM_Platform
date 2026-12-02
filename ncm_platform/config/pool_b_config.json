@@ -1,0 +1,48 @@
+{
+  "pool_name": "pool_b_web_sys",
+  "domain_name": "pool_b_web_sys",
+  "seq_len": 512,
+  "vocab_size": 12288,
+  "scales": [2, 4, 8, 16, 32, 64, 128, 256, 512],
+  "dim": 320,
+  "codebook_size": 1024,
+  "vq_layers": 4,
+  "gen_layers": 6,
+  "nhead": 8,
+  "commitment_beta": 0.25,
+  "special_tokens": [
+    "<MASK>",
+    "<PAD>",
+    "<EOS>",
+    "<CALL_WEB_JS>",
+    "<CALL_JAVA>",
+    "<CALL_MATLAB>",
+    "<END_CALL>"
+  ],
+  "hardware_profile": {
+    "target_gpu": "RTX 5080 16GB",
+    "amp_dtype": "bfloat16",
+    "stage1_batch_size": 32,
+    "stage2_batch_size": 32,
+    "num_workers": 4,
+    "llama_cpp_base_url": "http://127.0.0.1:9931/v1",
+    "llama_cpp_lan_fallback": "http://192.168.1.199:9931/v1"
+  },
+  "stage1": {
+    "epochs": 50,
+    "lr": 1e-3,
+    "weight_decay": 0.01,
+    "min_recon_accuracy": 0.99,
+    "min_codebook_perplexity_ratio": 0.70
+  },
+  "stage2": {
+    "epochs": 30,
+    "lr": 3e-4,
+    "transfer_lr": 1.5e-4,
+    "weight_decay": 0.05,
+    "label_smoothing": 0.05,
+    "header_completion_ratio": 0.85,
+    "replay_ratio": 0.20,
+    "infill_anchor_ratio": 0.25
+  }
+}

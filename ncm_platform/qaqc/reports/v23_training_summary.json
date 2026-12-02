@@ -1,0 +1,78 @@
+{
+  "version": "2.3.0",
+  "base_model": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\base",
+  "adapters_trained": 12,
+  "total_elapsed_sec": 6989.35,
+  "results": [
+    {
+      "expert": "core",
+      "skipped_existing": true,
+      "saved": true
+    },
+    {
+      "expert": "algo_competitive",
+      "skipped_existing": true,
+      "saved": true
+    },
+    {
+      "expert": "logic_reasoner",
+      "elapsed_sec": 1872.68,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\logic_reasoner"
+    },
+    {
+      "expert": "math_pot",
+      "elapsed_sec": 1505.36,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\math_pot"
+    },
+    {
+      "expert": "data",
+      "elapsed_sec": 435.92,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\data"
+    },
+    {
+      "expert": "scimath",
+      "elapsed_sec": 385.55,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\scimath"
+    },
+    {
+      "expert": "grid",
+      "elapsed_sec": 137.43,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\grid"
+    },
+    {
+      "expert": "godot_4_7",
+      "elapsed_sec": 261.34,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\godot_4_7"
+    },
+    {
+      "expert": "web_ui",
+      "elapsed_sec": 273.2,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\web_ui"
+    },
+    {
+      "expert": "web_js",
+      "elapsed_sec": 934.94,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\web_js"
+    },
+    {
+      "expert": "java_core",
+      "elapsed_sec": 976.38,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\java_core"
+    },
+    {
+      "expert": "matlab_sim",
+      "elapsed_sec": 206.52,
+      "saved": true,
+      "out_dir": "O:\\Data\\Programming\\Github\\NCM_Workflow\\ncm_platform\\checkpoints\\coder_05b_instruct\\adapters\\matlab_sim"
+    }
+  ]
+}
