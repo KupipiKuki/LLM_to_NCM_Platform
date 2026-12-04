@@ -28,6 +28,7 @@ class LatentPoolSpec:
     hf_model: Optional[object] = None
     hf_tokenizer: Optional[object] = None
     base_model_id: Optional[str] = None
+    adapter_dtype: Optional[str] = None
 
 
 @dataclass
@@ -171,7 +172,26 @@ class NCMModelRegistry:
             hf_model=hf_model,
             hf_tokenizer=hf_tok,
             base_model_id=model_ref,
+            adapter_dtype=pool_cfg.get("adapter_dtype"),
         )
+
+    @staticmethod
+    def _maybe_cast_adapter_dtype(hf_model: Optional[object], adapter_dtype: Optional[str]) -> None:
+        if hf_model is None or not adapter_dtype:
+            return
+        norm = str(adapter_dtype).strip().lower()
+        target_dtype = None
+        if norm in ("bfloat16", "bf16"):
+            target_dtype = torch.bfloat16
+        elif norm in ("float16", "fp16", "half"):
+            target_dtype = torch.float16
+        elif norm in ("float32", "fp32"):
+            target_dtype = torch.float32
+        if target_dtype is None:
+            raise ValueError(f"Unsupported adapter_dtype='{adapter_dtype}'. Expected bfloat16, float16, or float32.")
+        for name, param in hf_model.named_parameters():
+            if ("lora_A" in name or "lora_B" in name) and param.dtype != target_dtype:
+                param.data = param.data.to(target_dtype)
 
     def _load_pool(self, pool_id: str, pool_cfg: Dict) -> LatentPoolSpec:
         if pool_cfg.get("backend", "ncm_vq") == "hf_lora":
@@ -258,6 +278,7 @@ class NCMModelRegistry:
                                 pool.hf_model, str(adapter_dir), adapter_name=expert_name
                             )
                             pool.hf_model.eval()
+                        self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
                         adapter_name = expert_name
                     elif not skip_missing_experts and meta.get("require_adapter", False):
                         raise FileNotFoundError(f"LoRA adapter for '{expert_name}' not found: {adapter_dir}")
@@ -361,6 +382,7 @@ class NCMModelRegistry:
                         pool.hf_model, str(adapter_dir), adapter_name=expert_name
                     )
                     pool.hf_model.eval()
+                self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
                 adapter_name = expert_name
             elif not skip_missing_experts and meta.get("require_adapter", False):
                 raise FileNotFoundError(f"LoRA adapter for '{expert_name}' not found: {adapter_dir}")
@@ -394,6 +416,18 @@ class NCMModelRegistry:
                 continue
             for p in m.parameters():
                 total_bytes += p.nelement() * p.element_size()
+                qs = getattr(p, "quant_state", None)
+                if qs is not None:
+                    for attr in ("absmax", "code", "offset"):
+                        qt = getattr(qs, attr, None)
+                        if torch.is_tensor(qt):
+                            total_bytes += qt.nelement() * qt.element_size()
+                    st2 = getattr(qs, "state2", None)
+                    if st2 is not None:
+                        for attr in ("absmax", "code"):
+                            qt2 = getattr(st2, attr, None)
+                            if torch.is_tensor(qt2):
+                                total_bytes += qt2.nelement() * qt2.element_size()
             for b in m.buffers():
                 total_bytes += b.nelement() * b.element_size()
         return total_bytes / (1024 ** 3)

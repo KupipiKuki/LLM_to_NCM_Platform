@@ -1,6 +1,25 @@
-# NCM Platform — Project Implementation, Scope Evolution & Completion Tracker (`2026-11-30`, `v2.5.0`)
+# NCM Platform — Project Implementation, Scope Evolution & Completion Tracker (`2026-12-04`, `v3.1.0`)
 
-## 1. Current Project State Summary (`v2.5.0` Behavioral Consensus Ensemble + `#14 sql_analytics` + `100`-Task Specialist Suite)
+## 1. Current Reference Checkpoint (`v3.1.0`: `Qwen2.5-Coder-1.5B-Instruct` 4-bit NF4 + `20` LoRA Specialists @ `1.7525 GB`)
+- **Active Branch / Tag:** `2.5gb-model` (tagged `v3.1.0-ref`), `35/35` `pytest` passing offline, `zero_pollution: true` across full `32,066.5s` validation ([v310_full_reference_validation.json](benchmarks/results/v310_full_reference_validation.json)).
+- **Quantized Multi-Adapter Pool (`config/registry_v31_15b_20experts.json`):** `Qwen2.5-Coder-1.5B-Instruct` in `bitsandbytes` 4-bit NF4 double-quant + **20 rank-16 BF16 PEFT LoRA adapters** occupying **`1.7525 GB` total VRAM** (`0.0876 GB` amortized/specialist, leaving `~0.75 GB` headroom under the `2.50 GB` ceiling).
+- **Gate 1 + Gate 4/5 Production Sign-Off:** **`VERDICT: PASS`** (`memory_gb = 1.7525 <= 2.50`, `130` stress calls, `0` 5xx, `leakage_count = 0`, `48/48` multi-domain `100%`, `core_mbpp25 = 72.0%`, `fim_infill = 12/15`, `logic_reasoner_30 = 93.33%`, `22` OpenAI models, live MCP bridge OK).
+- **Verified Benchmarks (`v3.1.0`, `20` Experts):**
+  - `Wave-1 New-Specialists 60` (`eval_v26_new_specialists_60.jsonl`): **`100.0%` router / `100.0%` AST / `90.0%` (`54/60`)** (`bugfix_diff_patch`, `devops_config_yaml`, `api_schema_contracts` = `10/10`; `structured_data_extract` = `9/10`; `shell_cli_ops` = `8/10`; `security_sast_hardening` = `7/10`).
+  - `MBPP-252` Holdout: `ncm-base` `25.0%` -> `core pass@1` `55.16%` -> `core N=4` `65.87%` -> **`Ensemble 67.06%` (`169/252`)**.
+  - `8-Domain 48-Task`: **`100.0%` (`48/48`)** router & **`100.0%` (`48/48`)** verified pass.
+  - `Expanded 100-Task 10-Domain`: **`100.0%` (`100/100`)** AST / **`97.0%` (`97/100`)** pass.
+  - `Logic-30`: **`96.67%` (`29/30`)** vs `0.0%` (`0/30`) `ncm-base`.
+  - `EvalPlus HumanEval / HE+` (`164`, zero-leak): **`62.80% / 59.76%`** (`103 / 98`, vs `15.24% / 14.02%` NF4 base).
+  - `EvalPlus MBPP / MBPP+` (`150`, zero-leak): **`68.00% / 55.33%`** (`102 / 83`, vs `31.33% / 28.00%` NF4 base).
+  - `Tier 3` (`0`-shot, zero-leak): `ARC-Easy` **`85.0%`**, `ARC-Challenge` **`71.0%`** (`stem_mcq_cot`, `100` each); `GSM8K math_pot PoT@6` **`44.0%`** (`100%` AST, `40.0%` greedy, `58.0%` oracle@6).
+
+### `v3.0.0` Base 1.5B Checkpoint (`config/registry_v30_15b_25gb.json`, `14` Specialists @ `1.5461 GB`)
+- **Verified Benchmarks:** `HumanEval / HE+` **`64.02% / 59.76%`**, `EvalPlus MBPP / MBPP+` **`68.67% / 58.00%`**, `MBPP-252` **`68.25%`**, `Expanded-100` **`98.0%`**, `Logic-30` **`96.67%`**, `GSM8K PoT@6` **`48.0%`** (`64.0%` oracle@6), `ARC-E / ARC-C` **`85.0% / 71.0%`**, `0.1104 GB` amortized/specialist.
+
+---
+
+## 2. Historical `v2.5.0` Milestone Baseline (`main` Branch, `<= 1.50 GB` Cap)
 - **Overall Completion:** **100% of `v2.1` + `v2.2` + `v2.3.0` + `v2.4.0` + `v2.5.0` Roadmap Scope Complete (Production Sign-Off PASS)**
 - **Consolidated Package (`ncm-platform==2.5.0`):** Editable `uv` install (`21/21` `pytest` passing in `106.41s`, `0` skipped).
 - **Live Daemon (`http://127.0.0.1:8765`):** Active on `cuda` (RTX 5080 Laptop BF16, SDPA enabled) serving **`Qwen/Qwen2.5-Coder-0.5B-Instruct`** + **14 rank-16 PEFT LoRA specialists** (`core`, `algo_competitive`, `data`, `scimath`, `grid`, `godot_4_7`, `web_ui`, `web_js`, `java_core`, `matlab_sim`, `logic_reasoner`, `math_pot`, `stem_mcq_cot`, `sql_analytics`) inside **`1.3791 GB` VRAM** (`91.9%` of `1.50 GB` ceiling, **`0.0985 GB` amortized/domain**), with zero-LLM AST/type-inferred Behavioral Boundary Consensus & candidate pooling (`eval_python_probes_batch`), read-only SQLite execution verifier (`sql_sqlite`), `;` boundary stopping, MATLAB/JS router disambiguation, and `ddof=0` standardization polish for `data`.

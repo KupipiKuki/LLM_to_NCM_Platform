@@ -191,6 +191,7 @@ def create_app(
             "loaded_pools": list(reg.pools.keys()),
             "loaded_experts": list(reg.experts.keys()),
             "memory_gb": round(reg.get_memory_footprint_gb(), 4),
+            "max_vram_gb": float(reg.raw_registry.get("max_vram_gb", 1.5)),
         }
 
     @app.post("/v1/ncm/reload")

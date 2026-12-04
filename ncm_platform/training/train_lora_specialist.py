@@ -147,7 +147,7 @@ def train_lora_specialist(
             device_map={"": device},
             trust_remote_code=False,
         )
-        model = prepare_model_for_kbit_training(model)
+        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=False)
     else:
         model = AutoModelForCausalLM.from_pretrained(base_model, dtype=dtype, trust_remote_code=False)
     model.config.use_cache = False

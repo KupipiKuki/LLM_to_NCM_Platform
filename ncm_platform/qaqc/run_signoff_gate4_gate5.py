@@ -77,7 +77,11 @@ def check_benchmark_leakage(root: Path) -> Dict:
     return {"leakage_count": leak_count, "leaking_files": leak_files}
 
 
-def run_signoff(daemon_url: str = "http://127.0.0.1:8765", out_path: Optional[Path] = None) -> Dict:
+def run_signoff(
+    daemon_url: str = "http://127.0.0.1:8765",
+    out_path: Optional[Path] = None,
+    max_vram_gb: Optional[float] = None,
+) -> Dict:
     root = Path(__file__).resolve().parents[1]
     base_url = daemon_url.rstrip("/")
 
@@ -335,6 +339,11 @@ def run_signoff(daemon_url: str = "http://127.0.0.1:8765", out_path: Optional[Pa
 
     st_after, health_after = _http_json("GET", f"{base_url}/health")
     mem_after = float(health_after.get("memory_gb", 99.0)) if st_after == 200 else 99.0
+    effective_max_vram = (
+        float(max_vram_gb)
+        if max_vram_gb is not None
+        else float(health_after.get("max_vram_gb", health_before.get("max_vram_gb", 1.5)))
+    )
 
     # Aggregate metrics
     per_domain_summary = {}
@@ -366,7 +375,7 @@ def run_signoff(daemon_url: str = "http://127.0.0.1:8765", out_path: Optional[Pa
         and total_stress_calls >= 100
         and guardrails_ok
         and leak_info["leakage_count"] == 0
-        and mem_after < 1.50
+        and mem_after <= effective_max_vram
         and mcp_all_ok
         and openai_ok
         and overall_ast_rate >= 0.95
@@ -381,6 +390,7 @@ def run_signoff(daemon_url: str = "http://127.0.0.1:8765", out_path: Optional[Pa
         "daemon_url": base_url,
         "memory_gb_before": health_before.get("memory_gb"),
         "memory_gb_after": mem_after,
+        "max_vram_gb": effective_max_vram,
         "leakage_audit": leak_info,
         "gate4_runtime_hardening": {
             "stress_calls": total_stress_calls,
@@ -440,9 +450,14 @@ def main():
     parser = argparse.ArgumentParser(description="Run Stop Gate 4 & Stop Gate 5 production sign-off suite against :8765.")
     parser.add_argument("--daemon-url", type=str, default="http://127.0.0.1:8765")
     parser.add_argument("--out", type=str, default=None)
+    parser.add_argument("--max-vram-gb", type=float, default=None)
     args = parser.parse_args()
 
-    rep = run_signoff(daemon_url=args.daemon_url, out_path=Path(args.out) if args.out else None)
+    rep = run_signoff(
+        daemon_url=args.daemon_url,
+        out_path=Path(args.out) if args.out else None,
+        max_vram_gb=args.max_vram_gb,
+    )
     if rep["verdict"] != "PASS":
         sys.exit(1)
 

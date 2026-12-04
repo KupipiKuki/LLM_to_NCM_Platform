@@ -86,7 +86,7 @@ def verify_zero_pollution(pre: Dict[str, int], root_dir: Path = ROOT_DIR) -> Dic
     return out
 
 
-def profile_stage_plan(profile: str) -> List[str]:
+def profile_stage_plan(profile: str, include_tier3: bool = False) -> List[str]:
     if profile == "fast":
         return ["gate1", "pytest", "gate4_5", "microgrid_demo", "polyglot_demo", "zero_pollution"]
     if profile == "ablation":
@@ -101,15 +101,26 @@ def profile_stage_plan(profile: str) -> List[str]:
             "zero_pollution",
         ]
     if profile == "full":
-        return [
+        stages = [
             "gate1",
             "pytest",
             "gate4_5",
             "microgrid_demo",
             "polyglot_demo",
+            "eval_60_new",
             "tier1_standard",
             "tier2a_humaneval164",
             "tier2b_mbpp150",
+        ]
+        if include_tier3:
+            stages.extend(["tier3_gsm8k_pot", "tier3_stem_mcq_arc"])
+        stages.extend(["pareto_report", "zero_pollution"])
+        return stages
+    if profile == "tier3":
+        return [
+            "pytest",
+            "tier3_gsm8k_pot",
+            "tier3_stem_mcq_arc",
             "pareto_report",
             "zero_pollution",
         ]
@@ -119,6 +130,14 @@ def profile_stage_plan(profile: str) -> List[str]:
             "eval_v250_baseline",
             "eval_option_a_r16",
             "eval_option_b_r8",
+            "zero_pollution",
+        ]
+    if profile == "compare_v31":
+        return [
+            "pytest",
+            "eval_v300_14_experts",
+            "eval_v310_lean_16_experts",
+            "eval_v310_full_20_experts",
             "zero_pollution",
         ]
     raise ValueError(f"Unknown validation profile: {profile!r}")
@@ -379,9 +398,10 @@ def _bench_single_registry_ab(
     }
 
 
-def _write_ab_markdown(report: Dict[str, Any], md_path: Path) -> None:
+def _write_ab_markdown(report: Dict[str, Any], md_path: Path, title: Optional[str] = None) -> None:
+    heading = title or f"# NCM Multi-Variant (`<= {report.get('vram_cap_gb', 1.5):.2f} GB` Cap) Benchmark Report"
     lines = [
-        "# NCM `v2.6.0` Option A vs. Option B (`<= 1.50 GB` Cap) Benchmark Report",
+        heading,
         "",
         "| Variant | Experts | VRAM (GB) | Amortized/Exp | New-60 Pass | Existing-100 Pass | HE-50 Base / HE+ (Ens ms) | MBPP-50 Base / MBPP+ (Ens ms) |",
         "|---|---:|---:|---:|---:|---:|---|---|",
@@ -401,8 +421,10 @@ def _write_ab_markdown(report: Dict[str, Any], md_path: Path) -> None:
             f"{mb_ens['base_pct']}% / {mb_ens['plus_pct']}% ({mb_ens['median_latency_ms']:.0f} ms) |"
         )
     lines.extend(["", "## Per-Domain Breakdown on `eval_v26_new_specialists_60.jsonl`", ""])
-    lines.append("| Domain | Baseline (`v2.5.0`) | Option A (`r=16`, 17) | Option B (`r=16+r=8`, 20) |")
-    lines.append("|---|---:|---:|---:|")
+    variant_cols = " | ".join(f"`{c['label']}`" for c in report["variants"])
+    sep_cols = " | ".join("---:" for _ in report["variants"])
+    lines.append(f"| Domain | {variant_cols} |")
+    lines.append(f"|---|{sep_cols}|")
     by_label = {c["label"]: c for c in report["variants"]}
     domains = sorted(by_label[report["variants"][0]["label"]]["new_specialists_60"]["per_domain"].keys())
     for dom in domains:
@@ -422,6 +444,7 @@ def run_validation(
     port: int,
     skip_pytest: bool,
     out_path: Path,
+    include_tier3: bool = False,
 ) -> Dict[str, Any]:
     py_bin = _venv_python(".venv")
     bench_py = _venv_python(".venv-bench")
@@ -433,13 +456,31 @@ def run_validation(
     if not skip_pytest:
         timings["pytest_s"] = _run_cmd([str(py_bin), "-m", "pytest", "tests/", "-v"], base_env, "pytest")
 
-    if profile == "compare_ab":
+    if profile in ("compare_ab", "compare_v31"):
         variants = []
-        configs = [
-            ("v250_baseline", ROOT_DIR / "config" / "registry.json"),
-            ("option_a_r16", ROOT_DIR / "config" / "registry_v26_option_a_r16.json"),
-            ("option_b_r8", ROOT_DIR / "config" / "registry_v26_option_b_r8.json"),
-        ]
+        if profile == "compare_ab":
+            configs = [
+                ("v250_baseline", ROOT_DIR / "config" / "registry.json"),
+                ("option_a_r16", ROOT_DIR / "config" / "registry_v26_option_a_r16.json"),
+                ("option_b_r8", ROOT_DIR / "config" / "registry_v26_option_b_r8.json"),
+            ]
+            report_name = "v260_option_a_vs_b_comparison"
+            vram_cap = 1.50
+            ab_json = RESULTS_DIR / "v260_option_a_vs_b_comparison.json"
+            ab_md = RESULTS_DIR / "v260_option_a_vs_b_comparison.md"
+            md_title = "# NCM `v2.6.0` Option A vs. Option B (`<= 1.50 GB` Cap) Benchmark Report"
+        else:
+            configs = [
+                ("v300_14_experts", ROOT_DIR / "config" / "registry_v30_15b_25gb.json"),
+                ("v310_lean_16_experts", ROOT_DIR / "config" / "registry_v31_15b_16experts.json"),
+                ("v310_full_20_experts", ROOT_DIR / "config" / "registry_v31_15b_20experts.json"),
+            ]
+            report_name = "v310_wave1_comparison"
+            vram_cap = 2.50
+            ab_json = RESULTS_DIR / "v310_wave1_comparison.json"
+            ab_md = RESULTS_DIR / "v310_wave1_comparison.md"
+            md_title = "# NCM `v3.1.0` Wave-1 Expansion (`14` vs `16` Lean vs `20` Full @ `<= 2.50 GB`) Report"
+
         for lbl, reg_p in configs:
             if not reg_p.exists():
                 raise FileNotFoundError(f"Registry missing for '{lbl}': {reg_p}")
@@ -447,19 +488,79 @@ def run_validation(
 
         iso = verify_zero_pollution(pre_db, ROOT_DIR)
         ab_report = {
-            "report": "v260_option_a_vs_b_comparison",
-            "vram_cap_gb": 1.50,
+            "report": report_name,
+            "vram_cap_gb": vram_cap,
             "telemetry_isolation": iso,
             "timings_s": timings,
             "variants": variants,
             "total_wall_s": round(time.perf_counter() - t_total, 2),
         }
-        ab_json = RESULTS_DIR / "v260_option_a_vs_b_comparison.json"
-        ab_md = RESULTS_DIR / "v260_option_a_vs_b_comparison.md"
         ab_json.write_text(json.dumps(ab_report, indent=2), encoding="utf-8")
-        _write_ab_markdown(ab_report, ab_md)
-        print(f"\nSaved A/B comparison -> {ab_json}\nSaved Markdown -> {ab_md}", flush=True)
+        _write_ab_markdown(ab_report, ab_md, title=md_title)
+        print(f"\nSaved comparison -> {ab_json}\nSaved Markdown -> {ab_md}", flush=True)
         return ab_report
+
+    if profile == "tier3":
+        daemon = ManagedNCMDaemon(registry_path=registry_path, port=port, log_tag="tier3")
+        summary: Dict[str, Any] = {
+            "profile": "tier3",
+            "registry": str(registry_path.relative_to(ROOT_DIR)),
+            "stages": {},
+        }
+        try:
+            health = daemon.start()
+            summary["health_initial"] = health
+            max_vram_gb = _registry_max_vram_gb(registry_path)
+            assert float(health["memory_gb"]) <= max_vram_gb, (
+                f"VRAM {health['memory_gb']} > {max_vram_gb:.2f} GB"
+            )
+            timings["tier3_gsm8k_pot_s"] = _run_cmd(
+                [
+                    str(py_bin),
+                    "benchmarks/run_math_pot_gsm8k.py",
+                    "--daemon-url",
+                    daemon.url,
+                    "--limit",
+                    "50",
+                    "--num-samples",
+                    "6",
+                ],
+                base_env,
+                "tier3_gsm8k_pot",
+            )
+            timings["tier3_stem_mcq_arc_s"] = _run_cmd(
+                [
+                    str(py_bin),
+                    "benchmarks/run_stem_mcq_arc.py",
+                    "--daemon-url",
+                    daemon.url,
+                    "--limit",
+                    "100",
+                ],
+                base_env,
+                "tier3_stem_mcq_arc",
+            )
+        finally:
+            daemon.stop()
+
+        timings["pareto_s"] = _run_cmd(
+            [str(py_bin), "benchmarks/compare_models_pareto.py", "--registry", str(registry_path)],
+            base_env,
+            "compare_models_pareto",
+        )
+        summary["stages"]["tier3_gsm8k_pot"] = json.loads(
+            (RESULTS_DIR / "tier3_math_pot_gsm8k.json").read_text(encoding="utf-8")
+        )
+        summary["stages"]["tier3_stem_mcq_arc"] = json.loads(
+            (RESULTS_DIR / "tier3_stem_mcq_cot_arc100.json").read_text(encoding="utf-8")
+        )
+        summary["telemetry_isolation"] = verify_zero_pollution(pre_db, ROOT_DIR)
+        summary["timings_s"] = timings
+        summary["total_wall_s"] = round(time.perf_counter() - t_total, 2)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        print(f"\nALL TIER 3 CHECKS PASSED -> {out_path} ({summary['total_wall_s']}s)", flush=True)
+        return summary
 
     # Standard profiles: fast / ablation / full
     has_v6 = (ROOT_DIR / "data" / "train_v6").exists() and any((ROOT_DIR / "data" / "train_v6").glob("v26_*.jsonl"))
@@ -500,7 +601,15 @@ def run_validation(
         )
 
         timings["gate4_5_s"] = _run_cmd(
-            [str(py_bin), "-m", "qaqc.run_signoff_gate4_gate5", "--daemon-url", daemon.url],
+            [
+                str(py_bin),
+                "-m",
+                "qaqc.run_signoff_gate4_gate5",
+                "--daemon-url",
+                daemon.url,
+                "--max-vram-gb",
+                str(max_vram_gb),
+            ],
             base_env,
             "gate4_gate5_signoff",
         )
@@ -527,7 +636,13 @@ def run_validation(
             summary["stages"]["eval_60_new"] = new60
 
         elif profile == "full":
+            t_new60 = time.perf_counter()
+            summary["stages"]["eval_60_new"] = evaluate_jsonl_auto_router(
+                daemon.url, ROOT_DIR / "benchmarks" / "eval_v26_new_specialists_60.jsonl"
+            )
+            timings["eval_60_new_s"] = round(time.perf_counter() - t_new60, 2)
             daemon.stop()
+
             daemon = ManagedNCMDaemon(registry_path=registry_path, port=port, log_tag="full_tier1")
             daemon.start()
             timings["tier1_s"] = _run_cmd(
@@ -564,12 +679,49 @@ def run_validation(
             summary["stages"]["tier2_humaneval_164"] = he164
             summary["stages"]["tier2_mbpp_150"] = mb150
 
+            if include_tier3:
+                daemon.stop()
+                daemon = ManagedNCMDaemon(registry_path=registry_path, port=port, log_tag="full_tier3")
+                daemon.start()
+                timings["tier3_gsm8k_pot_s"] = _run_cmd(
+                    [
+                        str(py_bin),
+                        "benchmarks/run_math_pot_gsm8k.py",
+                        "--daemon-url",
+                        daemon.url,
+                        "--limit",
+                        "50",
+                        "--num-samples",
+                        "6",
+                    ],
+                    base_env,
+                    "tier3_gsm8k_pot",
+                )
+                timings["tier3_stem_mcq_arc_s"] = _run_cmd(
+                    [
+                        str(py_bin),
+                        "benchmarks/run_stem_mcq_arc.py",
+                        "--daemon-url",
+                        daemon.url,
+                        "--limit",
+                        "100",
+                    ],
+                    base_env,
+                    "tier3_stem_mcq_arc",
+                )
+                summary["stages"]["tier3_gsm8k_pot"] = json.loads(
+                    (RESULTS_DIR / "tier3_math_pot_gsm8k.json").read_text(encoding="utf-8")
+                )
+                summary["stages"]["tier3_stem_mcq_arc"] = json.loads(
+                    (RESULTS_DIR / "tier3_stem_mcq_cot_arc100.json").read_text(encoding="utf-8")
+                )
+
     finally:
         daemon.stop()
 
     if profile == "full":
         timings["pareto_s"] = _run_cmd(
-            [str(py_bin), "benchmarks/compare_models_pareto.py"],
+            [str(py_bin), "benchmarks/compare_models_pareto.py", "--registry", str(registry_path)],
             base_env,
             "compare_models_pareto",
         )
@@ -587,13 +739,18 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Standalone zero-agent local NCM validation and A/B benchmark runner.")
     parser.add_argument(
         "--profile",
-        choices=("fast", "ablation", "full", "compare_ab"),
+        choices=("fast", "ablation", "full", "tier3", "compare_ab", "compare_v31"),
         default="fast",
         help="Validation profile to run locally without agent turns.",
     )
     parser.add_argument("--registry", default="config/registry.json", help="Registry JSON path for fast/ablation/full.")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--skip-pytest", action="store_true")
+    parser.add_argument(
+        "--include-tier3",
+        action="store_true",
+        help="Also run Tier 3 GSM8K PoT@6 and ARC-E/ARC-C inside --profile full.",
+    )
     parser.add_argument("--out", default="benchmarks/results/latest_validation_summary.json")
     return parser
 
@@ -612,6 +769,7 @@ def main() -> None:
         port=args.port,
         skip_pytest=args.skip_pytest,
         out_path=out,
+        include_tier3=args.include_tier3,
     )
 
 
