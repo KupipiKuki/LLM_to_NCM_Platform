@@ -263,6 +263,24 @@ def build_pareto_report(registry_path: Optional[Path] = None) -> Dict[str, Any]:
     ]
 
     if is_v3:
+        if rv.startswith("3.2"):
+            rows.append(
+                ModelBenchmarkRow(
+                    model_id="NCM v3.1.0 (1.5B 20-Exp Ensemble)",
+                    family="Qwen2.5-Coder-1.5B-Instruct (4-bit NF4) + 20 LoRA",
+                    params_b=1.55,
+                    active_vram_gb=1.7525,
+                    source="Measured Live (v3.1.0-ref)",
+                    humaneval=62.80,
+                    humaneval_plus=59.76,
+                    mbpp=68.00,
+                    mbpp_plus=55.33,
+                    gsm8k=44.0,
+                    arc_e=85.0,
+                    arc_c=71.0,
+                    notes="Reference v3.1.0 20-specialist 1.5B NF4 tier (1.7525 GB VRAM).",
+                )
+            )
         if rv != "3.0.0":
             rows.append(
                 ModelBenchmarkRow(

@@ -1,0 +1,87 @@
+{
+  "gate": "GATE_1_DATA_HYGIENE",
+  "pool_prefix": "v32_",
+  "seq_len": 512,
+  "verdict": "PASS",
+  "mbpp_holdout_docstring_coverage": 1.0,
+  "buckets": {
+    "code_review_critique": {
+      "count": 250,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "fastapi_backend": {
+      "count": 200,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "git_workflow_ops": {
+      "count": 308,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "regex_parsing": {
+      "count": 240,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "task_planner_router": {
+      "count": 444,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "typescript_strict": {
+      "count": 286,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    },
+    "unit_test_synth": {
+      "count": 305,
+      "docstring_coverage": 1.0,
+      "prefix_exact_rate": 1.0,
+      "truncated_docstring_rate": 0.0,
+      "unbound_symbol_rate": 0.0,
+      "leakage_count": 0,
+      "repo_polluted_count": 0,
+      "over_window_count": 0,
+      "pass": true
+    }
+  },
+  "random_samples": []
+}

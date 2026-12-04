@@ -140,6 +140,19 @@ def profile_stage_plan(profile: str, include_tier3: bool = False) -> List[str]:
             "eval_v310_full_20_experts",
             "zero_pollution",
         ]
+    if profile == "compare_v32":
+        return [
+            "pytest",
+            "eval_v310_20_experts",
+            "eval_v320_27_experts",
+            "zero_pollution",
+        ]
+    if profile == "wave2_fast":
+        return [
+            "pytest",
+            "eval_v320_wave2_70",
+            "zero_pollution",
+        ]
     raise ValueError(f"Unknown validation profile: {profile!r}")
 
 
@@ -333,17 +346,24 @@ def _bench_single_registry_ab(
     port: int,
     py_bin: Path,
     bench_py: Path,
+    eval_wave2: bool = False,
 ) -> Dict[str, Any]:
     env = _clean_env(registry_path, port)
     daemon = ManagedNCMDaemon(registry_path=registry_path, port=port, log_tag=f"ab_{label}")
     timings: Dict[str, float] = {}
     t_start = time.perf_counter()
+    wave2_70: Optional[Dict[str, Any]] = None
     try:
         health = daemon.start()
         vram_gb = float(health["memory_gb"])
         experts = list(health["loaded_experts"])
         max_vram_gb = _registry_max_vram_gb(registry_path)
         assert vram_gb <= max_vram_gb, f"[{label}] VRAM {vram_gb:.4f} GB exceeded {max_vram_gb:.2f} GB ceiling!"
+
+        if eval_wave2:
+            t0 = time.perf_counter()
+            wave2_70 = evaluate_jsonl_auto_router(daemon.url, ROOT_DIR / "benchmarks" / "eval_v32_wave2_70.jsonl")
+            timings["eval_70_wave2_s"] = round(time.perf_counter() - t0, 2)
 
         t0 = time.perf_counter()
         new60 = evaluate_jsonl_auto_router(daemon.url, ROOT_DIR / "benchmarks" / "eval_v26_new_specialists_60.jsonl")
@@ -383,7 +403,7 @@ def _bench_single_registry_ab(
         daemon.stop()
 
     timings["total_s"] = round(time.perf_counter() - t_start, 2)
-    return {
+    out_rec = {
         "label": label,
         "registry": str(registry_path.relative_to(ROOT_DIR)),
         "expert_count": len(experts),
@@ -396,15 +416,21 @@ def _bench_single_registry_ab(
         "mbpp_50": mb50,
         "timings_s": timings,
     }
+    if wave2_70 is not None:
+        out_rec["wave2_specialists_70"] = wave2_70
+    return out_rec
 
 
 def _write_ab_markdown(report: Dict[str, Any], md_path: Path, title: Optional[str] = None) -> None:
     heading = title or f"# NCM Multi-Variant (`<= {report.get('vram_cap_gb', 1.5):.2f} GB` Cap) Benchmark Report"
+    has_w2 = all("wave2_specialists_70" in cfg for cfg in report["variants"])
+    w2_hdr = " Wave2-70 Pass |" if has_w2 else ""
+    w2_sep = "---:|" if has_w2 else ""
     lines = [
         heading,
         "",
-        "| Variant | Experts | VRAM (GB) | Amortized/Exp | New-60 Pass | Existing-100 Pass | HE-50 Base / HE+ (Ens ms) | MBPP-50 Base / MBPP+ (Ens ms) |",
-        "|---|---:|---:|---:|---:|---:|---|---|",
+        f"| Variant | Experts | VRAM (GB) | Amortized/Exp |{w2_hdr} New-60 Pass | Existing-100 Pass | HE-50 Base / HE+ (Ens ms) | MBPP-50 Base / MBPP+ (Ens ms) |",
+        f"|---|---:|---:|---:|{w2_sep}---:|---:|---|---|",
     ]
     for cfg in report["variants"]:
         he_modes = cfg["humaneval_50"]["modes"]
@@ -413,13 +439,30 @@ def _write_ab_markdown(report: Dict[str, Any], md_path: Path, title: Optional[st
         mb_ens = mb_modes["ncm_ensemble_zero_leak"]
         n60 = cfg["new_specialists_60"]
         e100 = cfg["existing_specialists_100"]
+        w2_cell = ""
+        if has_w2:
+            w2 = cfg["wave2_specialists_70"]
+            w2_cell = f" **{w2['pass_rate']*100:.1f}%** ({w2['passed']}/{w2['tasks']}) |"
         lines.append(
-            f"| `{cfg['label']}` | {cfg['expert_count']} | `{cfg['memory_gb']:.4f}` | `{cfg['amortized_vram_gb']:.4f}` | "
+            f"| `{cfg['label']}` | {cfg['expert_count']} | `{cfg['memory_gb']:.4f}` | `{cfg['amortized_vram_gb']:.4f}` |{w2_cell} "
             f"**{n60['pass_rate']*100:.1f}%** ({n60['passed']}/{n60['tasks']}) | "
             f"**{e100['pass_rate']*100:.1f}%** ({e100['passed']}/{e100['tasks']}) | "
             f"{he_ens['base_pct']}% / {he_ens['plus_pct']}% ({he_ens['median_latency_ms']:.0f} ms) | "
             f"{mb_ens['base_pct']}% / {mb_ens['plus_pct']}% ({mb_ens['median_latency_ms']:.0f} ms) |"
         )
+    if has_w2:
+        lines.extend(["", "## Per-Domain Breakdown on `eval_v32_wave2_70.jsonl`", ""])
+        variant_cols = " | ".join(f"`{c['label']}`" for c in report["variants"])
+        sep_cols = " | ".join("---:" for _ in report["variants"])
+        lines.append(f"| Domain | {variant_cols} |")
+        lines.append(f"|---|{sep_cols}|")
+        w2_domains = sorted(report["variants"][0]["wave2_specialists_70"]["per_domain"].keys())
+        for dom in w2_domains:
+            row_cells = [
+                f"{c['wave2_specialists_70']['per_domain'][dom]['passed']}/{c['wave2_specialists_70']['per_domain'][dom]['tasks']}"
+                for c in report["variants"]
+            ]
+            lines.append(f"| `{dom}` | {' | '.join(row_cells)} |")
     lines.extend(["", "## Per-Domain Breakdown on `eval_v26_new_specialists_60.jsonl`", ""])
     variant_cols = " | ".join(f"`{c['label']}`" for c in report["variants"])
     sep_cols = " | ".join("---:" for _ in report["variants"])
@@ -456,8 +499,9 @@ def run_validation(
     if not skip_pytest:
         timings["pytest_s"] = _run_cmd([str(py_bin), "-m", "pytest", "tests/", "-v"], base_env, "pytest")
 
-    if profile in ("compare_ab", "compare_v31"):
+    if profile in ("compare_ab", "compare_v31", "compare_v32"):
         variants = []
+        eval_wave2 = False
         if profile == "compare_ab":
             configs = [
                 ("v250_baseline", ROOT_DIR / "config" / "registry.json"),
@@ -469,7 +513,7 @@ def run_validation(
             ab_json = RESULTS_DIR / "v260_option_a_vs_b_comparison.json"
             ab_md = RESULTS_DIR / "v260_option_a_vs_b_comparison.md"
             md_title = "# NCM `v2.6.0` Option A vs. Option B (`<= 1.50 GB` Cap) Benchmark Report"
-        else:
+        elif profile == "compare_v31":
             configs = [
                 ("v300_14_experts", ROOT_DIR / "config" / "registry_v30_15b_25gb.json"),
                 ("v310_lean_16_experts", ROOT_DIR / "config" / "registry_v31_15b_16experts.json"),
@@ -480,11 +524,22 @@ def run_validation(
             ab_json = RESULTS_DIR / "v310_wave1_comparison.json"
             ab_md = RESULTS_DIR / "v310_wave1_comparison.md"
             md_title = "# NCM `v3.1.0` Wave-1 Expansion (`14` vs `16` Lean vs `20` Full @ `<= 2.50 GB`) Report"
+        else:
+            configs = [
+                ("v310_20_experts", ROOT_DIR / "config" / "registry_v31_15b_20experts.json"),
+                ("v320_27_experts", ROOT_DIR / "config" / "registry_v32_15b_27experts.json"),
+            ]
+            report_name = "v320_wave2_comparison"
+            vram_cap = 2.50
+            ab_json = RESULTS_DIR / "v320_wave2_comparison.json"
+            ab_md = RESULTS_DIR / "v320_wave2_comparison.md"
+            md_title = "# NCM `v3.2.0` Wave-2 Mixture (`20` vs `27` Specialists @ `<= 2.50 GB`) Report"
+            eval_wave2 = True
 
         for lbl, reg_p in configs:
             if not reg_p.exists():
                 raise FileNotFoundError(f"Registry missing for '{lbl}': {reg_p}")
-            variants.append(_bench_single_registry_ab(lbl, reg_p, port, py_bin, bench_py))
+            variants.append(_bench_single_registry_ab(lbl, reg_p, port, py_bin, bench_py, eval_wave2=eval_wave2))
 
         iso = verify_zero_pollution(pre_db, ROOT_DIR)
         ab_report = {
@@ -499,6 +554,47 @@ def run_validation(
         _write_ab_markdown(ab_report, ab_md, title=md_title)
         print(f"\nSaved comparison -> {ab_json}\nSaved Markdown -> {ab_md}", flush=True)
         return ab_report
+
+    if profile == "wave2_fast":
+        eff_reg = (
+            ROOT_DIR / "config" / "registry_v32_15b_27experts.json"
+            if registry_path.resolve() == (ROOT_DIR / "config" / "registry.json").resolve()
+            else registry_path
+        )
+        daemon = ManagedNCMDaemon(registry_path=eff_reg, port=port, log_tag="wave2_fast")
+        try:
+            health = daemon.start()
+            vram_gb = float(health["memory_gb"])
+            max_vram_gb = _registry_max_vram_gb(eff_reg)
+            assert vram_gb <= max_vram_gb, f"[wave2_fast] VRAM {vram_gb:.4f} GB > {max_vram_gb:.2f} GB ceiling!"
+            t0 = time.perf_counter()
+            wave2_70 = evaluate_jsonl_auto_router(daemon.url, ROOT_DIR / "benchmarks" / "eval_v32_wave2_70.jsonl")
+            timings["eval_70_wave2_s"] = round(time.perf_counter() - t0, 2)
+        finally:
+            daemon.stop()
+        iso = verify_zero_pollution(pre_db, ROOT_DIR)
+        fast_report = {
+            "report": "v321_wave2_fast_eval",
+            "registry": str(eff_reg.relative_to(ROOT_DIR)) if eff_reg.is_relative_to(ROOT_DIR) else str(eff_reg),
+            "expert_count": len(health.get("loaded_experts", [])),
+            "memory_gb": vram_gb,
+            "vram_cap_gb": max_vram_gb,
+            "telemetry_isolation": iso,
+            "timings_s": timings,
+            "wave2_specialists_70": wave2_70,
+            "total_wall_s": round(time.perf_counter() - t_total, 2),
+        }
+        fast_json = RESULTS_DIR / "v321_wave2_fast_eval.json"
+        fast_json.parent.mkdir(parents=True, exist_ok=True)
+        fast_json.write_text(json.dumps(fast_report, indent=2), encoding="utf-8")
+        print(
+            f"\n[wave2_fast] {wave2_70['passed']}/{wave2_70['tasks']} ({wave2_70['pass_rate']*100:.1f}%) "
+            f"| router={wave2_70['router_accuracy']*100:.1f}% | VRAM={vram_gb:.4f} GB -> {fast_json}",
+            flush=True,
+        )
+        for dom, st in sorted(wave2_70["per_domain"].items()):
+            print(f"  - {dom}: {st['passed']}/{st['tasks']} (routed={st['routed_exact']}, ast={st['ast_valid']})", flush=True)
+        return fast_report
 
     if profile == "tier3":
         daemon = ManagedNCMDaemon(registry_path=registry_path, port=port, log_tag="tier3")
@@ -739,7 +835,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Standalone zero-agent local NCM validation and A/B benchmark runner.")
     parser.add_argument(
         "--profile",
-        choices=("fast", "ablation", "full", "tier3", "compare_ab", "compare_v31"),
+        choices=("fast", "ablation", "full", "tier3", "compare_ab", "compare_v31", "compare_v32", "wave2_fast"),
         default="fast",
         help="Validation profile to run locally without agent turns.",
     )

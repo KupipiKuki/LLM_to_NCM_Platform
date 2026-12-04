@@ -70,6 +70,15 @@ class NCMInferenceEngine:
                 return fallback
             return next(iter(available_experts))
 
+        if available_experts is None or "task_planner_router" in available_experts:
+            if re.search(r"(?:^|\n)\s*#\s*(?:Plan DAG|Task Plan)\s*:", text, re.IGNORECASE):
+                return _pick("task_planner_router")
+        if available_experts is None or "code_review_critique" in available_experts:
+            if re.search(r"(?:^|\n)\s*#\s*Code Review\s*:", text, re.IGNORECASE):
+                return _pick("code_review_critique")
+        if available_experts is None or "git_workflow_ops" in available_experts:
+            if re.search(r"(?:^|\n)\s*#\s*Git\s*:", text, re.IGNORECASE):
+                return _pick("git_workflow_ops")
         if available_experts is None or "shell_cli_ops" in available_experts:
             if (
                 re.search(r"(?:^|\n)\s*#\s*(?:PowerShell|Bash|Command|Shell)\s*:", text, re.IGNORECASE)
@@ -86,11 +95,21 @@ class NCMInferenceEngine:
                 or "github actions" in low
             ):
                 return _pick("devops_config_yaml")
+        if available_experts is None or "typescript_strict" in available_experts:
+            if (
+                re.search(r"(?:^|\n)\s*(?://|#)\s*TypeScript\s*:", text, re.IGNORECASE)
+                or re.search(r"\b(?:interface|type)\s+[A-Z]\w*", text)
+                or re.search(
+                    r"(?:export\s+)?(?:async\s+)?function\s+\w+\s*\([^)]*:\s*(?:string|number|boolean|void|unknown|never|Record|Array|Promise|Set|Map|readonly|[A-Z]\w*|\w+\[\])",
+                    text,
+                )
+            ):
+                return _pick("typescript_strict")
         if re.search(r"^\s*(?:<!--[\s\S]*?-->\s*)?<[a-z][a-z0-9-]*(?:\s+[^>]*)?>", text, re.IGNORECASE):
             return _pick("web_ui")
         if re.search(r"\bpublic\s+static\b|\bsystem\.out\b|\bint\[\]", text):
             return _pick("java_core")
-        if re.search(r"^\s*function\s+(?:(?:\[[^\]]+\]|[a-z_]\w*)\s*=\s*)?[a-z_]\w*\s*\(", text, re.MULTILINE) and not re.search(r"\)\s*\{", text) and (
+        if re.search(r"^\s*function\s+(?:(?:\[[^\]]+\]|[a-z_]\w*)\s*=\s*)?[a-z_]\w*\s*\(", text, re.MULTILINE) and not re.search(r"\)\s*(?::[^{]+)?\{", text) and (
             "\n%" in text or re.search(r"\bend\b", low) or "matlab" in low
         ):
             return _pick("matlab_sim")
@@ -138,6 +157,14 @@ class NCMInferenceEngine:
                 or "sanitize_path" in low
             ):
                 return _pick("security_sast_hardening")
+        if available_experts is None or "fastapi_backend" in available_experts:
+            if (
+                re.search(r"(?:^|\n)\s*#\s*FastAPI\s*:", text, re.IGNORECASE)
+                or "from fastapi import" in low
+                or "fastapi(" in low
+                or re.search(r"@(?:app|router)\.(?:get|post|put|delete|patch)\b", low)
+            ):
+                return _pick("fastapi_backend")
         if available_experts is None or "api_schema_contracts" in available_experts:
             if (
                 re.search(r"(?:^|\n)\s*#\s*API Schema\s*:", text, re.IGNORECASE)
@@ -152,8 +179,17 @@ class NCMInferenceEngine:
                 or "csv.dictreader" in low
             ):
                 return _pick("structured_data_extract")
+        if available_experts is None or "regex_parsing" in available_experts:
+            if re.search(r"(?:^|\n)\s*#\s*Regex\s*:", text, re.IGNORECASE):
+                return _pick("regex_parsing")
         if re.search(r"(?:^|\n)\s*def\s+solve\s*\(\s*\)", text):
             return _pick("math_pot")
+        if available_experts is None or "unit_test_synth" in available_experts:
+            if (
+                re.search(r"(?:^|\n)\s*#\s*(?:Pytest|UnitTests)\s*:", text, re.IGNORECASE)
+                or re.search(r"(?:^|\n)\s*def\s+test_\w+\s*\(", text)
+            ):
+                return _pick("unit_test_synth")
         if any(
             k in low
             for k in (
@@ -355,6 +391,11 @@ class NCMInferenceEngine:
             "security_sast",
             "structured_data_extract",
             "structured_extract",
+            "unit_test_synth",
+            "pytest_synth",
+            "unit_tests",
+            "regex_parsing",
+            "regex",
         ):
             kept: List[str] = []
             in_triple: Optional[str] = None
@@ -413,7 +454,7 @@ class NCMInferenceEngine:
                         i += 1
             return (prefix + "\n".join(kept)).rstrip(), hit_boundary
 
-        if vtype in ("web_js", "javascript", "js", "java_core", "java"):
+        if vtype in ("web_js", "javascript", "js", "java_core", "java", "typescript_strict", "typescript", "ts"):
             full = prefix + comp
             depth = 0
             found = False
@@ -421,7 +462,7 @@ class NCMInferenceEngine:
             in_block_comment = False
             quote: Optional[str] = None
             escape = False
-            allow_backtick = vtype in ("web_js", "javascript", "js")
+            allow_backtick = vtype in ("web_js", "javascript", "js", "typescript_strict", "typescript", "ts")
             i = 0
             n = len(full)
             while i < n:
@@ -458,7 +499,7 @@ class NCMInferenceEngine:
                         found = True
                     elif ch == "}":
                         depth -= 1
-                        if found and depth <= 0:
+                        if found and depth <= 0 and i >= len(prefix):
                             return full[: i + 1].rstrip(), True
                 i += 1
             return full.rstrip(), False
@@ -578,7 +619,41 @@ class NCMInferenceEngine:
                 i += 1
             return full.rstrip(), False
 
-        if vtype in ("shell_cli_ops", "shell_cli", "devops_config_yaml", "devops_config"):
+        if vtype in ("fastapi_backend", "fastapi"):
+            for marker in ("\n# END", "\nif __name__", "\nprint(", "\nassert "):
+                idx = comp.find(marker)
+                if idx >= 0:
+                    return (prefix + comp[:idx]).rstrip(), True
+            return (prefix + comp).rstrip(), False
+
+        if vtype in ("task_planner_router", "task_planner", "code_review_critique", "code_review"):
+            full = prefix + comp
+            depth = 0
+            found = False
+            in_str = False
+            esc = False
+            for idx in range(len(prefix), len(full)):
+                ch = full[idx]
+                if in_str:
+                    if esc:
+                        esc = False
+                    elif ch == "\\":
+                        esc = True
+                    elif ch == '"':
+                        in_str = False
+                else:
+                    if ch == '"':
+                        in_str = True
+                    elif ch == "{":
+                        depth += 1
+                        found = True
+                    elif ch == "}":
+                        depth -= 1
+                        if found and depth <= 0:
+                            return full[: idx + 1].rstrip(), True
+            return full.rstrip(), False
+
+        if vtype in ("shell_cli_ops", "shell_cli", "devops_config_yaml", "devops_config", "git_workflow_ops", "git_ops", "git"):
             stripped_comp = comp.lstrip("\n")
             if "# END" in stripped_comp:
                 cut = stripped_comp.find("# END")
