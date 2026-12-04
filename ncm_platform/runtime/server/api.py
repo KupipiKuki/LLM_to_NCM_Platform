@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from runtime.engine.inference import NCMInferenceEngine, WindowExceededError
 from runtime.engine.loader import NCMModelRegistry
 from runtime.server.api_ensemble_route import create_ensemble_router
+from runtime.server.api_orchestrator_route import create_orchestrator_router
 from runtime.telemetry.knowledge_db import NCMKnowledgeDB
 
 
@@ -176,6 +177,13 @@ def create_app(
     )
     app.include_router(
         create_ensemble_router(
+            get_engine=lambda: getattr(app.state, "engine", None),
+            get_db=lambda: getattr(app.state, "knowledge_db", None),
+            should_log_fn=_should_log_telemetry,
+        )
+    )
+    app.include_router(
+        create_orchestrator_router(
             get_engine=lambda: getattr(app.state, "engine", None),
             get_db=lambda: getattr(app.state, "knowledge_db", None),
             should_log_fn=_should_log_telemetry,

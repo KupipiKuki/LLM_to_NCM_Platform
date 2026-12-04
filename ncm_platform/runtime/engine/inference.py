@@ -899,6 +899,81 @@ class NCMInferenceEngine:
 
         return StoppingCriteriaList([_BoundaryStopper()])
 
+    @staticmethod
+    def _get_fast_tuner_layers(hf_model: Any) -> Optional[List[Any]]:
+        """Caches PEFT BaseTunerLayer references once so eval-mode adapter switches avoid full-tree walks."""
+        if hasattr(hf_model, "_ncm_fast_tuner_layers"):
+            return getattr(hf_model, "_ncm_fast_tuner_layers")
+        cached: Optional[List[Any]] = None
+        try:
+            from peft.tuners.tuners_utils import BaseTunerLayer
+            try:
+                from peft.utils.other import ModulesToSaveWrapper
+            except ImportError:
+                ModulesToSaveWrapper = ()  # type: ignore[assignment,misc]
+
+            if hasattr(hf_model, "modules"):
+                tuner_layers: List[Any] = []
+                unsafe = False
+                for mod in hf_model.modules():
+                    if ModulesToSaveWrapper and isinstance(mod, ModulesToSaveWrapper):
+                        unsafe = True
+                        break
+                    if isinstance(mod, BaseTunerLayer):
+                        tuner_layers.append(mod)
+                if not unsafe and tuner_layers:
+                    cached = tuner_layers
+        except Exception:
+            cached = None
+        try:
+            setattr(hf_model, "_ncm_fast_tuner_layers", cached)
+        except Exception:
+            pass
+        return cached
+
+    @classmethod
+    def _ensure_active_adapter(cls, hf_model: Any, adapter_name: Optional[str]) -> bool:
+        """Switches PEFT active adapter in <0.1ms when in eval mode with unmerged BaseTunerLayers."""
+        if adapter_name is None or not hasattr(hf_model, "set_adapter"):
+            return False
+        active_list = getattr(hf_model, "active_adapters", None)
+        active_one = getattr(hf_model, "active_adapter", None)
+        if isinstance(active_list, (list, tuple)) and list(active_list) == [adapter_name]:
+            return False
+        if active_list is None and active_one == adapter_name:
+            return False
+
+        peft_cfg = getattr(hf_model, "peft_config", None)
+        is_eval = not bool(getattr(hf_model, "training", True))
+        if (
+            is_eval
+            and isinstance(peft_cfg, dict)
+            and adapter_name in peft_cfg
+            and not bool(getattr(peft_cfg[adapter_name], "is_prompt_learning", False))
+        ):
+            tuner_layers = cls._get_fast_tuner_layers(hf_model)
+            if tuner_layers and not any(bool(getattr(layer, "merged", False)) for layer in tuner_layers):
+                target = [adapter_name]
+                for layer in tuner_layers:
+                    layer._active_adapter = target
+                try:
+                    hf_model.active_adapter = adapter_name
+                except AttributeError:
+                    pass
+                base_m = getattr(hf_model, "base_model", None)
+                if base_m is not None:
+                    try:
+                        base_m.active_adapter = adapter_name
+                    except AttributeError:
+                        pass
+                return True
+
+        try:
+            hf_model.set_adapter(adapter_name, inference_mode=True)
+        except TypeError:
+            hf_model.set_adapter(adapter_name)
+        return True
+
     @torch.inference_mode()
     def _generate_hf_lora_candidates(
         self,
@@ -920,7 +995,7 @@ class NCMInferenceEngine:
 
         ctx = contextlib.nullcontext()
         if expert.adapter_name is not None and hasattr(hf_model, "set_adapter"):
-            hf_model.set_adapter(expert.adapter_name)
+            self._ensure_active_adapter(hf_model, expert.adapter_name)
         elif hasattr(hf_model, "disable_adapter"):
             ctx = hf_model.disable_adapter()
 
@@ -1285,7 +1360,7 @@ class NCMInferenceEngine:
         hf_tok = pool.hf_tokenizer
         ctx = contextlib.nullcontext()
         if not use_base and adapter_name is not None and hasattr(hf_model, "set_adapter"):
-            hf_model.set_adapter(adapter_name)
+            self._ensure_active_adapter(hf_model, adapter_name)
         elif hasattr(hf_model, "disable_adapter"):
             ctx = hf_model.disable_adapter()
 

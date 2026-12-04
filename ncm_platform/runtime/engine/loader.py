@@ -193,6 +193,22 @@ class NCMModelRegistry:
             if ("lora_A" in name or "lora_B" in name) and param.dtype != target_dtype:
                 param.data = param.data.to(target_dtype)
 
+    @staticmethod
+    def _invalidate_fast_adapter_cache(hf_model: Optional[object]) -> None:
+        if hf_model is None:
+            return
+        if hasattr(hf_model, "_ncm_fast_tuner_layers"):
+            try:
+                delattr(hf_model, "_ncm_fast_tuner_layers")
+            except Exception:
+                setattr(hf_model, "_ncm_fast_tuner_layers", None)
+        if hasattr(hf_model, "eval") and callable(hf_model.eval):
+            hf_model.eval()
+        if hasattr(hf_model, "named_parameters"):
+            for name, param in hf_model.named_parameters():
+                if ("lora_A" in name or "lora_B" in name) and getattr(param, "requires_grad", False):
+                    param.requires_grad_(False)
+
     def _load_pool(self, pool_id: str, pool_cfg: Dict) -> LatentPoolSpec:
         if pool_cfg.get("backend", "ncm_vq") == "hf_lora":
             return self._load_hf_lora_pool(pool_id, pool_cfg)
@@ -279,6 +295,7 @@ class NCMModelRegistry:
                             )
                             pool.hf_model.eval()
                         self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
+                        self._invalidate_fast_adapter_cache(pool.hf_model)
                         adapter_name = expert_name
                     elif not skip_missing_experts and meta.get("require_adapter", False):
                         raise FileNotFoundError(f"LoRA adapter for '{expert_name}' not found: {adapter_dir}")
@@ -354,6 +371,7 @@ class NCMModelRegistry:
                 pool = self.pools.get(old_spec.pool_id)
                 if pool and pool.hf_model is not None and hasattr(pool.hf_model, "delete_adapter"):
                     pool.hf_model.delete_adapter(old_spec.adapter_name)
+                    self._invalidate_fast_adapter_cache(pool.hf_model)
                     gc.collect()
                     if torch.cuda.is_available():
                         torch.cuda.empty_cache()
@@ -383,6 +401,7 @@ class NCMModelRegistry:
                     )
                     pool.hf_model.eval()
                 self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
+                self._invalidate_fast_adapter_cache(pool.hf_model)
                 adapter_name = expert_name
             elif not skip_missing_experts and meta.get("require_adapter", False):
                 raise FileNotFoundError(f"LoRA adapter for '{expert_name}' not found: {adapter_dir}")

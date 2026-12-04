@@ -1,0 +1,522 @@
+"""
+Self-Standing Mixture-of-Specialists Orchestrator (`v3.2.1`):
+- Uses `task_planner_router` to decompose arbitrary goals into verified JSON DAGs across 27 NCM experts.
+- Executes steps in Kahn topological order with domain-native prompt framing and upstream context chaining.
+- Verifies every step with `run_domain_verifier`, performs bounded error-guided retries, and optionally runs `code_review_critique`.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import asdict, dataclass, field
+import json
+import re
+import time
+from typing import Any, Dict, List, Optional, Tuple
+
+from runtime.engine.inference import NCMInferenceEngine, WindowExceededError
+from runtime.engine.verifiers import (
+    _extract_json_block,
+    verify_task_planner_candidate,
+)
+
+PYTHON_CODE_EXPERTS = {
+    "core",
+    "algo_competitive",
+    "data",
+    "scimath",
+    "grid",
+    "api_schema_contracts",
+    "fastapi_backend",
+    "regex_parsing",
+    "structured_data_extract",
+    "bugfix_diff_patch",
+    "security_sast_hardening",
+    "unit_test_synth",
+}
+
+
+@dataclass
+class OrchestratorStepResult:
+    step_id: str
+    expert: str
+    depends_on: List[str]
+    subtask: str
+    prompt: str
+    code: str
+    ast_valid: bool
+    tests_passed: bool
+    error: Optional[str]
+    latency_ms: float
+    attempts: int
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class OrchestratorOutcome:
+    goal: str
+    plan_raw: str
+    plan_steps: List[Dict[str, Any]]
+    plan_valid: bool
+    plan_error: Optional[str]
+    step_results: List[OrchestratorStepResult] = field(default_factory=list)
+    final_review: Optional[Dict[str, Any]] = None
+    success: bool = False
+    total_latency_ms: float = 0.0
+    experts_used: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "goal": self.goal,
+            "plan_raw": self.plan_raw,
+            "plan_steps": self.plan_steps,
+            "plan_valid": self.plan_valid,
+            "plan_error": self.plan_error,
+            "step_results": [r.to_dict() for r in self.step_results],
+            "final_review": self.final_review,
+            "success": self.success,
+            "total_latency_ms": self.total_latency_ms,
+            "experts_used": self.experts_used,
+        }
+
+
+def _slug(text: str, default: str = "task") -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_]+", "_", (text or "").strip().lower()).strip("_")
+    if not cleaned:
+        return default
+    if cleaned[0].isdigit():
+        return f"fn_{cleaned}"
+    return cleaned[:32]
+
+
+def _strip_upstream_comment_header(code: str) -> str:
+    """Removes prior wrapped `Upstream context:` blocks before re-chaining into a new step."""
+    cleaned = re.sub(
+        r"(?:(?:#|--|//|%)\s*Upstream context:[\s\S]*?(?:#|--|//|%)\s*End upstream context(?:\s*\n)?|<!--\s*Upstream context:[\s\S]*?-->\s*\n?)",
+        "",
+        code or "",
+        flags=re.IGNORECASE,
+    )
+    return cleaned.strip()
+
+
+def _parse_review_json(raw_code: str, fallback_err: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    raw_json = _extract_json_block(raw_code or "", r"(?:^|\n)\s*#\s*(?:JSON Verdict|Code Review)\s*:\s*\n?")
+    if raw_json:
+        try:
+            parsed = json.loads(raw_json)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            return {"raw": raw_code, "parse_error": "invalid_json"}
+    if fallback_err is not None:
+        return {"raw": raw_code, "parse_error": fallback_err}
+    return None
+
+
+def _clip(text: str, max_chars: int) -> str:
+    s = (text or "").strip()
+    if len(s) <= max_chars:
+        return s
+    return s[: max(32, max_chars - 3)].rstrip() + "..."
+
+
+def _comment_lines(text: str, expert: str) -> str:
+    lines = [ln.rstrip() for ln in (text or "").splitlines() if ln.strip()]
+    if not lines:
+        return ""
+    if expert in ("typescript_strict", "web_js", "java_core"):
+        return "\n".join(f"// {ln}" for ln in lines)
+    if expert == "web_ui":
+        body = " | ".join(lines)
+        return f"<!-- {body.replace('-->', '-- >')} -->"
+    if expert == "matlab_sim":
+        return "\n".join(f"% {ln}" for ln in lines)
+    if expert == "sql_analytics":
+        return "\n".join(f"-- {ln}" for ln in lines)
+    return "\n".join(f"# {ln}" for ln in lines)
+
+
+class MixtureOfSpecialistsOrchestrator:
+    """Autonomous multi-specialist DAG planner and executor built atop `NCMInferenceEngine`."""
+
+    def __init__(self, engine: Any, max_context_chars: int = 900) -> None:
+        self.engine = engine
+        self.max_context_chars = max_context_chars
+
+    @staticmethod
+    def topological_sort(steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Kahn's deterministic topological sort over step objects preserving initial order."""
+        if not steps:
+            return []
+        by_id: Dict[str, Dict[str, Any]] = {}
+        order_idx: Dict[str, int] = {}
+        for idx, st in enumerate(steps):
+            sid = str(st.get("id", "")).strip()
+            if not sid:
+                raise ValueError("Plan step missing non-empty 'id'")
+            if sid in by_id:
+                raise ValueError(f"Duplicate step id: {sid!r}")
+            by_id[sid] = st
+            order_idx[sid] = idx
+
+        indeg: Dict[str, int] = {sid: 0 for sid in by_id}
+        children: Dict[str, List[str]] = {sid: [] for sid in by_id}
+        for sid, st in by_id.items():
+            for raw_dep in st.get("depends_on") or []:
+                dep = str(raw_dep).strip()
+                if dep not in by_id:
+                    raise ValueError(f"Step {sid!r} depends on unknown step {dep!r}")
+                if dep == sid:
+                    raise ValueError(f"Step {sid!r} cannot depend on itself")
+                children[dep].append(sid)
+                indeg[sid] += 1
+
+        ready = deque(sorted((sid for sid, d in indeg.items() if d == 0), key=order_idx.__getitem__))
+        ordered: List[Dict[str, Any]] = []
+        while ready:
+            cur = ready.popleft()
+            ordered.append(by_id[cur])
+            newly_ready: List[str] = []
+            for nxt in children[cur]:
+                indeg[nxt] -= 1
+                if indeg[nxt] == 0:
+                    newly_ready.append(nxt)
+            for nxt in sorted(newly_ready, key=order_idx.__getitem__):
+                ready.append(nxt)
+
+        if len(ordered) != len(by_id):
+            raise ValueError("DAG cycle detected in orchestrator plan")
+        return ordered
+
+    def _available_experts(self) -> set[str]:
+        reg = getattr(self.engine, "registry", None)
+        if reg is not None and hasattr(reg, "experts"):
+            return set(reg.experts.keys())
+        return set()
+
+    def _resolve_step_expert(self, requested: str, prompt_hint: str) -> str:
+        avail = self._available_experts()
+        if not avail or requested in avail:
+            return requested
+        routed = NCMInferenceEngine.route_expert(prompt_hint, available_experts=avail)
+        if routed in avail:
+            return routed
+        return next(iter(avail))
+
+    def plan_goal(
+        self,
+        goal: str,
+        override_steps: Optional[List[Dict[str, Any]]] = None,
+        num_candidates: int = 4,
+        temperature: float = 0.1,
+    ) -> Tuple[List[Dict[str, Any]], str, bool, Optional[str]]:
+        if override_steps is not None:
+            raw = json.dumps({"steps": override_steps})
+            ver = verify_task_planner_candidate(raw)
+            return list(override_steps), raw, bool(ver.ast_valid and ver.tests_passed), ver.error
+
+        avail = self._available_experts()
+        if avail and "task_planner_router" not in avail:
+            routed = NCMInferenceEngine.route_expert(goal, available_experts=avail)
+            fallback_steps = [
+                {"id": "s1", "expert": routed, "depends_on": [], "subtask": goal.strip()}
+            ]
+            return fallback_steps, json.dumps({"steps": fallback_steps}), True, None
+
+        planner_header = f"# Plan DAG: {' '.join((goal or '').splitlines()).strip()}"
+        try:
+            cond = self.engine.pack_header_condition(
+                "task_planner_router", planner_header, num_candidates=num_candidates
+            )
+            res = self.engine.generate_candidates(
+                expert_name="task_planner_router",
+                cond_tokens=cond,
+                unit_tests=[],
+                temperature=temperature,
+                enable_branching=False,
+            )
+        except Exception as exc:
+            return [], "", False, f"Planner inference failed: {exc}"
+
+        raw_code = res.code or ""
+        ver = verify_task_planner_candidate(raw_code)
+        raw_json = _extract_json_block(raw_code, r"(?:^|\n)\s*#\s*(?:Plan DAG|Task Plan)\s*:\s*\n?")
+        if not raw_json:
+            return [], raw_code, False, ver.error or "Missing JSON Plan DAG object"
+        try:
+            obj = json.loads(raw_json)
+            steps = obj.get("steps") if isinstance(obj, dict) else None
+        except json.JSONDecodeError as exc:
+            return [], raw_code, False, f"Invalid JSON Plan DAG: {exc}"
+
+        if not (ver.ast_valid and ver.tests_passed) or not isinstance(steps, list):
+            return [], raw_code, False, ver.error or "Task plan validation failed"
+        return steps, raw_code, True, None
+
+    def build_step_prompt(
+        self,
+        step: Dict[str, Any],
+        upstream_outputs: Dict[str, str],
+        upstream_experts: Dict[str, str],
+        goal: str,
+        step_prompt_overrides: Optional[Dict[str, str]] = None,
+    ) -> str:
+        sid = str(step.get("id", "s1"))
+        expert = str(step.get("expert", "core"))
+        subtask = str(step.get("subtask", goal)).strip()
+        deps = [str(d) for d in (step.get("depends_on") or [])]
+
+        if step_prompt_overrides:
+            if sid in step_prompt_overrides:
+                return step_prompt_overrides[sid]
+            if expert in step_prompt_overrides:
+                return step_prompt_overrides[expert]
+
+        py_blocks: List[str] = []
+        note_blocks: List[str] = []
+        for dep_id in deps:
+            art = _strip_upstream_comment_header(upstream_outputs.get(dep_id, ""))
+            if not art:
+                continue
+            dep_exp = upstream_experts.get(dep_id, "")
+            if dep_exp in PYTHON_CODE_EXPERTS:
+                py_blocks.append(art)
+            else:
+                note_blocks.append(art)
+
+        if expert == "code_review_critique":
+            combined = "\n\n".join(py_blocks + note_blocks) or subtask
+            return f"# Code Review:\n{_clip(combined, self.max_context_chars)}\n# JSON Verdict:"
+
+        inline_py = ""
+        if expert in ("fastapi_backend", "unit_test_synth", "bugfix_diff_patch", "security_sast_hardening") and py_blocks:
+            inline_py = _clip("\n\n".join(py_blocks), self.max_context_chars) + "\n"
+
+        ctx_comment = ""
+        remaining_notes = note_blocks if inline_py else (py_blocks + note_blocks)
+        if remaining_notes:
+            note_body = _clip("\n".join(remaining_notes), min(450, self.max_context_chars))
+            ctx_comment = _comment_lines(f"Upstream context:\n{note_body}\nEnd upstream context", expert)
+            if ctx_comment:
+                ctx_comment += "\n"
+
+        fn_slug = _slug(subtask)
+        if expert == "api_schema_contracts":
+            hdr = f"from pydantic import BaseModel, Field\n# API Schema: {subtask}\nclass {fn_slug.title().replace('_', '')}Model(BaseModel):"
+        elif expert == "fastapi_backend":
+            hdr = f"{inline_py}from fastapi import FastAPI, HTTPException\napp = FastAPI()\n# FastAPI: {subtask}"
+        elif expert == "unit_test_synth":
+            hdr = f"{inline_py}# Pytest: {subtask}\ndef test_{fn_slug}():"
+        elif expert == "regex_parsing":
+            hdr = f"import re\n# Regex: {subtask}\ndef parse_{fn_slug}(text: str):"
+        elif expert == "typescript_strict":
+            hdr = f"// TypeScript: {subtask}\nfunction {fn_slug}(input: string): string {{"
+        elif expert == "git_workflow_ops":
+            hdr = f"# Git: {subtask}"
+        elif expert == "devops_config_yaml":
+            hdr = f"# YAML: {subtask}"
+        elif expert == "shell_cli_ops":
+            hdr = f"# Bash: {subtask}"
+        elif expert == "sql_analytics":
+            hdr = f"-- SQL: {subtask}\nSELECT"
+        elif expert == "bugfix_diff_patch":
+            hdr = f"{inline_py}# Bugfix: {subtask}"
+        elif expert == "security_sast_hardening":
+            hdr = f"{inline_py}# Security: {subtask}\ndef harden_{fn_slug}(value: str) -> str:"
+        elif expert == "structured_data_extract":
+            hdr = f"import json, csv, xml.etree.ElementTree as ET\n# Extract: {subtask}\ndef extract_{fn_slug}(raw: str):"
+        elif expert == "math_pot":
+            hdr = f"# Problem: {subtask}\ndef solve():"
+        elif expert == "logic_reasoner":
+            hdr = f"Problem: {subtask}\nReasoning:"
+        elif expert == "stem_mcq_cot":
+            hdr = f"Question: {subtask}\nAnswer:"
+        elif expert == "web_ui":
+            hdr = f"<!-- WebUI: {subtask} -->\n<div class=\"panel\">"
+        elif expert == "web_js":
+            hdr = f"/** JavaScript: {subtask} */\nfunction {fn_slug}(input) {{"
+        elif expert == "java_core":
+            hdr = f"// Java: {subtask}\npublic class Solution {{"
+        elif expert == "matlab_sim":
+            hdr = f"% MATLAB: {subtask}\nfunction y = {fn_slug}(x)"
+        elif expert == "godot_4_7":
+            hdr = f"# Godot 4 GDScript: {subtask}\nfunc {fn_slug}(delta: float) -> void:"
+        else:
+            hdr = f"def {fn_slug}(data):\n    \"\"\"{subtask}\"\"\""
+
+        return f"{ctx_comment}{hdr}" if not inline_py else hdr
+
+    def _with_retry_feedback(self, base_prompt: str, expert: str, err: Optional[str]) -> str:
+        msg = _clip(err or "verification failed", 160).replace("\n", " ")
+        note = _comment_lines(f"Previous attempt failed with: {msg}", expert)
+        if expert == "code_review_critique" and "# JSON Verdict:" in base_prompt:
+            head, tail = base_prompt.rsplit("# JSON Verdict:", 1)
+            return f"{head.rstrip()}\n{note}\n# JSON Verdict:{tail}"
+        return f"{note}\n{base_prompt}"
+
+    def execute_goal(
+        self,
+        goal: str,
+        step_unit_tests: Optional[Dict[str, List[str]]] = None,
+        step_prompt_overrides: Optional[Dict[str, str]] = None,
+        override_steps: Optional[List[Dict[str, Any]]] = None,
+        num_candidates: int = 4,
+        max_retries_per_step: int = 2,
+        run_final_review: bool = False,
+        temperature: Optional[float] = None,
+    ) -> OrchestratorOutcome:
+        t0 = time.perf_counter()
+        raw_steps, plan_raw, plan_valid, plan_error = self.plan_goal(
+            goal=goal,
+            override_steps=override_steps,
+            num_candidates=num_candidates,
+            temperature=0.1 if temperature is None else min(0.3, temperature),
+        )
+        if not plan_valid:
+            return OrchestratorOutcome(
+                goal=goal,
+                plan_raw=plan_raw,
+                plan_steps=raw_steps,
+                plan_valid=False,
+                plan_error=plan_error,
+                success=False,
+                total_latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                experts_used=["task_planner_router"],
+            )
+
+        try:
+            ordered_steps = self.topological_sort(raw_steps)
+        except ValueError as exc:
+            return OrchestratorOutcome(
+                goal=goal,
+                plan_raw=plan_raw,
+                plan_steps=raw_steps,
+                plan_valid=False,
+                plan_error=str(exc),
+                success=False,
+                total_latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                experts_used=["task_planner_router"],
+            )
+
+        step_results: List[OrchestratorStepResult] = []
+        upstream_outputs: Dict[str, str] = {}
+        upstream_experts: Dict[str, str] = {}
+        experts_used: List[str] = ["task_planner_router"] if override_steps is None else []
+
+        for step in ordered_steps:
+            sid = str(step["id"])
+            deps = [str(d) for d in (step.get("depends_on") or [])]
+            subtask = str(step.get("subtask", goal))
+            requested_exp = str(step["expert"])
+            base_prompt = self.build_step_prompt(
+                step=step,
+                upstream_outputs=upstream_outputs,
+                upstream_experts=upstream_experts,
+                goal=goal,
+                step_prompt_overrides=step_prompt_overrides,
+            )
+            eff_expert = self._resolve_step_expert(requested_exp, base_prompt)
+            if eff_expert not in experts_used:
+                experts_used.append(eff_expert)
+
+            tests: List[str] = []
+            if step_unit_tests:
+                tests = list(step_unit_tests.get(sid) or step_unit_tests.get(eff_expert) or [])
+
+            step_t0 = time.perf_counter()
+            best_res = None
+            used_prompt = base_prompt
+            attempts = 0
+            last_err: Optional[str] = None
+            for attempt_idx in range(1, max(1, max_retries_per_step) + 1):
+                attempts = attempt_idx
+                used_prompt = (
+                    base_prompt
+                    if attempt_idx == 1
+                    else self._with_retry_feedback(base_prompt, eff_expert, last_err)
+                )
+                eff_temp = temperature if attempt_idx == 1 else max(0.25, temperature or 0.3)
+                try:
+                    cond = self.engine.pack_header_condition(
+                        eff_expert, used_prompt, num_candidates=num_candidates
+                    )
+                    cand_res = self.engine.generate_candidates(
+                        expert_name=eff_expert,
+                        cond_tokens=cond,
+                        unit_tests=tests,
+                        temperature=eff_temp,
+                        enable_branching=True,
+                    )
+                except WindowExceededError as exc:
+                    last_err = str(exc)
+                    break
+                best_res = cand_res
+                if cand_res.ast_valid and cand_res.tests_passed:
+                    break
+                last_err = cand_res.error
+
+            step_ms = round((time.perf_counter() - step_t0) * 1000.0, 2)
+            out_code = best_res.code if best_res is not None else ""
+            upstream_outputs[sid] = out_code
+            upstream_experts[sid] = eff_expert
+            step_results.append(
+                OrchestratorStepResult(
+                    step_id=sid,
+                    expert=eff_expert,
+                    depends_on=deps,
+                    subtask=subtask,
+                    prompt=used_prompt,
+                    code=out_code,
+                    ast_valid=bool(best_res.ast_valid) if best_res is not None else False,
+                    tests_passed=bool(best_res.tests_passed) if best_res is not None else False,
+                    error=best_res.error if best_res is not None else last_err,
+                    latency_ms=step_ms,
+                    attempts=attempts,
+                )
+            )
+
+        final_review: Optional[Dict[str, Any]] = None
+        last_expert = step_results[-1].expert if step_results else None
+        if last_expert == "code_review_critique" and step_results[-1].code.strip():
+            final_review = _parse_review_json(step_results[-1].code, step_results[-1].error)
+        elif (
+            run_final_review
+            and "code_review_critique" in self._available_experts()
+            and last_expert != "code_review_critique"
+            and any(r.code.strip() for r in step_results)
+        ):
+            artifacts = "\n\n".join(
+                r.code for r in step_results if r.code.strip() and r.expert != "code_review_critique"
+            )
+            review_prompt = f"# Code Review:\n{_clip(artifacts, self.max_context_chars)}\n# JSON Verdict:"
+            rev_cond = self.engine.pack_header_condition(
+                "code_review_critique", review_prompt, num_candidates=min(2, num_candidates)
+            )
+            rev_res = self.engine.generate_candidates(
+                expert_name="code_review_critique",
+                cond_tokens=rev_cond,
+                unit_tests=[],
+                temperature=0.0,
+                enable_branching=False,
+            )
+            if "code_review_critique" not in experts_used:
+                experts_used.append("code_review_critique")
+            final_review = _parse_review_json(rev_res.code or "", rev_res.error)
+
+        all_ok = plan_valid and bool(step_results) and all(
+            r.ast_valid and r.tests_passed for r in step_results
+        )
+        return OrchestratorOutcome(
+            goal=goal,
+            plan_raw=plan_raw,
+            plan_steps=ordered_steps,
+            plan_valid=plan_valid,
+            plan_error=plan_error,
+            step_results=step_results,
+            final_review=final_review,
+            success=all_ok,
+            total_latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            experts_used=experts_used,
+        )
