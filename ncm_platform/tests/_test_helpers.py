@@ -51,3 +51,4 @@ def load_or_build_test_tokenizer(root_dir: Path) -> Any:
 
         return AutoTokenizer.from_pretrained(str(cand), local_files_only=True)
     return build_synthetic_test_tokenizer()
+

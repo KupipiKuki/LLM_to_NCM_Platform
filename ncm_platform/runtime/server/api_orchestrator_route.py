@@ -30,7 +30,7 @@ class OrchestrateRequest(BaseModel):
     max_retries_per_step: int = Field(default=2, ge=1, le=4)
     run_final_review: bool = Field(default=False)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.2)
-    max_context_chars: int = Field(default=900, ge=128, le=4096)
+    max_context_chars: int = Field(default=1400, ge=128, le=4096)
     integration_tests: List[str] = Field(
         default_factory=list,
         description="Optional end-to-end integration assertions executed across combined Python artifacts.",

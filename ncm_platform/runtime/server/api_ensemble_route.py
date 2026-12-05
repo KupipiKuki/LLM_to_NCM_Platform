@@ -26,6 +26,7 @@ class EnsembleRequest(BaseModel):
     target_score: float = Field(default=85.0, ge=0.0, le=100.0)
     use_llm_judge: bool = Field(default=False)
     fast_path_primary: bool = Field(default=True)
+    seed: Optional[int] = Field(default=None)
 
 
 def create_ensemble_router(
@@ -68,6 +69,7 @@ def create_ensemble_router(
                 max_iterations=req.max_iterations,
                 target_score=req.target_score,
                 fast_path_primary=req.fast_path_primary,
+                seed=req.seed,
             )
 
             if get_db is not None and should_log_fn is not None:

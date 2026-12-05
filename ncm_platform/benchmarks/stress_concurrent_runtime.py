@@ -174,9 +174,18 @@ def _send_one(
             if not isinstance(reported, str) or not reported or reported != item["expected_expert"]:
                 wrong_adapter = True
         elif item["kind"] == "orchestrate":
-            steps = body.get("steps")
+            steps = body.get("step_results")
+            if steps is None:
+                steps = body.get("steps")
+            experts_used = body.get("experts_used")
             reported = [s.get("expert") for s in steps] if isinstance(steps, list) else None
-            if not isinstance(steps, list) or len(steps) == 0 or any(not isinstance(s.get("expert"), str) or not s.get("expert") for s in steps):
+            has_valid_steps = (
+                isinstance(steps, list)
+                and len(steps) > 0
+                and all(isinstance(s, dict) and isinstance(s.get("expert"), str) and bool(s.get("expert")) for s in steps)
+            )
+            has_valid_experts = (experts_used is None) or (isinstance(experts_used, list) and len(experts_used) > 0)
+            if not has_valid_steps or not has_valid_experts:
                 wrong_adapter = True
 
         return {

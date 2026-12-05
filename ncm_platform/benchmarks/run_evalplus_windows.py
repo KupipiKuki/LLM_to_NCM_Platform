@@ -133,29 +133,34 @@ def run_evalplus_mode(
     use_ncm_generate: bool = False,
     use_ensemble: bool = False,
     model_or_expert: str = "ncm-core",
+    seed: int = 3200,
 ) -> Dict[str, Any]:
     headers = {"X-NCM-No-Log": "1"}
     base_pass = 0
     plus_pass = 0
     latencies: List[float] = []
 
-    for task in tasks:
+    for idx, task in enumerate(tasks):
         t0 = time.perf_counter()
+        task_seed = (seed + idx) if (seed and seed > 0) else None
         if use_ensemble:
             # Strict zero test leakage: only prompt header is sent (unit_tests=[]).
+            ens_payload: Dict[str, Any] = {
+                "header": task["prompt"],
+                "unit_tests": [],
+                "experts": ["auto"],
+                "candidates_per_expert": 2,
+                "temperature": 0.45,
+                "max_iterations": 2,
+                "target_score": 70.0,
+                "fast_path_primary": True,
+            }
+            if task_seed is not None:
+                ens_payload["seed"] = task_seed
             resp = client.post(
                 "/v1/ncm/ensemble",
                 headers=headers,
-                json={
-                    "header": task["prompt"],
-                    "unit_tests": [],
-                    "experts": ["auto"],
-                    "candidates_per_expert": 2,
-                    "temperature": 0.45,
-                    "max_iterations": 2,
-                    "target_score": 70.0,
-                    "fast_path_primary": True,
-                },
+                json=ens_payload,
             )
             resp.raise_for_status()
             body = resp.json()
@@ -163,10 +168,18 @@ def run_evalplus_mode(
             cand_code = body["best_code"] or task["prompt"]
         elif use_ncm_generate:
             # Strict zero test leakage: only prompt header is sent (unit_tests=[]).
+            gen_payload: Dict[str, Any] = {
+                "expert": model_or_expert,
+                "header": task["prompt"],
+                "unit_tests": [],
+                "num_candidates": 4,
+            }
+            if task_seed is not None:
+                gen_payload["seed"] = task_seed
             resp = client.post(
                 "/v1/ncm/generate",
                 headers=headers,
-                json={"expert": model_or_expert, "header": task["prompt"], "unit_tests": [], "num_candidates": 4},
+                json=gen_payload,
             )
             resp.raise_for_status()
             body = resp.json()
@@ -213,6 +226,7 @@ def main() -> None:
     parser.add_argument("--limit", type=int, default=0, help="0 runs all tasks in the selected dataset.")
     parser.add_argument("--include-ensemble", action="store_true")
     parser.add_argument("--skip-raw-baselines", action="store_true")
+    parser.add_argument("--seed", type=int, default=3200, help="Deterministic paired sampling seed (<=0 disables).")
     parser.add_argument("--out", default=None)
     args = parser.parse_args()
 
@@ -226,13 +240,13 @@ def main() -> None:
     with httpx.Client(base_url=args.daemon_url, timeout=360.0, trust_env=not is_local) as client:
         modes: Dict[str, Any] = {}
         if not args.skip_raw_baselines:
-            modes["ncm_base_pass1"] = run_evalplus_mode(client, tasks, "ncm_base_pass1", model_or_expert="ncm-base")
-            modes["ncm_core_pass1"] = run_evalplus_mode(client, tasks, "ncm_core_pass1", model_or_expert="ncm-core")
-        m_n4 = run_evalplus_mode(client, tasks, "ncm_core_n4_doctest", use_ncm_generate=True, model_or_expert="core")
+            modes["ncm_base_pass1"] = run_evalplus_mode(client, tasks, "ncm_base_pass1", model_or_expert="ncm-base", seed=args.seed)
+            modes["ncm_core_pass1"] = run_evalplus_mode(client, tasks, "ncm_core_pass1", model_or_expert="ncm-core", seed=args.seed)
+        m_n4 = run_evalplus_mode(client, tasks, "ncm_core_n4_doctest", use_ncm_generate=True, model_or_expert="core", seed=args.seed)
         modes["ncm_core_n4_doctest"] = m_n4
         if args.include_ensemble:
             modes["ncm_ensemble_zero_leak"] = run_evalplus_mode(
-                client, tasks, "ncm_ensemble_zero_leak", use_ensemble=True
+                client, tasks, "ncm_ensemble_zero_leak", use_ensemble=True, seed=args.seed
             )
 
     m_base = modes.get("ncm_base_pass1", {})

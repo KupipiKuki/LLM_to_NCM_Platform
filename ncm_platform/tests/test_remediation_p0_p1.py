@@ -547,3 +547,53 @@ def test_manifest_strict_rejects_incomplete_inventory_and_gate3_profile(tmp_path
     g3_bad = val_mod.evaluate_gate3_criteria(fail_variants, {"zero_pollution": True})
     assert g3_bad["gate3_passed"] is False
     assert g3_bad["checks"]["humaneval_plus_regression_le_2pp"] is False
+
+    # Orchestrate stress check reads step_results + experts_used cleanly
+    item_orch = {"kind": "orchestrate", "endpoint": "/v1/ncm/orchestrate", "expected_expert": "orchestrate", "payload": {"goal": "x"}}
+    res_orch_ok = stress_mod._send_one(
+        "http://unused",
+        item_orch,
+        post_fn=lambda ep, hdr, pl: httpx.Response(200, json={"step_results": [{"step_id": "s1", "expert": "core"}], "experts_used": ["task_planner_router", "core"]}),
+    )
+    assert res_orch_ok["ok"] is True and res_orch_ok["wrong_adapter"] is False
+    res_orch_empty = stress_mod._send_one(
+        "http://unused",
+        item_orch,
+        post_fn=lambda ep, hdr, pl: httpx.Response(200, json={"step_results": [], "experts_used": []}),
+    )
+    assert res_orch_empty["ok"] is False and res_orch_empty["wrong_adapter"] is True
+
+    # blinded_dag profile & CLI flag registered
+    assert val_mod.profile_stage_plan("blinded_dag") == ["pytest", "eval_v33_blinded_dag", "zero_pollution"]
+    assert val_mod.build_arg_parser().parse_args(["--profile", "blinded_dag"]).profile == "blinded_dag"
+
+
+def test_deterministic_seed_generate_and_ensemble(tmp_path: Path) -> None:
+    _, _, _, reg_path = _create_tiny_hf_workspace(tmp_path)
+    app = create_app(registry_path=str(reg_path), knowledge_db_path=str(tmp_path / "k_seed.db"))
+    with TestClient(app) as client:
+        g1 = client.post(
+            "/v1/ncm/generate",
+            headers={"X-NCM-No-Log": "1"},
+            json={"expert": "core", "header": "def f(x: int) -> int:", "num_candidates": 2, "temperature": 0.7, "seed": 4242, "enable_branching": False},
+        )
+        g2 = client.post(
+            "/v1/ncm/generate",
+            headers={"X-NCM-No-Log": "1"},
+            json={"expert": "core", "header": "def f(x: int) -> int:", "num_candidates": 2, "temperature": 0.7, "seed": 4242, "enable_branching": False},
+        )
+        assert g1.status_code == 200 and g2.status_code == 200
+        assert g1.json()["code"] == g2.json()["code"]
+
+        e1 = client.post(
+            "/v1/ncm/ensemble",
+            headers={"X-NCM-No-Log": "1"},
+            json={"header": "def add(a, b):", "experts": ["core", "math_pot"], "candidates_per_expert": 2, "temperature": 0.6, "max_iterations": 1, "seed": 777},
+        )
+        e2 = client.post(
+            "/v1/ncm/ensemble",
+            headers={"X-NCM-No-Log": "1"},
+            json={"header": "def add(a, b):", "experts": ["core", "math_pot"], "candidates_per_expert": 2, "temperature": 0.6, "max_iterations": 1, "seed": 777},
+        )
+        assert e1.status_code == 200 and e2.status_code == 200
+        assert e1.json()["best_code"] == e2.json()["best_code"]

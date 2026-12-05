@@ -24,6 +24,7 @@ class GenerateRequest(BaseModel):
     num_candidates: int = Field(default=4, ge=1, le=8)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.5)
     enable_branching: bool = Field(default=True)
+    seed: Optional[int] = Field(default=None)
 
 
 class InfillRequest(BaseModel):
@@ -33,6 +34,7 @@ class InfillRequest(BaseModel):
     unit_tests: List[str] = Field(default_factory=list)
     num_candidates: int = Field(default=4, ge=1, le=8)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.5)
+    seed: Optional[int] = Field(default=None)
 
 
 class CodeResponse(BaseModel):
@@ -300,6 +302,7 @@ def create_app(
                 temperature=req.temperature,
                 enable_branching=req.enable_branching,
                 required_selectors=req.required_selectors,
+                seed=req.seed,
             )
             if _should_log_telemetry(request, db):
                 db.log_invocation(
@@ -338,6 +341,7 @@ def create_app(
                 cond_tokens=cond,
                 unit_tests=req.unit_tests,
                 temperature=req.temperature,
+                seed=req.seed,
             )
             if _should_log_telemetry(request, db):
                 db.log_invocation(

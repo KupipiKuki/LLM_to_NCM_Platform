@@ -984,6 +984,7 @@ class NCMInferenceEngine:
         cond: HFTextCondition,
         temperature: float,
         num_candidates: Optional[int] = None,
+        seed: Optional[int] = None,
     ) -> List[str]:
         hf_model = pool.hf_model
         hf_tok = pool.hf_tokenizer
@@ -999,6 +1000,10 @@ class NCMInferenceEngine:
         prompt_len = inputs["input_ids"].size(1)
 
         with pool.lock:
+            if seed is not None:
+                torch.manual_seed(int(seed))
+                if torch.cuda.is_available():
+                    torch.cuda.manual_seed_all(int(seed))
             ctx = contextlib.nullcontext()
             if expert.adapter_name is not None and hasattr(hf_model, "set_adapter"):
                 self._ensure_active_adapter(hf_model, expert.adapter_name)
@@ -1079,6 +1084,7 @@ class NCMInferenceEngine:
         temperature: Optional[float] = None,
         enable_branching: bool = True,
         required_selectors: Optional[List[str]] = None,
+        seed: Optional[int] = None,
     ) -> GenerationResponse:
         t0 = time.perf_counter()
         if isinstance(cond_tokens, HFTextCondition):
@@ -1117,21 +1123,22 @@ class NCMInferenceEngine:
             # Two-stage speculative verification: check greedy N=1 first when B>1 & temp>0
             if cond_tokens.num_candidates > 1 and temp > 1e-5:
                 greedy_cands = self._generate_hf_lora_candidates(
-                    expert, pool, cond_tokens, temperature=0.0, num_candidates=1
+                    expert, pool, cond_tokens, temperature=0.0, num_candidates=1, seed=seed
                 )
                 greedy_ver = _verify_all(greedy_cands)
                 if greedy_ver and greedy_ver[0].ast_valid and greedy_ver[0].tests_passed:
                     decoded_candidates = greedy_cands
                     ver_results = greedy_ver
                 else:
+                    rest_seed = None if seed is None else int(seed) + 1
                     rest_cands = self._generate_hf_lora_candidates(
-                        expert, pool, cond_tokens, temperature=temp, num_candidates=cond_tokens.num_candidates - 1
+                        expert, pool, cond_tokens, temperature=temp, num_candidates=cond_tokens.num_candidates - 1, seed=rest_seed
                     )
                     rest_ver = _verify_all(rest_cands)
                     decoded_candidates = greedy_cands + rest_cands
                     ver_results = greedy_ver + rest_ver
             else:
-                decoded_candidates = self._generate_hf_lora_candidates(expert, pool, cond_tokens, temp)
+                decoded_candidates = self._generate_hf_lora_candidates(expert, pool, cond_tokens, temp, seed=seed)
                 ver_results = _verify_all(decoded_candidates)
         else:
             assert isinstance(cond_tokens, torch.Tensor)
@@ -1230,6 +1237,7 @@ class NCMInferenceEngine:
         unit_tests: Optional[List[str]] = None,
         temperature: Optional[float] = None,
         required_selectors: Optional[List[str]] = None,
+        seed: Optional[int] = None,
     ) -> List[Dict[str, Any]]:
         """Generates all unique candidates in a batch without early-stopping so ensemble consensus can compare them."""
         t0 = time.perf_counter()
@@ -1254,14 +1262,15 @@ class NCMInferenceEngine:
             assert isinstance(cond_tokens, HFTextCondition)
             if cond_tokens.num_candidates > 1 and temp > 1e-5:
                 greedy_cands = self._generate_hf_lora_candidates(
-                    expert, pool, cond_tokens, temperature=0.0, num_candidates=1
+                    expert, pool, cond_tokens, temperature=0.0, num_candidates=1, seed=seed
                 )
+                rest_seed = None if seed is None else int(seed) + 1
                 rest_cands = self._generate_hf_lora_candidates(
-                    expert, pool, cond_tokens, temperature=temp, num_candidates=cond_tokens.num_candidates - 1
+                    expert, pool, cond_tokens, temperature=temp, num_candidates=cond_tokens.num_candidates - 1, seed=rest_seed
                 )
                 raw_cands = greedy_cands + rest_cands
             else:
-                raw_cands = self._generate_hf_lora_candidates(expert, pool, cond_tokens, temp)
+                raw_cands = self._generate_hf_lora_candidates(expert, pool, cond_tokens, temp, seed=seed)
         else:
             single = self.generate_candidates(
                 expert_name=expert_name,
@@ -1327,6 +1336,7 @@ class NCMInferenceEngine:
         echo: bool = False,
         logprobs: Optional[int] = None,
         use_boundary_stopper: bool = True,
+        seed: Optional[int] = None,
     ) -> Dict:
         """OpenAI-compatible completion and log-likelihood scoring across active NCM adapters."""
         n_samples = max(1, min(int(n), 16))
@@ -1349,7 +1359,7 @@ class NCMInferenceEngine:
 
         if pool.backend != "hf_lora" or pool.hf_model is None or pool.hf_tokenizer is None:
             cond = self.pack_header_condition(resolved_expert, prompt, num_candidates=n_samples)
-            gen_res = self.generate_candidates(resolved_expert, cond, temperature=temperature, enable_branching=False)
+            gen_res = self.generate_candidates(resolved_expert, cond, temperature=temperature, enable_branching=False, seed=seed)
             comp = gen_res.code[len(prompt) :] if gen_res.code.startswith(prompt) else gen_res.code
             text_out = (prompt + comp) if echo else comp
             return {
@@ -1409,6 +1419,10 @@ class NCMInferenceEngine:
             }
 
         with pool.lock:
+            if seed is not None:
+                torch.manual_seed(int(seed))
+                if torch.cuda.is_available():
+                    torch.cuda.manual_seed_all(int(seed))
             ctx = contextlib.nullcontext()
             if not use_base and adapter_name is not None and hasattr(hf_model, "set_adapter"):
                 self._ensure_active_adapter(hf_model, adapter_name)

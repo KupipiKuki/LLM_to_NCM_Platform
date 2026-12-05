@@ -260,14 +260,30 @@ class MultiExpertPythonEnsemble:
                 num_candidates=num_candidates,
             )
 
-    def _call_generate(self, expert: str, cond: Any, unit_tests: List[str], temperature: float) -> Dict[str, Any]:
+    def _call_generate(
+        self,
+        expert: str,
+        cond: Any,
+        unit_tests: List[str],
+        temperature: float,
+        seed: Optional[int] = None,
+    ) -> Dict[str, Any]:
         if hasattr(self.engine, "generate_candidates"):
-            res = self.engine.generate_candidates(
-                expert_name=expert,
-                cond_tokens=cond,
-                unit_tests=unit_tests,
-                temperature=temperature,
-            )
+            try:
+                res = self.engine.generate_candidates(
+                    expert_name=expert,
+                    cond_tokens=cond,
+                    unit_tests=unit_tests,
+                    temperature=temperature,
+                    seed=seed,
+                )
+            except TypeError:
+                res = self.engine.generate_candidates(
+                    expert_name=expert,
+                    cond_tokens=cond,
+                    unit_tests=unit_tests,
+                    temperature=temperature,
+                )
             return _normalize_response(res)
         return _normalize_response(
             self.engine.synthesize(expert, cond, unit_tests=unit_tests, temperature=temperature)
@@ -282,19 +298,30 @@ class MultiExpertPythonEnsemble:
         temperature: float,
         iteration: int,
         use_candidate_pool: bool = False,
+        seed: Optional[int] = None,
     ) -> List[CandidateResult]:
         results: List[CandidateResult] = []
         for idx, expert in enumerate(experts):
             n_req = max(candidates_per_expert, 4) if (use_candidate_pool and idx == 0) else candidates_per_expert
+            step_seed = None if seed is None else (int(seed) + iteration * 1009 + idx * 37)
             try:
                 cond = self._call_pack_header(expert, header, num_candidates=n_req)
                 if use_candidate_pool and hasattr(self.engine, "generate_candidate_pool"):
-                    pool_items = self.engine.generate_candidate_pool(
-                        expert_name=expert,
-                        cond_tokens=cond,
-                        unit_tests=unit_tests,
-                        temperature=temperature,
-                    )
+                    try:
+                        pool_items = self.engine.generate_candidate_pool(
+                            expert_name=expert,
+                            cond_tokens=cond,
+                            unit_tests=unit_tests,
+                            temperature=temperature,
+                            seed=step_seed,
+                        )
+                    except TypeError:
+                        pool_items = self.engine.generate_candidate_pool(
+                            expert_name=expert,
+                            cond_tokens=cond,
+                            unit_tests=unit_tests,
+                            temperature=temperature,
+                        )
                     for item in pool_items:
                         out = _normalize_response(item)
                         results.append(
@@ -310,7 +337,7 @@ class MultiExpertPythonEnsemble:
                             )
                         )
                 else:
-                    out = self._call_generate(expert, cond, unit_tests=unit_tests, temperature=temperature)
+                    out = self._call_generate(expert, cond, unit_tests=unit_tests, temperature=temperature, seed=step_seed)
                     cand = CandidateResult(
                         expert=expert,
                         code=out["code"],
@@ -609,6 +636,7 @@ class MultiExpertPythonEnsemble:
         max_iterations: int = 3,
         target_score: float = 85.0,
         fast_path_primary: bool = True,
+        seed: Optional[int] = None,
     ) -> EnsembleOutcome:
         t0 = time.perf_counter()
         active_experts = self._active_experts(experts, header=header)
@@ -642,6 +670,7 @@ class MultiExpertPythonEnsemble:
                     candidates_per_expert=candidates_per_expert,
                     temperature=temperature,
                     iteration=iteration,
+                    seed=seed,
                 )
                 candidates.extend(primary_res)
                 prim_pass = [c for c in primary_res if c.ast_valid and c.tests_passed]
@@ -664,6 +693,7 @@ class MultiExpertPythonEnsemble:
                     break
                 remaining_experts = active_experts[1:]
                 if remaining_experts:
+                    rem_seed = None if seed is None else (int(seed) + 17)
                     candidates.extend(
                         self._fan_out_generate(
                             experts=remaining_experts,
@@ -672,6 +702,7 @@ class MultiExpertPythonEnsemble:
                             candidates_per_expert=candidates_per_expert,
                             temperature=temperature,
                             iteration=iteration,
+                            seed=rem_seed,
                         )
                     )
             elif (
@@ -690,6 +721,7 @@ class MultiExpertPythonEnsemble:
                     temperature=temperature,
                     iteration=iteration,
                     use_candidate_pool=True,
+                    seed=seed,
                 )
                 candidates.extend(primary_res)
                 prim_pass = [c for c in primary_res if c.ast_valid and c.tests_passed]
@@ -756,6 +788,7 @@ class MultiExpertPythonEnsemble:
 
                 remaining_experts = active_experts[1:]
                 if remaining_experts:
+                    rem_seed = None if seed is None else (int(seed) + 17)
                     candidates.extend(
                         self._fan_out_generate(
                             experts=remaining_experts,
@@ -765,6 +798,7 @@ class MultiExpertPythonEnsemble:
                             temperature=temperature,
                             iteration=iteration,
                             use_candidate_pool=True,
+                            seed=rem_seed,
                         )
                     )
             else:
@@ -776,6 +810,7 @@ class MultiExpertPythonEnsemble:
                     temperature=temperature,
                     iteration=iteration,
                     use_candidate_pool=(not has_explicit_tests),
+                    seed=seed,
                 )
 
             passing = [c for c in candidates if c.ast_valid and c.tests_passed]
@@ -831,6 +866,7 @@ class MultiExpertPythonEnsemble:
                         infill_cond,
                         unit_tests=eff_tests,
                         temperature=0.4,
+                        seed=(None if seed is None else int(seed) + iteration * 503),
                     )
                     if refactored["ast_valid"] and refactored["tests_passed"]:
                         ref_score = score_python_static_quality(refactored["code"])

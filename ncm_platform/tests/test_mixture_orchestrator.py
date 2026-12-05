@@ -326,3 +326,58 @@ def test_ensure_active_adapter_fast_tuner_layer_and_cache_invalidation() -> None
     model.tuner.merged_adapters = ["core"]
     assert NCMInferenceEngine._ensure_active_adapter(model, "sql_analytics") is True
     assert model.set_calls == [("core", True), ("sql_analytics", True)]
+
+
+def test_build_step_prompt_preserves_explicit_signatures_and_routes() -> None:
+    engine = _MockMixtureEngine()
+    orch = MixtureOfSpecialistsOrchestrator(engine)
+
+    # 1. Explicit regex function signature + FastAPI TestClient import + Pydantic model preserved cleanly
+    p_rx = orch.build_step_prompt(
+        step={"id": "s1", "expert": "regex_parsing", "depends_on": [], "subtask": "Extract integer port numbers"},
+        upstream_outputs={},
+        upstream_experts={},
+        goal="Implement extract_ports(text: str) -> list[int] using regex_parsing to extract port numbers, then write pytest tests.",
+    )
+    assert "def extract_ports(text: str) -> list[int]:" in p_rx
+
+    p_model = orch.build_step_prompt(
+        step={"id": "s1", "expert": "api_schema_contracts", "depends_on": [], "subtask": "Define order item schema"},
+        upstream_outputs={},
+        upstream_experts={},
+        goal="Define Pydantic v2 BaseModel OrderItem(sku: str, qty: int) using api_schema_contracts, then FastAPI POST /order.",
+    )
+    assert "class OrderItem(BaseModel):" in p_model
+    assert "sku: str, qty: int" in p_model
+
+    p_fa = orch.build_step_prompt(
+        step={"id": "s2", "expert": "fastapi_backend", "depends_on": ["s1"], "subtask": "Build clamp HTTP endpoint"},
+        upstream_outputs={"s1": "def clamp_val(x: int, lo: int, hi: int) -> int:\n    return max(lo, min(hi, x))"},
+        upstream_experts={"s1": "core"},
+        goal="Implement clamp_val(x: int, lo: int, hi: int) -> int, then build FastAPI GET /clamp accepting x: int returning {'value': clamp_val(x, 0, 10)}.",
+    )
+    assert "GET /clamp" in p_fa
+    assert "def clamp_val" in p_fa
+
+    p_ut = orch.build_step_prompt(
+        step={"id": "s3", "expert": "unit_test_synth", "depends_on": ["s2"], "subtask": "Write unit tests"},
+        upstream_outputs={"s2": "from fastapi import FastAPI\napp = FastAPI()\n@app.get('/x')\ndef fx(): return {'ok': True}"},
+        upstream_experts={"s2": "fastapi_backend"},
+        goal="Test FastAPI app",
+    )
+    assert "from fastapi.testclient import TestClient" in p_ut
+
+    p_sec = orch.build_step_prompt(
+        step={"id": "s2", "expert": "security_sast_hardening", "depends_on": ["s1"], "subtask": "Implement harden_token(value: str) -> str"},
+        upstream_outputs={"s1": "def safe_parse_csv_rows(raw: str) -> list[dict]:\n    return []"},
+        upstream_experts={"s1": "structured_data_extract"},
+        goal="Parse CSV then implement harden_token(value: str) -> str",
+    )
+    assert "def harden_token(value: str) -> str:" in p_sec
+
+    # 2. Clean line clipping avoids cutting Python code mid-line
+    code_lines = "\n".join(f"x_{i} = {i}" for i in range(40))
+    from runtime.engine.mixture_orchestrator import _clip
+    clipped = _clip(code_lines, 90)
+    assert not clipped.endswith("...")
+    assert clipped.splitlines()[-1].startswith("x_")

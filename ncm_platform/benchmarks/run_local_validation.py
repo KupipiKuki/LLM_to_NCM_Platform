@@ -162,6 +162,12 @@ def profile_stage_plan(profile: str, include_tier3: bool = False) -> List[str]:
             "eval_preview_27_experts",
             "zero_pollution",
         ]
+    if profile == "blinded_dag":
+        return [
+            "pytest",
+            "eval_v33_blinded_dag",
+            "zero_pollution",
+        ]
     raise ValueError(f"Unknown validation profile: {profile!r}")
 
 
@@ -603,6 +609,8 @@ def _run_evalplus_slice(
         "--dataset",
         dataset,
         "--include-ensemble",
+        "--seed",
+        "3200",
         "--out",
         str(out_path),
     ]
@@ -999,6 +1007,48 @@ def run_validation(
             )
         return fast_report
 
+    if profile == "blinded_dag":
+        eff_reg = (
+            ROOT_DIR / "config" / "registry_v32_15b_27experts.json"
+            if registry_path.resolve() == (ROOT_DIR / "config" / "registry.json").resolve()
+            else registry_path
+        )
+        dag_path = ROOT_DIR / "benchmarks" / "eval_v33_blinded_dag_suite.jsonl"
+        daemon = ManagedNCMDaemon(registry_path=eff_reg, port=port, log_tag="blinded_dag")
+        try:
+            health = daemon.start()
+            vram_gb = float(health["memory_gb"])
+            max_vram_gb = _registry_max_vram_gb(eff_reg)
+            assert vram_gb <= max_vram_gb, f"[blinded_dag] VRAM {vram_gb:.4f} GB > {max_vram_gb:.2f} GB ceiling!"
+            t0 = time.perf_counter()
+            dag_res = evaluate_blinded_dag_suite(daemon.url, dag_path)
+            timings["blinded_dag_s"] = round(time.perf_counter() - t0, 2)
+        finally:
+            daemon.stop()
+        iso = verify_zero_pollution(pre_db, ROOT_DIR)
+        dag_report = {
+            "report": "v321_blinded_dag_eval",
+            "provenance": _collect_run_provenance(eff_reg, [dag_path]),
+            "registry": str(eff_reg.relative_to(ROOT_DIR)) if eff_reg.is_relative_to(ROOT_DIR) else str(eff_reg),
+            "expert_count": len(health.get("loaded_experts", [])),
+            "memory_gb": vram_gb,
+            "vram_cap_gb": max_vram_gb,
+            "telemetry_isolation": iso,
+            "timings_s": timings,
+            "blinded_dag_suite": dag_res,
+            "total_wall_s": round(time.perf_counter() - t_total, 2),
+        }
+        dag_json = RESULTS_DIR / "v321_blinded_dag_eval.json"
+        dag_json.parent.mkdir(parents=True, exist_ok=True)
+        dag_json.write_text(json.dumps(dag_report, indent=2), encoding="utf-8")
+        print(
+            f"\n[blinded_dag] {dag_res['passed']}/{dag_res['tasks']} "
+            f"(e2e={dag_res.get('end_to_end_passed', 0)}/{dag_res.get('end_to_end_tasks', 0)}, "
+            f"blocking={dag_res.get('blocking_passed', 0)}/{dag_res.get('blocking_tasks', 0)}) -> {dag_json}",
+            flush=True,
+        )
+        return dag_report
+
     if profile == "tier3":
         daemon = ManagedNCMDaemon(registry_path=registry_path, port=port, log_tag="tier3")
         summary: Dict[str, Any] = {
@@ -1238,7 +1288,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Standalone zero-agent local NCM validation and A/B benchmark runner.")
     parser.add_argument(
         "--profile",
-        choices=("fast", "ablation", "full", "tier3", "compare_ab", "compare_v31", "compare_v32", "wave2_fast", "gate3_matched"),
+        choices=("fast", "ablation", "full", "tier3", "compare_ab", "compare_v31", "compare_v32", "wave2_fast", "gate3_matched", "blinded_dag"),
         default="fast",
         help="Validation profile to run locally without agent turns.",
     )
