@@ -1,0 +1,101 @@
+{
+  "project_id": "ncm-engineering-cycle",
+  "revision": 1,
+  "phases": [
+    {
+      "id": "P0",
+      "predecessor": null,
+      "requirements": [
+        "EC-01",
+        "EC-02",
+        "EC-04"
+      ],
+      "checks": [
+        "VC-01",
+        "VC-02",
+        "VC-04"
+      ],
+      "gate": "Intake manifest, workflow acknowledgment and revised benchmark scope accepted."
+    },
+    {
+      "id": "P1",
+      "predecessor": "P0",
+      "requirements": [
+        "EC-01",
+        "EC-02",
+        "EC-03"
+      ],
+      "checks": [
+        "VC-01",
+        "VC-02",
+        "VC-03"
+      ],
+      "gate": "Validated SysML, trace, role isolation and event recovery."
+    },
+    {
+      "id": "P2",
+      "predecessor": "P1",
+      "requirements": [
+        "EC-03",
+        "EC-04"
+      ],
+      "checks": [
+        "VC-03",
+        "VC-04"
+      ],
+      "gate": "Blind Architect and roster decision, with supervised operation if no model qualifies."
+    },
+    {
+      "id": "P3",
+      "predecessor": "P2",
+      "requirements": [
+        "EC-03",
+        "EC-05",
+        "EC-06"
+      ],
+      "checks": [
+        "VC-03",
+        "VC-05",
+        "VC-06"
+      ],
+      "gate": "Qualified specialist candidate or evidence-based retention, with verified rollback."
+    },
+    {
+      "id": "P4A",
+      "predecessor": "P3",
+      "requirements": [
+        "EC-01",
+        "EC-02",
+        "EC-03",
+        "EC-07"
+      ],
+      "checks": [
+        "VC-01",
+        "VC-02",
+        "VC-03",
+        "VC-07"
+      ],
+      "gate": "First pilot increment accepted independently."
+    },
+    {
+      "id": "P4B",
+      "predecessor": "P4A",
+      "requirements": [
+        "EC-01",
+        "EC-02",
+        "EC-03",
+        "EC-06",
+        "EC-07"
+      ],
+      "checks": [
+        "VC-01",
+        "VC-02",
+        "VC-03",
+        "VC-06",
+        "VC-07"
+      ],
+      "gate": "Second increment accepted, rework and restart demonstrated, closeout ready."
+    }
+  ],
+  "final_phase": "P4B"
+}

@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NCM Engineering Cycle Handoff",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project_id",
+    "event_id",
+    "kind",
+    "phase_id",
+    "issued_by",
+    "issued_at",
+    "baseline_git_sha",
+    "model_sha256",
+    "verification_ids",
+    "requirement_ids",
+    "payload"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "project_id": {
+      "const": "ncm-engineering-cycle"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9]+([_-][A-Za-z0-9]+)*$"
+    },
+    "kind": {
+      "enum": [
+        "phase_start",
+        "phase_acceptance",
+        "phase_rework",
+        "project_complete"
+      ]
+    },
+    "phase_id": {
+      "enum": [
+        "P0",
+        "P1",
+        "P2",
+        "P3",
+        "P4A",
+        "P4B"
+      ]
+    },
+    "issued_by": {
+      "type": "string",
+      "minLength": 1
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "baseline_git_sha": {
+      "$ref": "#/$defs/gitSha"
+    },
+    "model_sha256": {
+      "$ref": "#/$defs/digest"
+    },
+    "verification_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^VC-0[1-7]$"
+      }
+    },
+    "requirement_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^EC-0[1-7]$"
+      }
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "gitSha": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "paths": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "eventId": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "phase_start"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "summary",
+              "attempt",
+              "preceding_acceptance_id",
+              "rework_id",
+              "read_paths",
+              "write_paths",
+              "deliverables"
+            ],
+            "properties": {
+              "summary": {
+                "$ref": "#/$defs/summary"
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "preceding_acceptance_id": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/eventId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rework_id": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/eventId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "read_paths": {
+                "$ref": "#/$defs/paths"
+              },
+              "write_paths": {
+                "$ref": "#/$defs/paths"
+              },
+              "deliverables": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/summary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "phase_acceptance"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "summary",
+              "candidate_git_sha",
+              "evidence_sha256",
+              "qa_evidence_sha256",
+              "audit_evidence_sha256"
+            ],
+            "properties": {
+              "summary": {
+                "$ref": "#/$defs/summary"
+              },
+              "candidate_git_sha": {
+                "$ref": "#/$defs/gitSha"
+              },
+              "evidence_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "qa_evidence_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "audit_evidence_sha256": {
+                "$ref": "#/$defs/digest"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "phase_rework"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "summary",
+              "candidate_git_sha",
+              "evidence_sha256",
+              "blocking_findings",
+              "correction_paths"
+            ],
+            "properties": {
+              "summary": {
+                "$ref": "#/$defs/summary"
+              },
+              "candidate_git_sha": {
+                "$ref": "#/$defs/gitSha"
+              },
+              "evidence_sha256": {
+                "$ref": "#/$defs/digest"
+              },
+              "blocking_findings": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/summary"
+                }
+              },
+              "correction_paths": {
+                "$ref": "#/$defs/paths"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "project_complete"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "summary",
+              "final_acceptance_id",
+              "closeout_evidence_sha256"
+            ],
+            "properties": {
+              "summary": {
+                "$ref": "#/$defs/summary"
+              },
+              "final_acceptance_id": {
+                "$ref": "#/$defs/eventId"
+              },
+              "closeout_evidence_sha256": {
+                "$ref": "#/$defs/digest"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
