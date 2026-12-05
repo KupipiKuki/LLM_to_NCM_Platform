@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ncm-platform"
-version = "2.5.0"
+version = "3.2.0"
 description = "Consolidated Next-Concept Modeling (NCM) and LoRA specialist dataset curation, training, and FastAPI/MCP/OpenAI runtime."
 requires-python = ">=3.10"
 dependencies = [
@@ -18,6 +18,7 @@ dependencies = [
     "uvicorn>=0.27.0",
     "pydantic>=2.6.0",
     "httpx>=0.27.0",
+    "PyYAML>=6.0",
     "numpy>=2.0.0",
     "pandas>=2.2.0",
     "scipy>=1.13.0",
@@ -26,6 +27,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0.0", "beautifulsoup4>=4.12.0"]
+quant = ["bitsandbytes>=0.45.0"]
 benchmark = ["openai>=1.40.0", "evalplus>=0.3.1", "lm-eval[api]>=0.4.5", "datasets>=2.18.0"]
 
 [project.scripts]

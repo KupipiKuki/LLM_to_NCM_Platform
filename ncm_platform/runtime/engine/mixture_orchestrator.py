@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from runtime.engine.inference import NCMInferenceEngine, WindowExceededError
 from runtime.engine.verifiers import (
     _extract_json_block,
+    verify_python_candidate,
     verify_task_planner_candidate,
 )
 
@@ -48,6 +49,9 @@ class OrchestratorStepResult:
     error: Optional[str]
     latency_ms: float
     attempts: int
+    status: str = "passed"
+    tests_executed: bool = False
+    blocked_by: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -65,6 +69,13 @@ class OrchestratorOutcome:
     success: bool = False
     total_latency_ms: float = 0.0
     experts_used: List[str] = field(default_factory=list)
+    all_syntax_valid: bool = False
+    executed_tests_count: int = 0
+    all_executed_tests_passed: bool = True
+    review_verdict: Optional[str] = None
+    integration_executed: bool = False
+    integration_passed: Optional[bool] = None
+    integration_error: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -78,6 +89,13 @@ class OrchestratorOutcome:
             "success": self.success,
             "total_latency_ms": self.total_latency_ms,
             "experts_used": self.experts_used,
+            "all_syntax_valid": self.all_syntax_valid,
+            "executed_tests_count": self.executed_tests_count,
+            "all_executed_tests_passed": self.all_executed_tests_passed,
+            "review_verdict": self.review_verdict,
+            "integration_executed": self.integration_executed,
+            "integration_passed": self.integration_passed,
+            "integration_error": self.integration_error,
         }
 
 
@@ -366,6 +384,9 @@ class MixtureOfSpecialistsOrchestrator:
         max_retries_per_step: int = 2,
         run_final_review: bool = False,
         temperature: Optional[float] = None,
+        integration_tests: Optional[List[str]] = None,
+        max_steps: int = 8,
+        max_total_runtime_s: float = 120.0,
     ) -> OrchestratorOutcome:
         t0 = time.perf_counter()
         raw_steps, plan_raw, plan_valid, plan_error = self.plan_goal(
@@ -400,9 +421,22 @@ class MixtureOfSpecialistsOrchestrator:
                 experts_used=["task_planner_router"],
             )
 
+        if len(ordered_steps) > max_steps:
+            return OrchestratorOutcome(
+                goal=goal,
+                plan_raw=plan_raw,
+                plan_steps=ordered_steps,
+                plan_valid=False,
+                plan_error=f"Plan exceeds max_steps ({len(ordered_steps)} > {max_steps})",
+                success=False,
+                total_latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                experts_used=["task_planner_router"] if override_steps is None else [],
+            )
+
         step_results: List[OrchestratorStepResult] = []
         upstream_outputs: Dict[str, str] = {}
         upstream_experts: Dict[str, str] = {}
+        failed_or_blocked: set[str] = set()
         experts_used: List[str] = ["task_planner_router"] if override_steps is None else []
 
         for step in ordered_steps:
@@ -410,6 +444,52 @@ class MixtureOfSpecialistsOrchestrator:
             deps = [str(d) for d in (step.get("depends_on") or [])]
             subtask = str(step.get("subtask", goal))
             requested_exp = str(step["expert"])
+
+            failed_deps = [d for d in deps if d in failed_or_blocked]
+            if failed_deps:
+                failed_or_blocked.add(sid)
+                step_results.append(
+                    OrchestratorStepResult(
+                        step_id=sid,
+                        expert=requested_exp,
+                        depends_on=deps,
+                        subtask=subtask,
+                        prompt="",
+                        code="",
+                        ast_valid=False,
+                        tests_passed=False,
+                        error=f"Blocked by failed upstream step(s): {', '.join(failed_deps)}",
+                        latency_ms=0.0,
+                        attempts=0,
+                        status="blocked",
+                        tests_executed=False,
+                        blocked_by=failed_deps,
+                    )
+                )
+                continue
+
+            if (time.perf_counter() - t0) > max_total_runtime_s:
+                failed_or_blocked.add(sid)
+                step_results.append(
+                    OrchestratorStepResult(
+                        step_id=sid,
+                        expert=requested_exp,
+                        depends_on=deps,
+                        subtask=subtask,
+                        prompt="",
+                        code="",
+                        ast_valid=False,
+                        tests_passed=False,
+                        error=f"Orchestrator runtime budget exceeded ({max_total_runtime_s:.1f}s)",
+                        latency_ms=0.0,
+                        attempts=0,
+                        status="blocked",
+                        tests_executed=False,
+                        blocked_by=[],
+                    )
+                )
+                continue
+
             base_prompt = self.build_step_prompt(
                 step=step,
                 upstream_outputs=upstream_outputs,
@@ -459,8 +539,19 @@ class MixtureOfSpecialistsOrchestrator:
 
             step_ms = round((time.perf_counter() - step_t0) * 1000.0, 2)
             out_code = best_res.code if best_res is not None else ""
-            upstream_outputs[sid] = out_code
-            upstream_experts[sid] = eff_expert
+            step_ok = bool(best_res is not None and best_res.ast_valid and best_res.tests_passed)
+            has_intrinsic_checks = bool(tests) or eff_expert in (
+                "unit_test_synth",
+                "task_planner_router",
+                "code_review_critique",
+                "git_workflow_ops",
+                "devops_config_yaml",
+            ) or bool(NCMInferenceEngine._extract_doctest_asserts(used_prompt))
+            if step_ok:
+                upstream_outputs[sid] = out_code
+                upstream_experts[sid] = eff_expert
+            else:
+                failed_or_blocked.add(sid)
             step_results.append(
                 OrchestratorStepResult(
                     step_id=sid,
@@ -474,6 +565,9 @@ class MixtureOfSpecialistsOrchestrator:
                     error=best_res.error if best_res is not None else last_err,
                     latency_ms=step_ms,
                     attempts=attempts,
+                    status="passed" if step_ok else "failed",
+                    tests_executed=has_intrinsic_checks,
+                    blocked_by=[],
                 )
             )
 
@@ -485,10 +579,12 @@ class MixtureOfSpecialistsOrchestrator:
             run_final_review
             and "code_review_critique" in self._available_experts()
             and last_expert != "code_review_critique"
-            and any(r.code.strip() for r in step_results)
+            and any(r.status == "passed" and r.code.strip() for r in step_results)
         ):
             artifacts = "\n\n".join(
-                r.code for r in step_results if r.code.strip() and r.expert != "code_review_critique"
+                _strip_upstream_comment_header(r.code)
+                for r in step_results
+                if r.status == "passed" and r.code.strip() and r.expert != "code_review_critique"
             )
             review_prompt = f"# Code Review:\n{_clip(artifacts, self.max_context_chars)}\n# JSON Verdict:"
             rev_cond = self.engine.pack_header_condition(
@@ -505,8 +601,42 @@ class MixtureOfSpecialistsOrchestrator:
                 experts_used.append("code_review_critique")
             final_review = _parse_review_json(rev_res.code or "", rev_res.error)
 
-        all_ok = plan_valid and bool(step_results) and all(
-            r.ast_valid and r.tests_passed for r in step_results
+        review_verdict: Optional[str] = None
+        if isinstance(final_review, dict) and final_review.get("verdict"):
+            review_verdict = str(final_review["verdict"]).upper()
+
+        integration_executed = False
+        integration_passed: Optional[bool] = None
+        integration_error: Optional[str] = None
+        clean_int_tests = [t.strip() for t in (integration_tests or []) if isinstance(t, str) and t.strip()]
+        if clean_int_tests:
+            integration_executed = True
+            py_artifacts = "\n\n".join(
+                _strip_upstream_comment_header(r.code)
+                for r in step_results
+                if r.status == "passed" and r.expert in PYTHON_CODE_EXPERTS and r.code.strip()
+            )
+            if not py_artifacts.strip():
+                integration_passed = False
+                integration_error = "No passing Python step artifacts available for integration tests"
+            else:
+                int_res = verify_python_candidate(py_artifacts, unit_tests=clean_int_tests, timeout_sec=6.0)
+                integration_passed = bool(int_res.ast_valid and int_res.tests_passed)
+                integration_error = int_res.error
+
+        all_syntax_valid = bool(step_results) and all(r.ast_valid for r in step_results)
+        tested_steps = [r for r in step_results if r.tests_executed]
+        executed_tests_count = len(tested_steps) + (1 if integration_executed else 0)
+        all_executed_tests_passed = all(r.tests_passed for r in tested_steps) and (
+            not integration_executed or bool(integration_passed)
+        )
+        review_ok = (final_review is None) or (review_verdict == "PASS")
+        all_ok = (
+            plan_valid
+            and bool(step_results)
+            and all(r.status == "passed" for r in step_results)
+            and review_ok
+            and (not integration_executed or bool(integration_passed))
         )
         return OrchestratorOutcome(
             goal=goal,
@@ -519,4 +649,11 @@ class MixtureOfSpecialistsOrchestrator:
             success=all_ok,
             total_latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
             experts_used=experts_used,
+            all_syntax_valid=all_syntax_valid,
+            executed_tests_count=executed_tests_count,
+            all_executed_tests_passed=all_executed_tests_passed,
+            review_verdict=review_verdict,
+            integration_executed=integration_executed,
+            integration_passed=integration_passed,
+            integration_error=integration_error,
         )

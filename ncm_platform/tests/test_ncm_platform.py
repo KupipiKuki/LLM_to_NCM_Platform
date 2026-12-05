@@ -27,6 +27,7 @@ if str(ROOT_DIR) not in sys.path:
 from data_pipeline.audit_and_revise import audit_python_record, revise_dataset_jsonl
 from data_pipeline.dedup_and_validate import dedup_and_validate_jsonl
 from data_pipeline.ingest_corpora import classify_python_domain, ingest_local_directory
+from tests._test_helpers import load_or_build_test_tokenizer
 from data_pipeline.multilang_auditors import audit_multilang_record
 from data_pipeline.release_spec_indexer import snapshot_installed_library
 from data_pipeline.slicers_multilang import (
@@ -615,7 +616,7 @@ def test_v22_packaging_openai_api_router_and_logic_verifier():
         logic_dir = ws / "adapter_logic"
         base_dir.mkdir()
 
-        tok = AutoTokenizer.from_pretrained(str(ROOT_DIR / "checkpoints" / "coder_05b" / "base"))
+        tok = load_or_build_test_tokenizer(ROOT_DIR)
         tok.save_pretrained(str(base_dir))
         cfg = Qwen2Config(
             vocab_size=len(tok),
@@ -730,7 +731,7 @@ def test_v221_external_harness_compatibility():
         logic_dir = ws / "adapter_logic"
         base_dir.mkdir()
 
-        tok = AutoTokenizer.from_pretrained(str(ROOT_DIR / "checkpoints" / "coder_05b" / "base"))
+        tok = load_or_build_test_tokenizer(ROOT_DIR)
         tok.save_pretrained(str(base_dir))
         cfg = Qwen2Config(
             vocab_size=len(tok),
@@ -799,7 +800,7 @@ def test_v24_phase1_routing_fallback_and_single_reload():
         ad_math = ws / "adapter_math"
         base_dir.mkdir()
 
-        tok = AutoTokenizer.from_pretrained(str(ROOT_DIR / "checkpoints" / "coder_05b" / "base"))
+        tok = load_or_build_test_tokenizer(ROOT_DIR)
         tok.save_pretrained(str(base_dir))
         cfg = Qwen2Config(
             vocab_size=len(tok),

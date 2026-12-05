@@ -19,6 +19,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from runtime.engine.ensemble_judge import MultiExpertPythonEnsemble, score_python_static_quality
 from runtime.engine.inference import NCMInferenceEngine
+from tests._test_helpers import load_or_build_test_tokenizer
 
 
 @dataclass
@@ -336,7 +337,7 @@ def test_expanded_docstring_asserts_and_fastapi_ensemble_route():
         base_dir = ws / "base"
         ad_dir = ws / "adapter_core"
         base_dir.mkdir()
-        tok = AutoTokenizer.from_pretrained(str(ROOT_DIR / "checkpoints" / "coder_05b" / "base"))
+        tok = load_or_build_test_tokenizer(ROOT_DIR)
         tok.save_pretrained(str(base_dir))
         cfg = Qwen2Config(
             vocab_size=len(tok),

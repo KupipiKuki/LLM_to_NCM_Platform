@@ -41,6 +41,7 @@ class GenerationResponse:
     latency_ms: float
     candidate_index: int
     pool_id: str = "default"
+    executed_expert: Optional[str] = None
 
 
 class NCMInferenceEngine:
@@ -324,35 +325,36 @@ class NCMInferenceEngine:
         z_hat = torch.zeros((B, L, gen.cfg.dim), device=cond_tokens.device)
         final_entropy = torch.zeros((B, L), device=cond_tokens.device)
 
-        # Skip 8-scale NCM planner forward pass if learned plan_gate is inactive (< 1e-2) to save ~100ms
-        plan_active = abs(float(gen.plan_gate.item())) >= 1e-2 if hasattr(gen, "plan_gate") else True
-        if plan_active:
-            plan_temp = min(0.20, temperature * 0.35) if temperature > 1e-5 else 0.0
-            top_k = min(8, gen.cfg.codebook_size)
+        with pool.lock:
+            # Skip 8-scale NCM planner forward pass if learned plan_gate is inactive (< 1e-2) to save ~100ms
+            plan_active = abs(float(gen.plan_gate.item())) >= 1e-2 if hasattr(gen, "plan_gate") else True
+            if plan_active:
+                plan_temp = min(0.20, temperature * 0.35) if temperature > 1e-5 else 0.0
+                top_k = min(8, gen.cfg.codebook_size)
 
-            for k, l_k in enumerate(gen.cfg.scales):
-                logits = gen.forward_level(z_hat, cond_tokens, k, vq, cond_memory=cond_memory)
-                if plan_temp <= 1e-5:
-                    r_k = torch.argmax(logits, dim=-1)
-                else:
-                    top_vals, top_idx = torch.topk(logits, top_k, dim=-1)
-                    probs = F.softmax(top_vals / plan_temp, dim=-1)
-                    sampled_local = torch.multinomial(probs.reshape(-1, top_k), 1).view(B, l_k)
-                    r_k = top_idx.gather(-1, sampled_local.unsqueeze(-1)).squeeze(-1)
-                    if B > 1:
-                        r_k[0] = torch.argmax(logits[0], dim=-1)
+                for k, l_k in enumerate(gen.cfg.scales):
+                    logits = gen.forward_level(z_hat, cond_tokens, k, vq, cond_memory=cond_memory)
+                    if plan_temp <= 1e-5:
+                        r_k = torch.argmax(logits, dim=-1)
+                    else:
+                        top_vals, top_idx = torch.topk(logits, top_k, dim=-1)
+                        probs = F.softmax(top_vals / plan_temp, dim=-1)
+                        sampled_local = torch.multinomial(probs.reshape(-1, top_k), 1).view(B, l_k)
+                        r_k = top_idx.gather(-1, sampled_local.unsqueeze(-1)).squeeze(-1)
+                        if B > 1:
+                            r_k[0] = torch.argmax(logits[0], dim=-1)
 
-                e_k = F.embedding(r_k, vq.codebooks[k].weight)
-                z_hat = z_hat + vq.upsample(e_k, k)
+                    e_k = F.embedding(r_k, vq.codebooks[k].weight)
+                    z_hat = z_hat + vq.upsample(e_k, k)
 
-                if k == len(gen.cfg.scales) - 1:
-                    final_entropy = self._compute_entropy(logits)
+                    if k == len(gen.cfg.scales) - 1:
+                        final_entropy = self._compute_entropy(logits)
 
-        tokens = gen.generate_causal_tokens(
-            cond_tokens,
-            z_hat,
-            cond_memory,
-            temperature=temperature,
+            tokens = gen.generate_causal_tokens(
+                cond_tokens,
+                z_hat,
+                cond_memory,
+                temperature=temperature,
             top_p=0.90,
             greedy_first_row=(B > 1),
         )
@@ -993,70 +995,72 @@ class NCMInferenceEngine:
         else:
             max_new = 160
 
-        ctx = contextlib.nullcontext()
-        if expert.adapter_name is not None and hasattr(hf_model, "set_adapter"):
-            self._ensure_active_adapter(hf_model, expert.adapter_name)
-        elif hasattr(hf_model, "disable_adapter"):
-            ctx = hf_model.disable_adapter()
-
         inputs = hf_tok(cond.prompt_text, return_tensors="pt", add_special_tokens=False).to(self.registry.device)
         prompt_len = inputs["input_ids"].size(1)
 
-        # Multiple-choice A..D fast path: score present option letters using base model next-token logits
-        if (
-            not cond.is_infill
-            and expert.verifier_type.lower() in ("logic_qa", "logic_reasoner", "logic")
-            and cond.prefix_text.rstrip().endswith("Answer:")
-            and re.search(r"(?:^|\n)A\.\s+", cond.prefix_text)
-            and re.search(r"(?:^|\n)B\.\s+", cond.prefix_text)
-        ):
-            present_labels = [
-                lbl for lbl in ("A", "B", "C", "D") if re.search(rf"(?:^|\n){lbl}\.\s+", cond.prefix_text)
-            ]
-            if present_labels:
-                scored = self._score_mcq_letters(hf_model, hf_tok, cond.prefix_text, present_labels, self.registry.device)
-                return [cond.prefix_text + f" {lbl}" for _, lbl in scored[:B]]
+        with pool.lock:
+            ctx = contextlib.nullcontext()
+            if expert.adapter_name is not None and hasattr(hf_model, "set_adapter"):
+                self._ensure_active_adapter(hf_model, expert.adapter_name)
+            elif hasattr(hf_model, "disable_adapter"):
+                ctx = hf_model.disable_adapter()
 
-        stopping = (
-            None
-            if cond.is_infill
-            else self._make_boundary_stopper(expert.verifier_type, cond.prefix_text, prompt_len, hf_tok)
-        )
+            # Multiple-choice A..D fast path: score present option letters using base model next-token logits
+            if (
+                not cond.is_infill
+                and expert.verifier_type.lower() in ("logic_qa", "logic_reasoner", "logic")
+                and cond.prefix_text.rstrip().endswith("Answer:")
+                and re.search(r"(?:^|\n)A\.\s+", cond.prefix_text)
+                and re.search(r"(?:^|\n)B\.\s+", cond.prefix_text)
+            ):
+                present_labels = [
+                    lbl for lbl in ("A", "B", "C", "D") if re.search(rf"(?:^|\n){lbl}\.\s+", cond.prefix_text)
+                ]
+                if present_labels:
+                    with ctx:
+                        scored = self._score_mcq_letters(hf_model, hf_tok, cond.prefix_text, present_labels, self.registry.device)
+                    return [cond.prefix_text + f" {lbl}" for _, lbl in scored[:B]]
 
-        eos_ids = self._get_eos_token_ids(hf_tok)
-        with ctx:
-            out_texts: List[str] = []
-            if temperature <= 1e-5 or B == 1:
-                gen_kwargs = {
-                    "max_new_tokens": max_new,
-                    "pad_token_id": hf_tok.pad_token_id,
-                    "eos_token_id": eos_ids,
-                    "do_sample": temperature > 1e-5,
-                    "use_cache": True,
-                }
-                if stopping is not None:
-                    gen_kwargs["stopping_criteria"] = stopping
-                if temperature > 1e-5:
-                    gen_kwargs.update({"temperature": temperature, "top_p": 0.90})
-                out_ids = hf_model.generate(**inputs, **gen_kwargs)
-                for row in out_ids:
-                    out_texts.append(hf_tok.decode(row[prompt_len:], skip_special_tokens=True))
-            else:
-                gen_kwargs = {
-                    "max_new_tokens": max_new,
-                    "do_sample": True,
-                    "temperature": temperature,
-                    "top_p": 0.90,
-                    "num_return_sequences": B,
-                    "pad_token_id": hf_tok.pad_token_id,
-                    "eos_token_id": eos_ids,
-                    "use_cache": True,
-                }
-                if stopping is not None:
-                    gen_kwargs["stopping_criteria"] = stopping
-                s_ids = hf_model.generate(**inputs, **gen_kwargs)
-                for row in s_ids:
-                    out_texts.append(hf_tok.decode(row[prompt_len:], skip_special_tokens=True))
+            stopping = (
+                None
+                if cond.is_infill
+                else self._make_boundary_stopper(expert.verifier_type, cond.prefix_text, prompt_len, hf_tok)
+            )
+
+            eos_ids = self._get_eos_token_ids(hf_tok)
+            with ctx:
+                out_texts: List[str] = []
+                if temperature <= 1e-5 or B == 1:
+                    gen_kwargs = {
+                        "max_new_tokens": max_new,
+                        "pad_token_id": hf_tok.pad_token_id,
+                        "eos_token_id": eos_ids,
+                        "do_sample": temperature > 1e-5,
+                        "use_cache": True,
+                    }
+                    if stopping is not None:
+                        gen_kwargs["stopping_criteria"] = stopping
+                    if temperature > 1e-5:
+                        gen_kwargs.update({"temperature": temperature, "top_p": 0.90})
+                    out_ids = hf_model.generate(**inputs, **gen_kwargs)
+                    for row in out_ids:
+                        out_texts.append(hf_tok.decode(row[prompt_len:], skip_special_tokens=True))
+                else:
+                    gen_kwargs = {
+                        "max_new_tokens": max_new,
+                        "do_sample": True,
+                        "temperature": temperature,
+                        "top_p": 0.90,
+                        "num_return_sequences": B,
+                        "pad_token_id": hf_tok.pad_token_id,
+                        "eos_token_id": eos_ids,
+                        "use_cache": True,
+                    }
+                    if stopping is not None:
+                        gen_kwargs["stopping_criteria"] = stopping
+                    s_ids = hf_model.generate(**inputs, **gen_kwargs)
+                    for row in s_ids:
+                        out_texts.append(hf_tok.decode(row[prompt_len:], skip_special_tokens=True))
 
         candidates: List[str] = []
         for comp in out_texts:
@@ -1184,6 +1188,7 @@ class NCMInferenceEngine:
         selected_idx = 0
 
         for idx, (candidate_code, ver) in enumerate(zip(decoded_candidates, ver_results)):
+            cand_expert = branched_to if (branched_to is not None and idx == len(decoded_candidates) - 1) else resolved_name
             if idx == 0 or (ver.ast_valid and not last_ver.ast_valid):
                 best_code = candidate_code
                 last_ver = ver
@@ -1200,9 +1205,11 @@ class NCMInferenceEngine:
                     latency_ms=round(elapsed_ms, 2),
                     candidate_index=idx,
                     pool_id=expert.pool_id,
+                    executed_expert=cand_expert,
                 )
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        selected_expert = branched_to if (branched_to is not None and selected_idx == len(decoded_candidates) - 1) else resolved_name
         return GenerationResponse(
             code=best_code,
             ast_valid=last_ver.ast_valid,
@@ -1213,6 +1220,7 @@ class NCMInferenceEngine:
             latency_ms=round(elapsed_ms, 2),
             candidate_index=selected_idx,
             pool_id=expert.pool_id,
+            executed_expert=selected_expert,
         )
 
     def generate_candidate_pool(
@@ -1358,12 +1366,6 @@ class NCMInferenceEngine:
 
         hf_model = pool.hf_model
         hf_tok = pool.hf_tokenizer
-        ctx = contextlib.nullcontext()
-        if not use_base and adapter_name is not None and hasattr(hf_model, "set_adapter"):
-            self._ensure_active_adapter(hf_model, adapter_name)
-        elif hasattr(hf_model, "disable_adapter"):
-            ctx = hf_model.disable_adapter()
-
         enc = hf_tok(prompt, return_tensors="pt", add_special_tokens=False)
         prompt_ids = enc["input_ids"].to(self.registry.device)
         if prompt_ids.size(1) == 0:
@@ -1406,110 +1408,117 @@ class NCMInferenceEngine:
                 "top_logprobs": top_lps,
             }
 
-        with ctx:
-            if max_tokens == 0:
-                lp_data = _build_logprobs(prompt_ids, 0) if logprobs is not None else None
-                text_out = prompt if echo else ""
-                return {
-                    "text": text_out,
-                    "texts": [text_out] * n_samples,
-                    "tokens_prompt": prompt_len,
-                    "tokens_completion": 0,
-                    "finish_reason": "stop",
-                    "finish_reasons": ["stop"] * n_samples,
-                    "logprobs": lp_data,
-                    "logprobs_list": [lp_data] * n_samples,
-                    "resolved_expert": resolved_expert,
-                }
+        with pool.lock:
+            ctx = contextlib.nullcontext()
+            if not use_base and adapter_name is not None and hasattr(hf_model, "set_adapter"):
+                self._ensure_active_adapter(hf_model, adapter_name)
+            elif hasattr(hf_model, "disable_adapter"):
+                ctx = hf_model.disable_adapter()
 
-            # Multiple-choice A..D fast path for max_tokens > 0 when logprobs aren't explicitly requested
-            if (
-                logprobs is None
-                and expert is not None
-                and expert.verifier_type.lower() in ("logic_qa", "logic_reasoner", "logic")
-                and prompt.rstrip().endswith("Answer:")
-                and re.search(r"(?:^|\n)A\.\s+", prompt)
-                and re.search(r"(?:^|\n)B\.\s+", prompt)
-            ):
-                present_labels = [
-                    lbl for lbl in ("A", "B", "C", "D") if re.search(rf"(?:^|\n){lbl}\.\s+", prompt)
-                ]
-                if present_labels:
-                    scored = self._score_mcq_letters(hf_model, hf_tok, prompt, present_labels, self.registry.device)
-                    chosen = [scored[0][1]] * n_samples if temperature <= 1e-5 else [scored[i % len(scored)][1] for i in range(n_samples)]
-                    texts_mc = [(prompt + f" {lbl}") if echo else f" {lbl}" for lbl in chosen]
+            with ctx:
+                if max_tokens == 0:
+                    lp_data = _build_logprobs(prompt_ids, 0) if logprobs is not None else None
+                    text_out = prompt if echo else ""
                     return {
-                        "text": texts_mc[0],
-                        "texts": texts_mc,
+                        "text": text_out,
+                        "texts": [text_out] * n_samples,
                         "tokens_prompt": prompt_len,
-                        "tokens_completion": n_samples,
+                        "tokens_completion": 0,
                         "finish_reason": "stop",
                         "finish_reasons": ["stop"] * n_samples,
-                        "logprobs": None,
-                        "logprobs_list": [None] * n_samples,
+                        "logprobs": lp_data,
+                        "logprobs_list": [lp_data] * n_samples,
                         "resolved_expert": resolved_expert,
                     }
 
-            do_sample = temperature > 1e-5
-            num_seq = n_samples if (do_sample and n_samples > 1) else 1
-            gen_kwargs = {
-                "max_new_tokens": max_tokens,
-                "pad_token_id": hf_tok.pad_token_id,
-                "eos_token_id": self._get_eos_token_ids(hf_tok),
-                "do_sample": do_sample,
-                "use_cache": True,
-            }
-            if num_seq > 1:
-                gen_kwargs["num_return_sequences"] = num_seq
-            if use_boundary_stopper and expert is not None:
-                gen_kwargs["stopping_criteria"] = self._make_boundary_stopper(
-                    expert.verifier_type, prompt, prompt_len, hf_tok
-                )
-            if do_sample:
-                gen_kwargs.update({"temperature": temperature, "top_p": top_p})
-            out_ids = hf_model.generate(input_ids=prompt_ids, **gen_kwargs)
+                # Multiple-choice A..D fast path for max_tokens > 0 when logprobs aren't explicitly requested
+                if (
+                    logprobs is None
+                    and expert is not None
+                    and expert.verifier_type.lower() in ("logic_qa", "logic_reasoner", "logic")
+                    and prompt.rstrip().endswith("Answer:")
+                    and re.search(r"(?:^|\n)A\.\s+", prompt)
+                    and re.search(r"(?:^|\n)B\.\s+", prompt)
+                ):
+                    present_labels = [
+                        lbl for lbl in ("A", "B", "C", "D") if re.search(rf"(?:^|\n){lbl}\.\s+", prompt)
+                    ]
+                    if present_labels:
+                        scored = self._score_mcq_letters(hf_model, hf_tok, prompt, present_labels, self.registry.device)
+                        chosen = [scored[0][1]] * n_samples if temperature <= 1e-5 else [scored[i % len(scored)][1] for i in range(n_samples)]
+                        texts_mc = [(prompt + f" {lbl}") if echo else f" {lbl}" for lbl in chosen]
+                        return {
+                            "text": texts_mc[0],
+                            "texts": texts_mc,
+                            "tokens_prompt": prompt_len,
+                            "tokens_completion": n_samples,
+                            "finish_reason": "stop",
+                            "finish_reasons": ["stop"] * n_samples,
+                            "logprobs": None,
+                            "logprobs_list": [None] * n_samples,
+                            "resolved_expert": resolved_expert,
+                        }
 
-            texts_out: List[str] = []
-            finish_reasons: List[str] = []
-            logprobs_list: List[Optional[Dict]] = []
-            total_comp_tokens = 0
-            for row_idx in range(out_ids.size(0)):
-                row_seq = out_ids[row_idx : row_idx + 1]
-                comp_ids = row_seq[:, prompt_len:]
-                comp_len = int(comp_ids.size(1))
-                total_comp_tokens += comp_len
-                fr = "length" if comp_len >= max_tokens else "stop"
-                comp_text = hf_tok.decode(comp_ids[0], skip_special_tokens=True)
+                do_sample = temperature > 1e-5
+                num_seq = n_samples if (do_sample and n_samples > 1) else 1
+                gen_kwargs = {
+                    "max_new_tokens": max_tokens,
+                    "pad_token_id": hf_tok.pad_token_id,
+                    "eos_token_id": self._get_eos_token_ids(hf_tok),
+                    "do_sample": do_sample,
+                    "use_cache": True,
+                }
+                if num_seq > 1:
+                    gen_kwargs["num_return_sequences"] = num_seq
+                if use_boundary_stopper and expert is not None:
+                    gen_kwargs["stopping_criteria"] = self._make_boundary_stopper(
+                        expert.verifier_type, prompt, prompt_len, hf_tok
+                    )
+                if do_sample:
+                    gen_kwargs.update({"temperature": temperature, "top_p": top_p})
+                out_ids = hf_model.generate(input_ids=prompt_ids, **gen_kwargs)
 
-                if stop:
-                    earliest = None
-                    for st in stop:
-                        if st:
-                            pos = comp_text.find(st)
-                            if pos != -1 and (earliest is None or pos < earliest):
-                                earliest = pos
-                    if earliest is not None:
-                        comp_text = comp_text[:earliest]
+                texts_out: List[str] = []
+                finish_reasons: List[str] = []
+                logprobs_list: List[Optional[Dict]] = []
+                total_comp_tokens = 0
+                for row_idx in range(out_ids.size(0)):
+                    row_seq = out_ids[row_idx : row_idx + 1]
+                    comp_ids = row_seq[:, prompt_len:]
+                    comp_len = int(comp_ids.size(1))
+                    total_comp_tokens += comp_len
+                    fr = "length" if comp_len >= max_tokens else "stop"
+                    comp_text = hf_tok.decode(comp_ids[0], skip_special_tokens=True)
+
+                    if stop:
+                        earliest = None
+                        for st in stop:
+                            if st:
+                                pos = comp_text.find(st)
+                                if pos != -1 and (earliest is None or pos < earliest):
+                                    earliest = pos
+                        if earliest is not None:
+                            comp_text = comp_text[:earliest]
+                            fr = "stop"
+
+                    if use_boundary_stopper and expert is not None:
+                        trimmed_full = self._trim_hf_completion(expert.verifier_type, prompt, comp_text)
+                        if trimmed_full.startswith(prompt):
+                            comp_text = trimmed_full[len(prompt) :]
+                        elif prompt.rstrip() and trimmed_full.startswith(prompt.rstrip()):
+                            comp_text = trimmed_full[len(prompt.rstrip()) :]
                         fr = "stop"
 
-                if use_boundary_stopper and expert is not None:
-                    trimmed_full = self._trim_hf_completion(expert.verifier_type, prompt, comp_text)
-                    if trimmed_full.startswith(prompt):
-                        comp_text = trimmed_full[len(prompt) :]
-                    elif prompt.rstrip() and trimmed_full.startswith(prompt.rstrip()):
-                        comp_text = trimmed_full[len(prompt.rstrip()) :]
-                    fr = "stop"
+                    lp_data = _build_logprobs(row_seq, 0 if echo else prompt_len) if (logprobs is not None and row_seq.size(1) > 1) else None
+                    texts_out.append((prompt + comp_text) if echo else comp_text)
+                    finish_reasons.append(fr)
+                    logprobs_list.append(lp_data)
 
-                lp_data = _build_logprobs(row_seq, 0 if echo else prompt_len) if (logprobs is not None and row_seq.size(1) > 1) else None
-                texts_out.append((prompt + comp_text) if echo else comp_text)
-                finish_reasons.append(fr)
-                logprobs_list.append(lp_data)
-
-            # Duplicate greedy sample to satisfy n > 1 when temperature <= 1e-5
-            if len(texts_out) == 1 and n_samples > 1:
-                texts_out = texts_out * n_samples
-                finish_reasons = finish_reasons * n_samples
-                logprobs_list = logprobs_list * n_samples
+                # Duplicate greedy sample to satisfy n > 1 when temperature <= 1e-5
+                if len(texts_out) == 1 and n_samples > 1:
+                    texts_out = texts_out * n_samples
+                    finish_reasons = finish_reasons * n_samples
+                    logprobs_list = logprobs_list * n_samples
 
         return {
             "text": texts_out[0],

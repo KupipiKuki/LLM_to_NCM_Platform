@@ -145,7 +145,7 @@ def serve_stdio() -> None:
             result = {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "ncm-platform-mcp", "version": "2.5.0"},
+                "serverInfo": {"name": "ncm-platform-mcp", "version": "3.2.0"},
             }
         elif method == "tools/list":
             result = {"tools": MCP_TOOLS}

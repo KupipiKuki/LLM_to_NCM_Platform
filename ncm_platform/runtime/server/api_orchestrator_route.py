@@ -31,6 +31,12 @@ class OrchestrateRequest(BaseModel):
     run_final_review: bool = Field(default=False)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.2)
     max_context_chars: int = Field(default=900, ge=128, le=4096)
+    integration_tests: List[str] = Field(
+        default_factory=list,
+        description="Optional end-to-end integration assertions executed across combined Python artifacts.",
+    )
+    max_steps: int = Field(default=8, ge=1, le=20)
+    max_total_runtime_s: float = Field(default=120.0, ge=5.0, le=600.0)
 
 
 def create_orchestrator_router(
@@ -59,6 +65,9 @@ def create_orchestrator_router(
             max_retries_per_step=req.max_retries_per_step,
             run_final_review=req.run_final_review,
             temperature=req.temperature,
+            integration_tests=req.integration_tests,
+            max_steps=req.max_steps,
+            max_total_runtime_s=req.max_total_runtime_s,
         )
 
         if get_db is not None and should_log_fn is not None:

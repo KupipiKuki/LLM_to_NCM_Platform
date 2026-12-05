@@ -1,8 +1,11 @@
+import contextlib
+import copy
 import gc
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+import threading
 from typing import Dict, Optional
 
 import torch
@@ -29,6 +32,7 @@ class LatentPoolSpec:
     hf_tokenizer: Optional[object] = None
     base_model_id: Optional[str] = None
     adapter_dtype: Optional[str] = None
+    lock: threading.RLock = field(default_factory=threading.RLock)
 
 
 @dataclass
@@ -41,6 +45,7 @@ class ExpertSpec:
     fallback_expert: Optional[str]
     description: str
     adapter_name: Optional[str] = None
+    adapter_path: Optional[Path] = None
 
 
 def compute_file_sha256(path: Path) -> str:
@@ -71,7 +76,9 @@ class NCMModelRegistry:
 
         self.pools: Dict[str, LatentPoolSpec] = {}
         self.experts: Dict[str, ExpertSpec] = {}
+        self.missing_experts: Dict[str, str] = {}
         self.entropy_threshold: float = float(self.raw_registry.get("entropy_branch_threshold", 3.2))
+        self._reload_lock = threading.RLock()
 
     # Backward-compatible properties when a single pool is loaded
     @property
@@ -209,6 +216,34 @@ class NCMModelRegistry:
                 if ("lora_A" in name or "lora_B" in name) and getattr(param, "requires_grad", False):
                     param.requires_grad_(False)
 
+    @staticmethod
+    def _compute_adapter_bytes(hf_model: Optional[object], adapter_name: Optional[str]) -> int:
+        if hf_model is None or not adapter_name:
+            return 0
+        if adapter_name not in getattr(hf_model, "peft_config", {}):
+            return 0
+        try:
+            from peft import get_peft_model_state_dict
+
+            sd = get_peft_model_state_dict(hf_model, adapter_name=adapter_name)
+            return sum(t.nelement() * t.element_size() for t in sd.values() if torch.is_tensor(t))
+        except Exception:
+            return 0
+
+    @staticmethod
+    def _restore_valid_active_adapter(hf_model: Optional[object], preferred: Optional[str] = None) -> None:
+        if hf_model is None:
+            return
+        peft_cfg = getattr(hf_model, "peft_config", None)
+        if not isinstance(peft_cfg, dict) or not peft_cfg:
+            return
+        target = preferred if (preferred and preferred in peft_cfg) else next(iter(peft_cfg.keys()))
+        if hasattr(hf_model, "set_adapter"):
+            try:
+                hf_model.set_adapter(target, inference_mode=True)
+            except TypeError:
+                hf_model.set_adapter(target)
+
     def _load_pool(self, pool_id: str, pool_cfg: Dict) -> LatentPoolSpec:
         if pool_cfg.get("backend", "ncm_vq") == "hf_lora":
             return self._load_hf_lora_pool(pool_id, pool_cfg)
@@ -253,54 +288,215 @@ class NCMModelRegistry:
         )
 
     def load_all(self, skip_missing_experts: bool = False) -> None:
-        with open(self.registry_path, "r", encoding="utf-8") as f:
-            self.raw_registry = json.load(f)
-        self.entropy_threshold = float(self.raw_registry.get("entropy_branch_threshold", 3.2))
-        self.pools.clear()
-        self.experts.clear()
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        """Atomically reloads pools and experts; preserves last known-good state if any stage fails."""
+        with self._reload_lock:
+            with open(self.registry_path, "r", encoding="utf-8") as f:
+                new_raw = json.load(f)
+            new_entropy_threshold = float(new_raw.get("entropy_branch_threshold", 3.2))
 
-        # 1. Load enabled latent pools (supports both multi-pool and legacy single-pool format)
-        if "pools" in self.raw_registry:
-            for pool_id, pool_cfg in self.raw_registry["pools"].items():
-                if not pool_cfg.get("enabled", True):
+            new_pools: Dict[str, LatentPoolSpec] = {}
+            new_experts: Dict[str, ExpertSpec] = {}
+            new_missing: Dict[str, str] = {}
+
+            # Pre-validate enabled hf_lora paths so missing adapters fail fast without disturbing live VRAM
+            if "pools" in new_raw:
+                enabled_pools_cfg = {pid: cfg for pid, cfg in new_raw["pools"].items() if cfg.get("enabled", True)}
+            else:
+                enabled_pools_cfg = {"default": new_raw}
+
+            for expert_name, meta in new_raw.get("experts", {}).items():
+                if not meta.get("enabled", True):
                     continue
-                self.pools[pool_id] = self._load_pool(pool_id, pool_cfg)
-        else:
-            self.pools["default"] = self._load_pool("default", self.raw_registry)
-
-        # 2. Load Stage 2 specialists belonging to enabled pools
-        for expert_name, meta in self.raw_registry.get("experts", {}).items():
-            if not meta.get("enabled", True):
-                continue
-            pool_id = meta.get("pool", "default")
-            if pool_id not in self.pools:
-                continue  # Pool is disabled
-
-            pool = self.pools[pool_id]
-            if pool.backend == "hf_lora":
-                adapter_rel = meta.get("adapter_path")
-                adapter_name: Optional[str] = None
-                if adapter_rel:
-                    adapter_dir = self._resolve_path(adapter_rel)
-                    if adapter_dir.exists():
-                        from peft import PeftModel
-                        if isinstance(pool.hf_model, PeftModel):
-                            pool.hf_model.load_adapter(str(adapter_dir), adapter_name=expert_name)
-                        else:
-                            pool.hf_model = PeftModel.from_pretrained(
-                                pool.hf_model, str(adapter_dir), adapter_name=expert_name
+                pool_id = meta.get("pool", "default")
+                if pool_id not in enabled_pools_cfg:
+                    continue
+                if enabled_pools_cfg[pool_id].get("backend", "ncm_vq") == "hf_lora":
+                    adapter_rel = meta.get("adapter_path")
+                    if adapter_rel:
+                        adapter_dir = self._resolve_path(adapter_rel)
+                        if not adapter_dir.exists() and not skip_missing_experts:
+                            raise FileNotFoundError(
+                                f"LoRA adapter for '{expert_name}' not found: {adapter_dir}"
                             )
-                            pool.hf_model.eval()
-                        self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
-                        self._invalidate_fast_adapter_cache(pool.hf_model)
-                        adapter_name = expert_name
-                    elif not skip_missing_experts and meta.get("require_adapter", False):
-                        raise FileNotFoundError(f"LoRA adapter for '{expert_name}' not found: {adapter_dir}")
 
-                self.experts[expert_name] = ExpertSpec(
+            try:
+                # 1. Stage enabled latent pools
+                for pool_id, pool_cfg in enabled_pools_cfg.items():
+                    new_pools[pool_id] = self._load_pool(pool_id, pool_cfg)
+
+                # 2. Stage Stage 2 specialists belonging to enabled pools
+                for expert_name, meta in new_raw.get("experts", {}).items():
+                    if not meta.get("enabled", True):
+                        continue
+                    pool_id = meta.get("pool", "default")
+                    if pool_id not in new_pools:
+                        continue
+
+                    pool = new_pools[pool_id]
+                    if pool.backend == "hf_lora":
+                        adapter_rel = meta.get("adapter_path")
+                        adapter_name: Optional[str] = None
+                        adapter_dir: Optional[Path] = None
+                        if adapter_rel:
+                            adapter_dir = self._resolve_path(adapter_rel)
+                            if adapter_dir.exists():
+                                from peft import PeftModel
+                                if isinstance(pool.hf_model, PeftModel):
+                                    pool.hf_model.load_adapter(str(adapter_dir), adapter_name=expert_name)
+                                else:
+                                    pool.hf_model = PeftModel.from_pretrained(
+                                        pool.hf_model, str(adapter_dir), adapter_name=expert_name
+                                    )
+                                    pool.hf_model.eval()
+                                self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
+                                self._invalidate_fast_adapter_cache(pool.hf_model)
+                                adapter_name = expert_name
+                            elif skip_missing_experts:
+                                new_missing[expert_name] = str(adapter_dir)
+                                continue
+                            else:
+                                raise FileNotFoundError(f"LoRA adapter for '{expert_name}' not found: {adapter_dir}")
+
+                        new_experts[expert_name] = ExpertSpec(
+                            name=expert_name,
+                            pool_id=pool_id,
+                            model=None,
+                            verifier_type=meta.get("verifier", "python_ast_exec"),
+                            default_temperature=float(meta.get("default_temperature", 0.4)),
+                            fallback_expert=meta.get("fallback_expert"),
+                            description=meta.get("description", ""),
+                            adapter_name=adapter_name,
+                            adapter_path=adapter_dir,
+                        )
+                        continue
+
+                    ckpt_rel = meta.get("checkpoint_path") or meta.get("checkpoint")
+                    ckpt_path = self._resolve_path(ckpt_rel)
+                    if not ckpt_path.exists():
+                        if skip_missing_experts:
+                            new_missing[expert_name] = str(ckpt_path)
+                            continue
+                        raise FileNotFoundError(f"Specialist '{expert_name}' checkpoint not found: {ckpt_path}")
+
+                    ckpt = torch.load(ckpt_path, map_location=self.device, weights_only=True)
+                    if ckpt.get("tokenizer_sha256") != pool.tokenizer_sha256:
+                        raise CheckpointParityError(
+                            f"Expert '{expert_name}' tokenizer_sha256 mismatch against pool '{pool_id}'."
+                        )
+                    if ckpt.get("vq_sha256") and ckpt.get("vq_sha256") != pool.vq_sha256:
+                        raise CheckpointParityError(
+                            f"Expert '{expert_name}' vq_sha256 mismatch against pool '{pool_id}' VQ-VAE."
+                        )
+
+                    gen_cfg = NCMConfig.from_dict(ckpt["config"])
+                    if gen_cfg.scales != pool.vq_config.scales or gen_cfg.dim != pool.vq_config.dim:
+                        raise CheckpointParityError(
+                            f"Expert '{expert_name}' latent config (scales={gen_cfg.scales}, dim={gen_cfg.dim}) "
+                            f"does not match pool '{pool_id}' VQ-VAE (scales={pool.vq_config.scales}, dim={pool.vq_config.dim})."
+                        )
+
+                    gen = NCMGenerator(gen_cfg).to(self.device)
+                    gen.load_state_dict(ckpt["state_dict"])
+                    gen.eval()
+
+                    new_experts[expert_name] = ExpertSpec(
+                        name=expert_name,
+                        pool_id=pool_id,
+                        model=gen,
+                        verifier_type=meta.get("verifier", "python_ast_exec"),
+                        default_temperature=float(meta.get("default_temperature", 0.6)),
+                        fallback_expert=meta.get("fallback_expert"),
+                        description=meta.get("description", ""),
+                    )
+
+                # 3. Verify staged memory footprint ceiling before committing
+                max_vram_gb = float(new_raw.get("max_vram_gb", 1.5))
+                used_gb = self._compute_footprint_gb(new_pools, new_experts)
+                if used_gb > max_vram_gb:
+                    raise CheckpointParityError(
+                        f"Loaded NCM roster exceeds memory budget: {used_gb:.3f} GB > {max_vram_gb:.3f} GB"
+                    )
+            except Exception:
+                new_experts.clear()
+                new_pools.clear()
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                raise
+
+            # Atomic promote under existing pool locks
+            with contextlib.ExitStack() as stack:
+                for p in list(self.pools.values()):
+                    stack.enter_context(p.lock)
+                self.raw_registry = new_raw
+                self.entropy_threshold = new_entropy_threshold
+                self.pools = new_pools
+                self.experts = new_experts
+                self.missing_experts = new_missing
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+    def load_single_expert(self, expert_name: str, skip_missing_experts: bool = False) -> None:
+        """Hot-swaps a single hf_lora expert atomically; rolls back to previous expert state on failure."""
+        with self._reload_lock:
+            with open(self.registry_path, "r", encoding="utf-8") as f:
+                new_raw = json.load(f)
+            experts_cfg = new_raw.get("experts", {})
+            meta = experts_cfg.get(expert_name)
+
+            if meta is None or not meta.get("enabled", True):
+                old_spec = self.experts.get(expert_name)
+                pool = self.pools.get(old_spec.pool_id) if old_spec else None
+                lock_ctx = pool.lock if pool is not None else contextlib.nullcontext()
+                with lock_ctx:
+                    self.experts.pop(expert_name, None)
+                    self.missing_experts.pop(expert_name, None)
+                    self.raw_registry = new_raw
+                    if old_spec is not None and old_spec.adapter_name and pool and pool.hf_model is not None:
+                        if hasattr(pool.hf_model, "delete_adapter") and old_spec.adapter_name in getattr(pool.hf_model, "peft_config", {}):
+                            pool.hf_model.delete_adapter(old_spec.adapter_name)
+                            self._invalidate_fast_adapter_cache(pool.hf_model)
+                            gc.collect()
+                            if torch.cuda.is_available():
+                                torch.cuda.empty_cache()
+                return
+
+            pool_id = meta.get("pool", "default")
+            pool = self.pools.get(pool_id)
+            if pool is None or pool.backend != "hf_lora" or pool.hf_model is None:
+                self.load_all(skip_missing_experts=skip_missing_experts)
+                return
+
+            from peft import PeftModel, get_peft_model_state_dict, set_peft_model_state_dict
+
+            with pool.lock:
+                adapter_rel = meta.get("adapter_path")
+                adapter_dir: Optional[Path] = self._resolve_path(adapter_rel) if adapter_rel else None
+                if adapter_dir is not None and not adapter_dir.exists():
+                    if not skip_missing_experts:
+                        raise FileNotFoundError(f"LoRA adapter for '{expert_name}' not found: {adapter_dir}")
+                    prev_spec = self.experts.pop(expert_name, None)
+                    self.missing_experts[expert_name] = str(adapter_dir)
+                    self.raw_registry = new_raw
+                    if prev_spec and prev_spec.adapter_name and hasattr(pool.hf_model, "delete_adapter"):
+                        if prev_spec.adapter_name in getattr(pool.hf_model, "peft_config", {}):
+                            pool.hf_model.delete_adapter(prev_spec.adapter_name)
+                            self._restore_valid_active_adapter(pool.hf_model)
+                            self._invalidate_fast_adapter_cache(pool.hf_model)
+                    return
+
+                prev_spec = self.experts.get(expert_name)
+                prev_raw = self.raw_registry
+                prev_missing = dict(self.missing_experts)
+                prev_model = pool.hf_model
+                prev_active = getattr(pool.hf_model, "active_adapter", None)
+                if isinstance(prev_active, (list, tuple)):
+                    prev_active = prev_active[0] if prev_active else None
+                had_prev_adapter = isinstance(pool.hf_model, PeftModel) and expert_name in getattr(pool.hf_model, "peft_config", {})
+                stage_name = f"__ncm_stage_{expert_name}"
+
+                new_spec = ExpertSpec(
                     name=expert_name,
                     pool_id=pool_id,
                     model=None,
@@ -308,127 +504,134 @@ class NCMModelRegistry:
                     default_temperature=float(meta.get("default_temperature", 0.4)),
                     fallback_expert=meta.get("fallback_expert"),
                     description=meta.get("description", ""),
-                    adapter_name=adapter_name,
+                    adapter_name=expert_name if adapter_dir is not None else None,
+                    adapter_path=adapter_dir,
                 )
-                continue
+                candidate_experts = dict(self.experts)
+                candidate_experts[expert_name] = new_spec
+                max_vram_gb = float(new_raw.get("max_vram_gb", 1.5))
 
-            ckpt_rel = meta.get("checkpoint_path") or meta.get("checkpoint")
-            ckpt_path = self._resolve_path(ckpt_rel)
-            if not ckpt_path.exists():
-                if skip_missing_experts:
-                    continue
-                raise FileNotFoundError(f"Specialist '{expert_name}' checkpoint not found: {ckpt_path}")
+                if adapter_dir is not None and isinstance(pool.hf_model, PeftModel):
+                    # Stage candidate in isolation BEFORE mutating the live adapter so corrupt same-path disk replacements leave live weights intact.
+                    if stage_name in getattr(pool.hf_model, "peft_config", {}):
+                        pool.hf_model.delete_adapter(stage_name)
+                    try:
+                        pool.hf_model.load_adapter(str(adapter_dir), adapter_name=stage_name)
+                        self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
+                        staged_gb = self._compute_footprint_gb(self.pools, candidate_experts)
+                        old_gb = (
+                            self._compute_adapter_bytes(pool.hf_model, expert_name) / (1024 ** 3)
+                            if had_prev_adapter
+                            else 0.0
+                        )
+                        projected_gb = max(0.0, staged_gb - old_gb)
+                        if projected_gb > max_vram_gb:
+                            raise CheckpointParityError(
+                                f"Loaded NCM roster exceeds memory budget: {projected_gb:.3f} GB > {max_vram_gb:.3f} GB"
+                            )
+                        staged_cfg = copy.deepcopy(pool.hf_model.peft_config[stage_name])
+                        staged_state = {
+                            k: v.detach().cpu().clone()
+                            for k, v in get_peft_model_state_dict(pool.hf_model, adapter_name=stage_name).items()
+                        }
+                    except Exception:
+                        try:
+                            if stage_name in getattr(pool.hf_model, "peft_config", {}):
+                                pool.hf_model.delete_adapter(stage_name)
+                        except Exception:
+                            pass
+                        self._restore_valid_active_adapter(pool.hf_model, prev_active)
+                        self._invalidate_fast_adapter_cache(pool.hf_model)
+                        gc.collect()
+                        if torch.cuda.is_available():
+                            torch.cuda.empty_cache()
+                        raise
 
-            ckpt = torch.load(ckpt_path, map_location=self.device, weights_only=True)
-            if ckpt.get("tokenizer_sha256") != pool.tokenizer_sha256:
-                raise CheckpointParityError(
-                    f"Expert '{expert_name}' tokenizer_sha256 mismatch against pool '{pool_id}'."
-                )
-            if ckpt.get("vq_sha256") and ckpt.get("vq_sha256") != pool.vq_sha256:
-                raise CheckpointParityError(
-                    f"Expert '{expert_name}' vq_sha256 mismatch against pool '{pool_id}' VQ-VAE."
-                )
-
-            gen_cfg = NCMConfig.from_dict(ckpt["config"])
-            if gen_cfg.scales != pool.vq_config.scales or gen_cfg.dim != pool.vq_config.dim:
-                raise CheckpointParityError(
-                    f"Expert '{expert_name}' latent config (scales={gen_cfg.scales}, dim={gen_cfg.dim}) "
-                    f"does not match pool '{pool_id}' VQ-VAE (scales={pool.vq_config.scales}, dim={pool.vq_config.dim})."
-                )
-
-            gen = NCMGenerator(gen_cfg).to(self.device)
-            gen.load_state_dict(ckpt["state_dict"])
-            gen.eval()
-
-            self.experts[expert_name] = ExpertSpec(
-                name=expert_name,
-                pool_id=pool_id,
-                model=gen,
-                verifier_type=meta.get("verifier", "python_ast_exec"),
-                default_temperature=float(meta.get("default_temperature", 0.6)),
-                fallback_expert=meta.get("fallback_expert"),
-                description=meta.get("description", ""),
-            )
-
-        # 3. Verify total memory footprint ceiling
-        max_vram_gb = float(self.raw_registry.get("max_vram_gb", 1.5))
-        used_gb = self.get_memory_footprint_gb()
-        if used_gb > max_vram_gb:
-            raise CheckpointParityError(
-                f"Loaded NCM roster exceeds memory budget: {used_gb:.3f} GB > {max_vram_gb:.3f} GB"
-            )
-
-    def load_single_expert(self, expert_name: str, skip_missing_experts: bool = False) -> None:
-        """Hot-swaps a single hf_lora expert from disk without reloading the shared backbone."""
-        with open(self.registry_path, "r", encoding="utf-8") as f:
-            self.raw_registry = json.load(f)
-        experts_cfg = self.raw_registry.get("experts", {})
-        meta = experts_cfg.get(expert_name)
-
-        if meta is None or not meta.get("enabled", True):
-            old_spec = self.experts.pop(expert_name, None)
-            if old_spec is not None and old_spec.adapter_name:
-                pool = self.pools.get(old_spec.pool_id)
-                if pool and pool.hf_model is not None and hasattr(pool.hf_model, "delete_adapter"):
-                    pool.hf_model.delete_adapter(old_spec.adapter_name)
-                    self._invalidate_fast_adapter_cache(pool.hf_model)
-                    gc.collect()
-                    if torch.cuda.is_available():
-                        torch.cuda.empty_cache()
-            return
-
-        pool_id = meta.get("pool", "default")
-        pool = self.pools.get(pool_id)
-        if pool is None or pool.backend != "hf_lora" or pool.hf_model is None:
-            self.load_all(skip_missing_experts=skip_missing_experts)
-            return
-
-        from peft import PeftModel
-
-        adapter_rel = meta.get("adapter_path")
-        adapter_name: Optional[str] = None
-        if adapter_rel:
-            adapter_dir = self._resolve_path(adapter_rel)
-            if adapter_dir.exists():
-                if isinstance(pool.hf_model, PeftModel) and expert_name in getattr(pool.hf_model, "peft_config", {}):
-                    pool.hf_model.delete_adapter(expert_name)
-                    gc.collect()
-                if isinstance(pool.hf_model, PeftModel):
-                    pool.hf_model.load_adapter(str(adapter_dir), adapter_name=expert_name)
-                else:
-                    pool.hf_model = PeftModel.from_pretrained(
-                        pool.hf_model, str(adapter_dir), adapter_name=expert_name
+                    prev_cfg = copy.deepcopy(pool.hf_model.peft_config[expert_name]) if had_prev_adapter else None
+                    prev_state = (
+                        {
+                            k: v.detach().cpu().clone()
+                            for k, v in get_peft_model_state_dict(pool.hf_model, adapter_name=expert_name).items()
+                        }
+                        if had_prev_adapter
+                        else None
                     )
-                    pool.hf_model.eval()
-                self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
-                self._invalidate_fast_adapter_cache(pool.hf_model)
-                adapter_name = expert_name
-            elif not skip_missing_experts and meta.get("require_adapter", False):
-                raise FileNotFoundError(f"LoRA adapter for '{expert_name}' not found: {adapter_dir}")
 
-        self.experts[expert_name] = ExpertSpec(
-            name=expert_name,
-            pool_id=pool_id,
-            model=None,
-            verifier_type=meta.get("verifier", "python_ast_exec"),
-            default_temperature=float(meta.get("default_temperature", 0.4)),
-            fallback_expert=meta.get("fallback_expert"),
-            description=meta.get("description", ""),
-            adapter_name=adapter_name,
-        )
-        max_vram_gb = float(self.raw_registry.get("max_vram_gb", 1.5))
-        used_gb = self.get_memory_footprint_gb()
-        if used_gb > max_vram_gb:
-            raise CheckpointParityError(
-                f"Loaded NCM roster exceeds memory budget: {used_gb:.3f} GB > {max_vram_gb:.3f} GB"
-            )
+                    try:
+                        pool.hf_model.delete_adapter(stage_name)
+                        if had_prev_adapter:
+                            pool.hf_model.delete_adapter(expert_name)
+                            self._invalidate_fast_adapter_cache(pool.hf_model)
+                            gc.collect()
+                        pool.hf_model.add_adapter(expert_name, staged_cfg)
+                        set_peft_model_state_dict(pool.hf_model, staged_state, adapter_name=expert_name)
+                        self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
+                        self._restore_valid_active_adapter(pool.hf_model, prev_active or expert_name)
+                        self._invalidate_fast_adapter_cache(pool.hf_model)
 
-    def get_memory_footprint_gb(self) -> float:
+                        self.experts[expert_name] = new_spec
+                        self.missing_experts.pop(expert_name, None)
+                        self.raw_registry = new_raw
+                    except Exception:
+                        try:
+                            if expert_name in getattr(pool.hf_model, "peft_config", {}):
+                                pool.hf_model.delete_adapter(expert_name)
+                            if had_prev_adapter and prev_cfg is not None and prev_state is not None:
+                                pool.hf_model.add_adapter(expert_name, prev_cfg)
+                                set_peft_model_state_dict(pool.hf_model, prev_state, adapter_name=expert_name)
+                                self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
+                        except Exception:
+                            pass
+                        self._restore_valid_active_adapter(pool.hf_model, prev_active)
+                        self._invalidate_fast_adapter_cache(pool.hf_model)
+                        if prev_spec is not None:
+                            self.experts[expert_name] = prev_spec
+                        else:
+                            self.experts.pop(expert_name, None)
+                        self.raw_registry = prev_raw
+                        self.missing_experts = prev_missing
+                        raise
+                    return
+
+                # Base model not yet wrapped in PeftModel, or adapter_dir is None
+                try:
+                    if adapter_dir is not None:
+                        pool.hf_model = PeftModel.from_pretrained(
+                            pool.hf_model, str(adapter_dir), adapter_name=expert_name
+                        )
+                        pool.hf_model.eval()
+                        self._maybe_cast_adapter_dtype(pool.hf_model, pool.adapter_dtype)
+                        self._invalidate_fast_adapter_cache(pool.hf_model)
+
+                    used_gb = self._compute_footprint_gb(self.pools, candidate_experts)
+                    if used_gb > max_vram_gb:
+                        raise CheckpointParityError(
+                            f"Loaded NCM roster exceeds memory budget: {used_gb:.3f} GB > {max_vram_gb:.3f} GB"
+                        )
+                    self.experts[expert_name] = new_spec
+                    self.missing_experts.pop(expert_name, None)
+                    self.raw_registry = new_raw
+                except Exception:
+                    pool.hf_model = prev_model
+                    self._invalidate_fast_adapter_cache(pool.hf_model)
+                    if prev_spec is not None:
+                        self.experts[expert_name] = prev_spec
+                    else:
+                        self.experts.pop(expert_name, None)
+                    self.raw_registry = prev_raw
+                    self.missing_experts = prev_missing
+                    raise
+
+    @staticmethod
+    def _compute_footprint_gb(
+        pools: Dict[str, LatentPoolSpec],
+        experts: Dict[str, ExpertSpec],
+    ) -> float:
         total_bytes = 0
         models = (
-            [p.vq_model for p in self.pools.values()]
-            + [p.hf_model for p in self.pools.values()]
-            + [e.model for e in self.experts.values()]
+            [p.vq_model for p in pools.values()]
+            + [p.hf_model for p in pools.values()]
+            + [e.model for e in experts.values()]
         )
         for m in models:
             if m is None:
@@ -450,6 +653,9 @@ class NCMModelRegistry:
             for b in m.buffers():
                 total_bytes += b.nelement() * b.element_size()
         return total_bytes / (1024 ** 3)
+
+    def get_memory_footprint_gb(self) -> float:
+        return self._compute_footprint_gb(self.pools, self.experts)
 
     def get_expert(self, expert_name: str) -> ExpertSpec:
         if expert_name not in self.experts:

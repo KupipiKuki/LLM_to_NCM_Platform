@@ -381,13 +381,12 @@ def build_pareto_report(registry_path: Optional[Path] = None) -> Dict[str, Any]:
     }
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    json_path = RESULTS_DIR / "v250_benchmark_and_pareto_report.json"
-    json_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     if is_v3:
         ver_slug = rv.split("-")[0].replace(".", "")
-        (RESULTS_DIR / f"v{ver_slug}_benchmark_and_pareto_report.json").write_text(
-            json.dumps(report, indent=2), encoding="utf-8"
-        )
+        json_path = RESULTS_DIR / f"v{ver_slug}_benchmark_and_pareto_report.json"
+    else:
+        json_path = RESULTS_DIR / "v250_benchmark_and_pareto_report.json"
+    json_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     # Build clean standalone SVG Pareto Frontier + Interactive Table HTML
     pts_svg = []

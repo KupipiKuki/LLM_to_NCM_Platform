@@ -16,7 +16,54 @@ import threading
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional, Set, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
+
+
+_SAFE_ENV_KEYS = (
+    "PATH",
+    "SYSTEMROOT",
+    "COMSPEC",
+    "PATHEXT",
+    "WINDIR",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "HOME",
+    "USERPROFILE",
+)
+
+
+def _clean_subprocess_env() -> Dict[str, str]:
+    """Minimal sanitized environment for generated-code verification subprocesses."""
+    env: Dict[str, str] = {
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "NO_PROXY": "*",
+        "HTTP_PROXY": "",
+        "HTTPS_PROXY": "",
+    }
+    for k in _SAFE_ENV_KEYS:
+        val = os.environ.get(k)
+        if val:
+            env[k] = val
+    return env
+
+
+def _posix_rlimit_preexec(timeout_sec: float) -> Optional[Callable[[], None]]:
+    """Returns a POSIX resource-limit preexec hook on Unix; None on Windows."""
+    if os.name == "nt":
+        return None
+
+    def _apply() -> None:
+        try:
+            import resource
+            cpu_limit = max(1, int(timeout_sec) + 1)
+            resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit))
+            resource.setrlimit(resource.RLIMIT_FSIZE, (16 * 1024 * 1024, 16 * 1024 * 1024))
+        except Exception:
+            pass
+
+    return _apply
 
 
 FORBIDDEN_CALL_NAMES = {"eval", "exec", "compile", "__import__", "open", "input"}
@@ -196,13 +243,17 @@ def verify_python_candidate(
     payload = json.dumps({"code": code, "tests": tests})
 
     try:
-        proc = subprocess.run(
-            [sys.executable, "-I", "-c", harness_script],
-            input=payload,
-            text=True,
-            capture_output=True,
-            timeout=eff_timeout,
-        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            proc = subprocess.run(
+                [sys.executable, "-I", "-c", harness_script],
+                input=payload,
+                text=True,
+                capture_output=True,
+                timeout=eff_timeout,
+                cwd=tmpdir,
+                env=_clean_subprocess_env(),
+                preexec_fn=_posix_rlimit_preexec(eff_timeout),
+            )
     except subprocess.TimeoutExpired:
         return VerificationResult(
             ast_valid=True,
@@ -263,8 +314,9 @@ def verify_python_candidates_batch(
         return [r for r in results if r is not None]
 
     # Fallback: isolate each AST-valid candidate individually if a batch candidate timed out or crashed
+    fallback_timeout = max(eff_timeout, 1.5)
     for idx in valid_indices:
-        results[idx] = verify_python_candidate(candidates[idx], unit_tests=tests, timeout_sec=eff_timeout)
+        results[idx] = verify_python_candidate(candidates[idx], unit_tests=tests, timeout_sec=fallback_timeout)
     return [r for r in results if r is not None]
 
 
@@ -337,9 +389,16 @@ class _PersistentPythonSandbox:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._proc: Optional[subprocess.Popen] = None
+        self._workdir: Optional[tempfile.TemporaryDirectory] = None
 
     def _ensure_worker(self) -> subprocess.Popen:
         if self._proc is None or self._proc.poll() is not None:
+            if self._workdir is not None:
+                try:
+                    self._workdir.cleanup()
+                except Exception:
+                    pass
+            self._workdir = tempfile.TemporaryDirectory()
             self._proc = subprocess.Popen(
                 [sys.executable, "-I", "-u", "-c", _PERSISTENT_WORKER_CODE],
                 stdin=subprocess.PIPE,
@@ -347,16 +406,25 @@ class _PersistentPythonSandbox:
                 stderr=subprocess.PIPE,
                 text=True,
                 bufsize=1,
+                cwd=self._workdir.name,
+                env=_clean_subprocess_env(),
             )
         return self._proc
 
     def shutdown(self) -> None:
         proc = self._proc
+        workdir = self._workdir
         self._proc = None
+        self._workdir = None
         if proc is not None and proc.poll() is None:
             try:
                 proc.kill()
                 proc.wait(timeout=2.0)
+            except Exception:
+                pass
+        if workdir is not None:
+            try:
+                workdir.cleanup()
             except Exception:
                 pass
 
@@ -618,7 +686,14 @@ def verify_js_candidate(
         harness = "const assert = require('assert');\n" + stripped + "\n" + "\n".join(tests) + "\n"
         js_file.write_text(harness, encoding="utf-8")
 
-        chk = subprocess.run([node_bin, "--check", str(js_file)], capture_output=True, text=True, timeout=timeout_sec)
+        chk = subprocess.run(
+            [node_bin, "--check", str(js_file)],
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+            cwd=tmpdir,
+            env=_clean_subprocess_env(),
+        )
         if chk.returncode != 0:
             msg = chk.stderr.strip().splitlines()[-1] if chk.stderr.strip() else "JS SyntaxError"
             return VerificationResult(False, False, msg)
@@ -627,7 +702,14 @@ def verify_js_candidate(
             return VerificationResult(True, True, None)
 
         try:
-            run = subprocess.run([node_bin, str(js_file)], capture_output=True, text=True, timeout=timeout_sec)
+            run = subprocess.run(
+                [node_bin, str(js_file)],
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+                cwd=tmpdir,
+                env=_clean_subprocess_env(),
+            )
         except subprocess.TimeoutExpired:
             return VerificationResult(True, False, f"TimeoutError: exceeded {timeout_sec:.1f}s")
 
@@ -1124,6 +1206,8 @@ def verify_shell_cli_candidate(
                     capture_output=True,
                     text=True,
                     timeout=max(2.0, timeout_sec),
+                    cwd=str(ps_path.parent),
+                    env=_clean_subprocess_env(),
                 )
                 if proc.returncode != 0:
                     err_txt = (proc.stderr or proc.stdout or "PowerShell AST error").strip().splitlines()[-1]
@@ -1372,11 +1456,57 @@ def verify_typescript_candidate(
     tests = [t.strip() for t in (unit_tests or []) if isinstance(t, str) and t.strip()]
     harness = 'import assert from "node:assert/strict";\n' + body + "\n" + "\n".join(tests) + "\n"
 
+    clean_env = _clean_subprocess_env()
+    tsc_bin = os.environ.get("NCM_TSC_BIN") or shutil.which("tsc")
     with tempfile.TemporaryDirectory() as tmpdir:
         ts_file = Path(tmpdir) / "candidate.ts"
         ts_file.write_text(harness, encoding="utf-8")
+        if tsc_bin:
+            try:
+                tsc_res = subprocess.run(
+                    [
+                        tsc_bin,
+                        "--noEmit",
+                        "--strict",
+                        "--target",
+                        "ES2022",
+                        "--module",
+                        "NodeNext",
+                        "--moduleResolution",
+                        "NodeNext",
+                        str(ts_file),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=max(4.0, timeout_sec),
+                    cwd=tmpdir,
+                    env=clean_env,
+                )
+                if tsc_res.returncode != 0:
+                    tsc_err = (tsc_res.stderr or tsc_res.stdout or "TypeScript strict check failed").strip().splitlines()
+                    return VerificationResult(False, False, tsc_err[-1] if tsc_err else "TypeScript typecheck error")
+            except subprocess.TimeoutExpired:
+                return VerificationResult(False, False, f"TimeoutError: tsc exceeded {max(4.0, timeout_sec):.1f}s")
         try:
-            run = subprocess.run([node_bin, str(ts_file)], capture_output=True, text=True, timeout=timeout_sec)
+            run = subprocess.run(
+                [node_bin, "--disallow-code-generation-from-strings", str(ts_file)],
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+                cwd=tmpdir,
+                env=clean_env,
+                preexec_fn=_posix_rlimit_preexec(timeout_sec),
+            )
+            if run.returncode != 0 and "bad option" in (run.stderr or "").lower():
+                run = subprocess.run(
+                    [node_bin, str(ts_file)],
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                    cwd=tmpdir,
+                    env=clean_env,
+                    preexec_fn=_posix_rlimit_preexec(timeout_sec),
+                )
         except subprocess.TimeoutExpired:
             return VerificationResult(True, False, f"TimeoutError: exceeded {timeout_sec:.1f}s")
 
