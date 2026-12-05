@@ -42,6 +42,7 @@ from runtime.engine.loader import CheckpointParityError, NCMModelRegistry
 from runtime.engine.models import NCMConfig
 from runtime.engine.verifiers import run_domain_verifier, verify_gdscript_candidate, verify_python_candidate
 from runtime.telemetry.knowledge_db import NCMKnowledgeDB
+from tests._test_helpers import load_or_build_test_tokenizer
 from training.train_stage1_vqvae import train_stage1_vqvae
 from training.train_stage2_specialist import train_stage2_specialist
 from training.train_tokenizer import train_locked_bpe_tokenizer
@@ -615,7 +616,7 @@ def test_v22_packaging_openai_api_router_and_logic_verifier():
         logic_dir = ws / "adapter_logic"
         base_dir.mkdir()
 
-        tok = AutoTokenizer.from_pretrained(str(ROOT_DIR / "checkpoints" / "coder_05b" / "base"))
+        tok = load_or_build_test_tokenizer(ROOT_DIR)
         tok.save_pretrained(str(base_dir))
         cfg = Qwen2Config(
             vocab_size=len(tok),
@@ -730,7 +731,7 @@ def test_v221_external_harness_compatibility():
         logic_dir = ws / "adapter_logic"
         base_dir.mkdir()
 
-        tok = AutoTokenizer.from_pretrained(str(ROOT_DIR / "checkpoints" / "coder_05b" / "base"))
+        tok = load_or_build_test_tokenizer(ROOT_DIR)
         tok.save_pretrained(str(base_dir))
         cfg = Qwen2Config(
             vocab_size=len(tok),
@@ -799,7 +800,7 @@ def test_v24_phase1_routing_fallback_and_single_reload():
         ad_math = ws / "adapter_math"
         base_dir.mkdir()
 
-        tok = AutoTokenizer.from_pretrained(str(ROOT_DIR / "checkpoints" / "coder_05b" / "base"))
+        tok = load_or_build_test_tokenizer(ROOT_DIR)
         tok.save_pretrained(str(base_dir))
         cfg = Qwen2Config(
             vocab_size=len(tok),

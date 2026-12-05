@@ -18,6 +18,7 @@ ncm_platform/data/
 *.db-journal
 ncm_platform/benchmarks/results/
 ncm_platform/demos/output/
+ncm_platform/config/*.local.json
 archive/
 
 # OS & Editor Artifacts

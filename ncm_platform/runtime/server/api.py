@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import hmac
 import os
 import re
 import time
@@ -43,6 +44,7 @@ class CodeResponse(BaseModel):
     latency_ms: float
     candidate_index: int
     pool_id: str = "default"
+    executed_expert: Optional[str] = None
 
 
 class ReloadRequest(BaseModel):
@@ -86,6 +88,24 @@ def _should_log_telemetry(request: Request, db: Optional[NCMKnowledgeDB]) -> boo
         return False
     hdr_val = request.headers.get("X-NCM-No-Log", "").strip().lower()
     return hdr_val not in ("1", "true", "yes")
+
+
+def _authorize_admin_reload(request: Request) -> None:
+    """Restricts `/v1/ncm/reload` to bearer/header admin token or trusted loopback when unconfigured."""
+    expected = os.environ.get("NCM_ADMIN_TOKEN", "").strip()
+    if expected:
+        provided = request.headers.get("X-NCM-Admin-Token", "").strip()
+        if not provided:
+            auth_hdr = request.headers.get("Authorization", "").strip()
+            if auth_hdr.lower().startswith("bearer "):
+                provided = auth_hdr[7:].strip()
+        if not provided or not hmac.compare_digest(provided, expected):
+            raise HTTPException(status_code=403, detail="Admin token required for /v1/ncm/reload")
+        return
+
+    client_host = request.client.host if request.client else ""
+    if client_host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        raise HTTPException(status_code=403, detail="Reload restricted to loopback or authenticated admin")
 
 
 def _frame_chat_prompt(messages: List[ChatMessage], model: str) -> Tuple[str, str, str]:
@@ -184,17 +204,32 @@ def create_app(
 
     @app.get("/health")
     def health() -> Dict:
+        import torch
+
         reg: NCMModelRegistry = app.state.registry
+        mem_gib = round(reg.get_memory_footprint_gb(), 4)
+        missing = list(getattr(reg, "missing_experts", {}).keys())
+        cuda_ok = torch.cuda.is_available()
         return {
             "status": "ok",
+            "ready": len(missing) == 0 and len(reg.experts) > 0,
+            "runtime_version": str(reg.raw_registry.get("runtime_version", "2.6.0")),
             "device": reg.device,
             "loaded_pools": list(reg.pools.keys()),
             "loaded_experts": list(reg.experts.keys()),
-            "memory_gb": round(reg.get_memory_footprint_gb(), 4),
+            "missing_experts": missing,
+            "memory_gb": mem_gib,
+            "memory_gib": mem_gib,
+            "max_vram_gb": float(reg.raw_registry.get("max_vram_gb", 1.5)),
+            "cuda_allocated_gib": round(torch.cuda.memory_allocated() / (1024 ** 3), 4) if cuda_ok else 0.0,
+            "cuda_reserved_gib": round(torch.cuda.memory_reserved() / (1024 ** 3), 4) if cuda_ok else 0.0,
+            "cuda_peak_allocated_gib": round(torch.cuda.max_memory_allocated() / (1024 ** 3), 4) if cuda_ok else 0.0,
+            "cuda_peak_reserved_gib": round(torch.cuda.max_memory_reserved() / (1024 ** 3), 4) if cuda_ok else 0.0,
         }
 
     @app.post("/v1/ncm/reload")
-    def reload_models(req: Optional[ReloadRequest] = Body(default=None)) -> Dict:
+    def reload_models(request: Request, req: Optional[ReloadRequest] = Body(default=None)) -> Dict:
+        _authorize_admin_reload(request)
         reg: NCMModelRegistry = app.state.registry
         try:
             if req and req.expert:
@@ -205,13 +240,16 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(e))
         except Exception as e:
             raise HTTPException(status_code=400, detail=str(e))
+        mem_gib = round(reg.get_memory_footprint_gb(), 4)
         return {
             "status": "reloaded",
             "reloaded_expert": req.expert if (req and req.expert) else "all",
             "device": reg.device,
             "loaded_pools": list(reg.pools.keys()),
             "loaded_experts": list(reg.experts.keys()),
-            "memory_gb": round(reg.get_memory_footprint_gb(), 4),
+            "missing_experts": list(getattr(reg, "missing_experts", {}).keys()),
+            "memory_gb": mem_gib,
+            "memory_gib": mem_gib,
         }
 
     @app.get("/v1/ncm/roster")
@@ -331,6 +369,7 @@ def create_app(
         choices = []
         prompt_tokens = 0
         completion_tokens = 0
+        resolved_experts: List[str] = []
         try:
             choice_idx = 0
             for p in prompts:
@@ -345,6 +384,8 @@ def create_app(
                     echo=req.echo,
                     logprobs=req.logprobs,
                 )
+                if res.get("resolved_expert"):
+                    resolved_experts.append(str(res["resolved_expert"]))
                 texts = res.get("texts") or [res["text"]]
                 finish_reasons = res.get("finish_reasons") or [res["finish_reason"]] * len(texts)
                 logprobs_list = res.get("logprobs_list") or [res.get("logprobs")] * len(texts)
@@ -365,6 +406,8 @@ def create_app(
             "object": "text_completion",
             "created": int(time.time()),
             "model": req.model,
+            "ncm_resolved_expert": resolved_experts[-1] if resolved_experts else None,
+            "ncm_resolved_experts": resolved_experts,
             "choices": choices,
             "usage": {
                 "prompt_tokens": prompt_tokens,
@@ -407,6 +450,7 @@ def create_app(
             "object": "chat.completion",
             "created": int(time.time()),
             "model": req.model,
+            "ncm_resolved_expert": res.get("resolved_expert"),
             "choices": chat_choices,
             "usage": {
                 "prompt_tokens": res["tokens_prompt"],
