@@ -151,46 +151,123 @@ _NON_SIG_WORDS = {
 }
 
 
+_CLAUSE_DOMAIN_HINTS: Dict[str, Tuple[str, ...]] = {
+    "core": ("core python", "python"),
+    "regex_parsing": ("regex", "regex_parsing", "pattern"),
+    "structured_data_extract": ("csv", "xml", "json", "structured_data_extract"),
+    "security_sast_hardening": ("security", "sast", "harden", "sanitiz", "alphanumeric", "security_sast_hardening"),
+    "api_schema_contracts": ("pydantic", "basemodel", "schema", "api_schema_contracts"),
+    "fastapi_backend": ("fastapi", "fastapi_backend", "endpoint", "get /", "post /", "put /", "patch /", "delete /"),
+    "unit_test_synth": ("pytest", "unit test", "unit_test_synth"),
+    "code_review_critique": ("review", "audit", "critique", "code_review_critique"),
+}
+
+
+def _extract_step_goal_clause(goal: str, subtask: str, expert: str) -> str:
+    """Selects the goal clause matching `(subtask, expert)` so full blinded constraints survive planner summarization."""
+    raw_goal = (goal or "").strip()
+    if not raw_goal:
+        return subtask
+    clauses = [c.strip(" .;\n\t") for c in re.split(r"(?:,\s*|\s+)then\s+", raw_goal, flags=re.IGNORECASE) if c.strip(" .;\n\t")]
+    if not clauses:
+        return subtask
+    if len(clauses) == 1:
+        single = clauses[0]
+        has_contract = bool(re.search(r"->|\bGET\s+/|\bPOST\s+/|\([a-zA-Z_]\w*\s*:", single))
+        return single if (has_contract and len(single) > len(subtask)) else subtask
+
+    sub_tokens = {tok for tok in re.split(r"[^a-z0-9]+", (subtask or "").lower()) if len(tok) >= 3}
+    sub_stems = {tok[:4] for tok in sub_tokens if len(tok) >= 4}
+    exp_low = (expert or "").lower()
+    exp_words = exp_low.replace("_", " ")
+    hints = _CLAUSE_DOMAIN_HINTS.get(exp_low, ())
+
+    best_clause = ""
+    best_score = 0
+    for clause in clauses:
+        cl_low = clause.lower()
+        score = 0
+        if exp_low and (exp_low in cl_low or (exp_words and exp_words in cl_low)):
+            score += 10
+        for kw in hints:
+            if kw in cl_low:
+                score += 4
+        if re.search(r"\b(?:get|post|put|patch|delete)\s+/", cl_low) and exp_low == "fastapi_backend":
+            score += 8
+        cl_tokens = {tok for tok in re.split(r"[^a-z0-9]+", cl_low) if len(tok) >= 3}
+        cl_stems = {tok[:4] for tok in cl_tokens if len(tok) >= 4}
+        score += 2 * len(sub_tokens & cl_tokens)
+        score += len(sub_stems & cl_stems)
+        if score > best_score:
+            best_score = score
+            best_clause = clause
+
+    return best_clause if best_score >= 3 and len(best_clause) >= len(subtask) else subtask
+
+
 def _extract_explicit_fn_signature(
     subtask: str,
     goal: str,
     expert: str = "",
+    goal_clause: Optional[str] = None,
 ) -> Optional[Tuple[str, str, Optional[str]]]:
-    """Extracts an explicit `fn(args) -> ret` signature from subtask or matching portion of goal."""
+    """Extracts an explicit `fn(args) -> ret` signature from subtask, matched goal clause, or goal."""
     type_atom = r"[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\n]+\])?"
     sig_re = re.compile(
         rf"(?:\bdef\s+)?\b([a-z][a-z0-9_]{{1,}})\s*\(([^()\n]{{0,120}})\)(?:\s*->\s*({type_atom}(?:\s*\|\s*{type_atom})*))?"
     )
 
     def _valid_matches(src: str) -> List[Tuple[str, str, Optional[str]]]:
-        found: List[Tuple[str, str, Optional[str]]] = []
+        by_name: Dict[str, Tuple[str, str, Optional[str]]] = {}
+        order: List[str] = []
         for m in sig_re.finditer(src or ""):
             fn_name, args_raw, ret_raw = m.group(1), m.group(2).strip(), (m.group(3).strip() if m.group(3) else None)
             if fn_name in _NON_SIG_WORDS:
                 continue
-            # Require either `_`, `->`, typed `:`, or >= 1 identifier-like parameter so prose parentheses are ignored
             has_type_hint = ":" in args_raw or bool(ret_raw)
             has_ident_arg = bool(re.match(r"^(?:[a-zA-Z_*][\w*:\[\], =\.\'\"]*)?$", args_raw))
             if not has_type_hint and "_" not in fn_name and not has_ident_arg:
                 continue
             if not args_raw and "_" not in fn_name and not ret_raw:
                 continue
-            found.append((fn_name, args_raw, ret_raw))
-        return found
+            prev = by_name.get(fn_name)
+            cand = (fn_name, args_raw, ret_raw)
+            if prev is None:
+                by_name[fn_name] = cand
+                order.append(fn_name)
+            else:
+                prev_richness = int(":" in prev[1]) + int(bool(prev[2]))
+                cand_richness = int(":" in args_raw) + int(bool(ret_raw))
+                if cand_richness > prev_richness:
+                    by_name[fn_name] = cand
+        return [by_name[name] for name in order]
 
     sub_matches = _valid_matches(subtask)
     if sub_matches:
         return sub_matches[0]
 
-    goal_matches = _valid_matches(goal)
+    clause_str = goal_clause if goal_clause is not None else _extract_step_goal_clause(goal, subtask, expert)
+    if clause_str and clause_str != subtask:
+        clause_matches = _valid_matches(clause_str)
+        if len(clause_matches) == 1:
+            return clause_matches[0]
+        if len(clause_matches) > 1:
+            goal_matches = clause_matches
+        else:
+            goal_matches = _valid_matches(goal)
+    else:
+        goal_matches = _valid_matches(goal)
+
     if not goal_matches:
         return None
     sub_tokens = {tok for tok in re.split(r"[^a-z0-9]+", (subtask or "").lower()) if len(tok) >= 3}
+    sub_stems = {tok[:4] for tok in sub_tokens if len(tok) >= 4}
     best_match = None
     best_overlap = 0
     for cand in goal_matches:
         fn_tokens = {tok for tok in cand[0].lower().split("_") if len(tok) >= 3}
-        overlap = len(sub_tokens & fn_tokens)
+        fn_stems = {tok[:4] for tok in fn_tokens if len(tok) >= 4}
+        overlap = 2 * len(sub_tokens & fn_tokens) + len(sub_stems & fn_stems)
         if overlap > best_overlap:
             best_overlap = overlap
             best_match = cand
@@ -211,11 +288,15 @@ def _extract_explicit_fn_signature(
     return None
 
 
-def _extract_explicit_pydantic_model(subtask: str, goal: str) -> Optional[Tuple[str, str]]:
+def _extract_explicit_pydantic_model(
+    subtask: str,
+    goal: str,
+    goal_clause: Optional[str] = None,
+) -> Optional[Tuple[str, str]]:
     """Extracts an explicit typed Pydantic model signature like `OrderItem(sku: str, qty: int)`."""
     mod_re = re.compile(r"\b([A-Z][A-Za-z0-9_]{1,})\s*\(([^()\n]{2,140})\)")
     skip_names = {"BaseModel", "FastAPI", "HTTPException", "Field", "TestClient"}
-    for src in (subtask or "", goal or ""):
+    for src in (subtask or "", goal_clause or "", goal or ""):
         for m in mod_re.finditer(src):
             cls_name, fields_raw = m.group(1), m.group(2).strip()
             if cls_name in skip_names or ":" not in fields_raw:
@@ -416,9 +497,10 @@ class MixtureOfSpecialistsOrchestrator:
                 ctx_comment += "\n"
 
         fn_slug = _slug(subtask)
-        explicit_fn = _extract_explicit_fn_signature(subtask, goal, expert=expert)
-        explicit_model = _extract_explicit_pydantic_model(subtask, goal)
-        explicit_route = _extract_explicit_fastapi_route(subtask, goal)
+        step_spec = _extract_step_goal_clause(goal, subtask, expert)
+        explicit_fn = _extract_explicit_fn_signature(subtask, goal, expert=expert, goal_clause=step_spec)
+        explicit_model = _extract_explicit_pydantic_model(subtask, goal, goal_clause=step_spec)
+        explicit_route = _extract_explicit_fastapi_route(step_spec, goal)
         if explicit_fn is not None:
             fn_name, fn_args, fn_ret = explicit_fn
             explicit_sig = f"def {fn_name}({fn_args})" + (f" -> {fn_ret}" if fn_ret else "") + ":"
@@ -428,55 +510,55 @@ class MixtureOfSpecialistsOrchestrator:
         if expert == "api_schema_contracts":
             if explicit_model is not None:
                 cls_name, fields_raw = explicit_model
-                hdr = f"from pydantic import BaseModel, Field\n# API Schema: {subtask} ({fields_raw})\nclass {cls_name}(BaseModel):"
+                hdr = f"from pydantic import BaseModel, Field\n# API Schema: {step_spec} ({fields_raw})\nclass {cls_name}(BaseModel):"
             else:
-                hdr = f"from pydantic import BaseModel, Field\n# API Schema: {subtask}\nclass {fn_slug.title().replace('_', '')}Model(BaseModel):"
+                hdr = f"from pydantic import BaseModel, Field\n# API Schema: {step_spec}\nclass {fn_slug.title().replace('_', '')}Model(BaseModel):"
         elif expert == "fastapi_backend":
-            route_note = f"{subtask} ({explicit_route})" if explicit_route else subtask
+            route_note = f"{step_spec} ({explicit_route})" if explicit_route else step_spec
             hdr = f"{inline_py}from fastapi import FastAPI, HTTPException\napp = FastAPI()\n# FastAPI: {route_note}"
         elif expert == "unit_test_synth":
             tc_import = "from fastapi.testclient import TestClient\n" if ("FastAPI" in inline_py and "TestClient" not in inline_py) else ""
-            hdr = f"{inline_py}{tc_import}# Pytest: {subtask}\ndef test_{fn_slug}():"
+            hdr = f"{inline_py}{tc_import}# Pytest: {step_spec}\ndef test_{fn_slug}():"
         elif expert == "regex_parsing":
             sig_line = explicit_sig or f"def parse_{fn_slug}(text: str):"
-            hdr = f"import re\n# Regex: {subtask}\n{sig_line}"
+            hdr = f"import re\n# Regex: {step_spec}\n{sig_line}"
         elif expert == "typescript_strict":
-            hdr = f"// TypeScript: {subtask}\nfunction {fn_slug}(input: string): string {{"
+            hdr = f"// TypeScript: {step_spec}\nfunction {fn_slug}(input: string): string {{"
         elif expert == "git_workflow_ops":
-            hdr = f"# Git: {subtask}"
+            hdr = f"# Git: {step_spec}"
         elif expert == "devops_config_yaml":
-            hdr = f"# YAML: {subtask}"
+            hdr = f"# YAML: {step_spec}"
         elif expert == "shell_cli_ops":
-            hdr = f"# Bash: {subtask}"
+            hdr = f"# Bash: {step_spec}"
         elif expert == "sql_analytics":
-            hdr = f"-- SQL: {subtask}\nSELECT"
+            hdr = f"-- SQL: {step_spec}\nSELECT"
         elif expert == "bugfix_diff_patch":
-            hdr = f"{inline_py}# Bugfix: {subtask}"
+            hdr = f"{inline_py}# Bugfix: {step_spec}"
         elif expert == "security_sast_hardening":
             sig_line = explicit_sig or f"def harden_{fn_slug}(value: str) -> str:"
-            hdr = f"{inline_py}# Security: {subtask}\n{sig_line}"
+            hdr = f"{inline_py}# Security: {step_spec}\n{sig_line}"
         elif expert == "structured_data_extract":
             sig_line = explicit_sig or f"def extract_{fn_slug}(raw: str):"
-            hdr = f"import json, csv, xml.etree.ElementTree as ET\n# Extract: {subtask}\n{sig_line}"
+            hdr = f"import json, csv, xml.etree.ElementTree as ET\n# Extract: {step_spec}\n{sig_line}"
         elif expert == "math_pot":
-            hdr = f"# Problem: {subtask}\ndef solve():"
+            hdr = f"# Problem: {step_spec}\ndef solve():"
         elif expert == "logic_reasoner":
-            hdr = f"Problem: {subtask}\nReasoning:"
+            hdr = f"Problem: {step_spec}\nReasoning:"
         elif expert == "stem_mcq_cot":
-            hdr = f"Question: {subtask}\nAnswer:"
+            hdr = f"Question: {step_spec}\nAnswer:"
         elif expert == "web_ui":
-            hdr = f"<!-- WebUI: {subtask} -->\n<div class=\"panel\">"
+            hdr = f"<!-- WebUI: {step_spec} -->\n<div class=\"panel\">"
         elif expert == "web_js":
-            hdr = f"/** JavaScript: {subtask} */\nfunction {fn_slug}(input) {{"
+            hdr = f"/** JavaScript: {step_spec} */\nfunction {fn_slug}(input) {{"
         elif expert == "java_core":
-            hdr = f"// Java: {subtask}\npublic class Solution {{"
+            hdr = f"// Java: {step_spec}\npublic class Solution {{"
         elif expert == "matlab_sim":
-            hdr = f"% MATLAB: {subtask}\nfunction y = {fn_slug}(x)"
+            hdr = f"% MATLAB: {step_spec}\nfunction y = {fn_slug}(x)"
         elif expert == "godot_4_7":
-            hdr = f"# Godot 4 GDScript: {subtask}\nfunc {fn_slug}(delta: float) -> void:"
+            hdr = f"# Godot 4 GDScript: {step_spec}\nfunc {fn_slug}(delta: float) -> void:"
         else:
             sig_line = explicit_sig or f"def {fn_slug}(data):"
-            hdr = f"{sig_line}\n    \"\"\"{subtask}\"\"\""
+            hdr = f"{sig_line}\n    \"\"\"{step_spec}\"\"\""
 
         return f"{ctx_comment}{hdr}" if not inline_py else hdr
 

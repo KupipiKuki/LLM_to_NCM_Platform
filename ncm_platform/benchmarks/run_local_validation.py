@@ -480,7 +480,10 @@ def evaluate_blinded_dag_suite(daemon_url: str, jsonl_path: Path) -> Dict[str, A
                 "passed": task_ok,
                 "error": err_reason,
                 "latency_ms": float(body.get("total_latency_ms", 0.0)),
+                "review_verdict": body.get("review_verdict"),
+                "plan_steps": body.get("plan_steps"),
                 "step_statuses": {s.get("step_id"): s.get("status") for s in step_results},
+                "step_snippets": {s.get("step_id"): (s.get("code") or "")[:360] for s in step_results},
             })
 
     n = max(1, len(rows))

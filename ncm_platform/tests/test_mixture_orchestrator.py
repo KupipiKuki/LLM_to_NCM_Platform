@@ -368,12 +368,49 @@ def test_build_step_prompt_preserves_explicit_signatures_and_routes() -> None:
     assert "from fastapi.testclient import TestClient" in p_ut
 
     p_sec = orch.build_step_prompt(
-        step={"id": "s2", "expert": "security_sast_hardening", "depends_on": ["s1"], "subtask": "Implement harden_token(value: str) -> str"},
+        step={"id": "s2", "expert": "security_sast_hardening", "depends_on": ["s1"], "subtask": "Sanitize input alphanumeric"},
         upstream_outputs={"s1": "def safe_parse_csv_rows(raw: str) -> list[dict]:\n    return []"},
         upstream_experts={"s1": "structured_data_extract"},
-        goal="Parse CSV then implement harden_token(value: str) -> str",
+        goal="Implement safe_parse_csv_rows(raw: str) -> list[dict] in structured_data_extract parsing header CSV rows into dicts, then implement harden_token(value: str) -> str keeping only alphanumeric chars in security_sast_hardening, then synthesize pytest unit tests.",
     )
     assert "def harden_token(value: str) -> str:" in p_sec
+    assert "alphanumeric" in p_sec
+
+    # DAG-001..005 terse planner subtask regression cases
+    dag1_goal = "Implement clamp_val(x: int, lo: int, hi: int) -> int in core Python returning x clamped between lo and hi, then build FastAPI GET /clamp accepting x: int, lo: int = 0, hi: int = 10 returning {'value': clamp_val(x, lo, hi)}, then synthesize pytest unit tests."
+    p_dag1_s1 = orch.build_step_prompt(
+        step={"id": "s1", "expert": "core", "depends_on": [], "subtask": "Implement core helper"},
+        upstream_outputs={},
+        upstream_experts={},
+        goal=dag1_goal,
+    )
+    assert "def clamp_val(x: int, lo: int, hi: int) -> int:" in p_dag1_s1
+    assert "between lo and hi" in p_dag1_s1
+    p_dag1_s2 = orch.build_step_prompt(
+        step={"id": "s2", "expert": "fastapi_backend", "depends_on": ["s1"], "subtask": "Build HTTP endpoint"},
+        upstream_outputs={"s1": f"{p_dag1_s1}\n    return max(lo, min(hi, x))"},
+        upstream_experts={"s1": "core"},
+        goal=dag1_goal,
+    )
+    assert "GET /clamp" in p_dag1_s2 and "clamp_val(x, lo, hi)" in p_dag1_s2
+
+    p_dag2_s1 = orch.build_step_prompt(
+        step={"id": "s1", "expert": "regex_parsing", "depends_on": [], "subtask": "Parse text"},
+        upstream_outputs={},
+        upstream_experts={},
+        goal="Implement extract_ports(text: str) -> list[int] using regex_parsing to extract integer port numbers after 'port=', then write unit_test_synth pytest tests covering extract_ports.",
+    )
+    assert "def extract_ports(text: str) -> list[int]:" in p_dag2_s1
+    assert "after 'port='" in p_dag2_s1
+
+    p_dag5_s1 = orch.build_step_prompt(
+        step={"id": "s1", "expert": "core", "depends_on": [], "subtask": "Implement helper"},
+        upstream_outputs={},
+        upstream_experts={},
+        goal="Implement clamp_score(val: float) -> float in core Python clamping val between 0.0 and 100.0, then review the code with code_review_critique.",
+    )
+    assert "def clamp_score(val: float) -> float:" in p_dag5_s1
+    assert "0.0 and 100.0" in p_dag5_s1
 
     # 2. Clean line clipping avoids cutting Python code mid-line
     code_lines = "\n".join(f"x_{i} = {i}" for i in range(40))
