@@ -397,7 +397,7 @@ def evaluate_blinded_dag_suite(daemon_url: str, jsonl_path: Path) -> Dict[str, A
         return {"skipped": True, "reason": f"Missing {jsonl_path}", "tasks": 0, "passed": 0}
     rows = [json.loads(ln) for ln in jsonl_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
     headers = {"X-NCM-No-Log": "1"}
-    from runtime.engine.mixture_orchestrator import PYTHON_CODE_EXPERTS, _strip_upstream_comment_header
+    from runtime.engine.mixture_orchestrator import PYTHON_CODE_EXPERTS, _dedupe_subsumed_blocks, _strip_upstream_comment_header
     from runtime.engine.verifiers import verify_python_candidate
 
     per_task: List[Dict[str, Any]] = []
@@ -457,9 +457,11 @@ def evaluate_blinded_dag_suite(daemon_url: str, jsonl_path: Path) -> Dict[str, A
                     int_tests = item.get("blinded_integration_tests", [])
                     if int_tests:
                         py_artifacts = "\n\n".join(
-                            _strip_upstream_comment_header(s.get("code", ""))
-                            for s in step_results
-                            if s.get("status") == "passed" and s.get("expert") in PYTHON_CODE_EXPERTS and s.get("code", "").strip()
+                            _dedupe_subsumed_blocks([
+                                _strip_upstream_comment_header(s.get("code", ""))
+                                for s in step_results
+                                if s.get("status") == "passed" and s.get("expert") in PYTHON_CODE_EXPERTS and s.get("code", "").strip()
+                            ])
                         )
                         if not py_artifacts.strip():
                             task_ok = False
@@ -481,9 +483,10 @@ def evaluate_blinded_dag_suite(daemon_url: str, jsonl_path: Path) -> Dict[str, A
                 "error": err_reason,
                 "latency_ms": float(body.get("total_latency_ms", 0.0)),
                 "review_verdict": body.get("review_verdict"),
+                "final_review": body.get("final_review"),
                 "plan_steps": body.get("plan_steps"),
                 "step_statuses": {s.get("step_id"): s.get("status") for s in step_results},
-                "step_snippets": {s.get("step_id"): (s.get("code") or "")[:360] for s in step_results},
+                "step_snippets": {s.get("step_id"): (s.get("code") or "")[:900] for s in step_results},
             })
 
     n = max(1, len(rows))

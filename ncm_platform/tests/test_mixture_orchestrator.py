@@ -412,6 +412,44 @@ def test_build_step_prompt_preserves_explicit_signatures_and_routes() -> None:
     assert "def clamp_score(val: float) -> float:" in p_dag5_s1
     assert "0.0 and 100.0" in p_dag5_s1
 
+
+def test_build_step_prompt_dedupes_transitive_upstream_python_blocks() -> None:
+    engine = _MockMixtureEngine()
+    orch = MixtureOfSpecialistsOrchestrator(engine)
+    s1_code = (
+        "from pydantic import BaseModel, Field\n"
+        "# API Schema: Define Pydantic v2 BaseModel OrderItem(sku: str, qty: int)\n"
+        "class OrderItem(BaseModel):\n"
+        "    sku: str = Field(..., min_length=1)\n"
+        "    qty: int = Field(..., ge=0)"
+    )
+    s2_code = (
+        f"{s1_code}\n"
+        "from fastapi import FastAPI, HTTPException\n"
+        "app = FastAPI()\n"
+        "@app.post('/order')\n"
+        "def create_order(req: OrderItem):\n"
+        "    return {'sku': req.sku, 'qty': req.qty}"
+    )
+
+    review_prompt = orch.build_step_prompt(
+        step={"id": "s3", "expert": "code_review_critique", "depends_on": ["s1", "s2"], "subtask": "Review API"},
+        upstream_outputs={"s1": s1_code, "s2": s2_code},
+        upstream_experts={"s1": "api_schema_contracts", "s2": "fastapi_backend"},
+        goal="Define OrderItem then FastAPI POST /order then review",
+    )
+    assert review_prompt.count("class OrderItem(BaseModel):") == 1
+    assert "@app.post('/order')" in review_prompt
+
+    ut_prompt = orch.build_step_prompt(
+        step={"id": "s3", "expert": "unit_test_synth", "depends_on": ["s1", "s2"], "subtask": "Write unit tests"},
+        upstream_outputs={"s1": s1_code, "s2": s2_code},
+        upstream_experts={"s1": "api_schema_contracts", "s2": "fastapi_backend"},
+        goal="Define OrderItem then FastAPI POST /order then test",
+    )
+    assert ut_prompt.count("class OrderItem(BaseModel):") == 1
+    assert "from fastapi.testclient import TestClient" in ut_prompt
+
     # 2. Clean line clipping avoids cutting Python code mid-line
     code_lines = "\n".join(f"x_{i} = {i}" for i in range(40))
     from runtime.engine.mixture_orchestrator import _clip

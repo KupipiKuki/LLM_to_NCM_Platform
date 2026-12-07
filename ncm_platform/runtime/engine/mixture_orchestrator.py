@@ -205,6 +205,23 @@ def _extract_step_goal_clause(goal: str, subtask: str, expert: str) -> str:
     return best_clause if best_score >= 3 and len(best_clause) >= len(subtask) else subtask
 
 
+def _dedupe_subsumed_blocks(blocks: List[str]) -> List[str]:
+    """Drops upstream artifacts already inlined verbatim inside a downstream block while preserving order."""
+    deduped: List[str] = []
+    seen: set[str] = set()
+    for b in blocks:
+        norm = b.strip()
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        deduped.append(b)
+    return [
+        b
+        for idx, b in enumerate(deduped)
+        if not any(j != idx and b.strip() in other and len(other.strip()) > len(b.strip()) for j, other in enumerate(deduped))
+    ]
+
+
 def _extract_explicit_fn_signature(
     subtask: str,
     goal: str,
@@ -479,6 +496,7 @@ class MixtureOfSpecialistsOrchestrator:
                 py_blocks.append(art)
             else:
                 note_blocks.append(art)
+        py_blocks = _dedupe_subsumed_blocks(py_blocks)
 
         if expert == "code_review_critique":
             combined = "\n\n".join(py_blocks + note_blocks) or subtask
@@ -510,7 +528,8 @@ class MixtureOfSpecialistsOrchestrator:
         if expert == "api_schema_contracts":
             if explicit_model is not None:
                 cls_name, fields_raw = explicit_model
-                hdr = f"from pydantic import BaseModel, Field\n# API Schema: {step_spec} ({fields_raw})\nclass {cls_name}(BaseModel):"
+                extra_fields = "" if fields_raw in step_spec else f" ({fields_raw})"
+                hdr = f"from pydantic import BaseModel, Field\n# API Schema: {step_spec}{extra_fields}\nclass {cls_name}(BaseModel):"
             else:
                 hdr = f"from pydantic import BaseModel, Field\n# API Schema: {step_spec}\nclass {fn_slug.title().replace('_', '')}Model(BaseModel):"
         elif expert == "fastapi_backend":
@@ -778,9 +797,11 @@ class MixtureOfSpecialistsOrchestrator:
             and any(r.status == "passed" and r.code.strip() for r in step_results)
         ):
             artifacts = "\n\n".join(
-                _strip_upstream_comment_header(r.code)
-                for r in step_results
-                if r.status == "passed" and r.code.strip() and r.expert != "code_review_critique"
+                _dedupe_subsumed_blocks([
+                    _strip_upstream_comment_header(r.code)
+                    for r in step_results
+                    if r.status == "passed" and r.code.strip() and r.expert != "code_review_critique"
+                ])
             )
             review_prompt = f"# Code Review:\n{_clip(artifacts, self.max_context_chars)}\n# JSON Verdict:"
             rev_cond = self.engine.pack_header_condition(
@@ -808,9 +829,11 @@ class MixtureOfSpecialistsOrchestrator:
         if clean_int_tests:
             integration_executed = True
             py_artifacts = "\n\n".join(
-                _strip_upstream_comment_header(r.code)
-                for r in step_results
-                if r.status == "passed" and r.expert in PYTHON_CODE_EXPERTS and r.code.strip()
+                _dedupe_subsumed_blocks([
+                    _strip_upstream_comment_header(r.code)
+                    for r in step_results
+                    if r.status == "passed" and r.expert in PYTHON_CODE_EXPERTS and r.code.strip()
+                ])
             )
             if not py_artifacts.strip():
                 integration_passed = False
