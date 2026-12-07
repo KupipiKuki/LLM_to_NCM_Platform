@@ -39,7 +39,7 @@ Retain the four workflow groups and their decision rights. The visual work requi
 
 ## P0 Architect readiness check
 
-The published start event is [P0-start-001](../../workflow/handoffs/inbox/P0/start-001.json), issued against baseline `0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea`. At review, the engineering-cycle branch contained only the start event in its workflow directory. GitHub Actions showed no run for the start push. An external workflow receipt has yet to be verified.
+The published start event is [P0-start-001](../../workflow/handoffs/inbox/P0/start-001.json), issued against baseline `0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea`. The project owner confirmed that the branch and Software Engineering Workflow were initialized and the first official workflow run is still pending. The branch contains the start event, and GitHub Actions showed no run for the start push. The first run should reconcile the existing event and return its authenticated receipt.
 
 | P0 check | Observed evidence | Status for acceptance |
 | --- | --- | --- |
