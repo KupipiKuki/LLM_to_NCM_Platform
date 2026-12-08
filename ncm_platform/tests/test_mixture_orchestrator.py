@@ -456,3 +456,36 @@ def test_build_step_prompt_dedupes_transitive_upstream_python_blocks() -> None:
     clipped = _clip(code_lines, 90)
     assert not clipped.endswith("...")
     assert clipped.splitlines()[-1].startswith("x_")
+
+
+def test_code_review_prompt_strips_scaffolding_and_skips_failure_comment_on_retry() -> None:
+    engine = _MockMixtureEngine()
+    orch = MixtureOfSpecialistsOrchestrator(engine)
+    s1_code = (
+        "from pydantic import BaseModel, Field\n"
+        "# API Schema: Define Pydantic v2 BaseModel OrderItem(sku: str, qty: int) using api_schema_contracts\n"
+        "class OrderItem(BaseModel):\n"
+        "    sku: str = Field(..., min_length=1)\n"
+        "    qty: int = Field(..., ge=0)"
+    )
+    s2_code = (
+        f"{s1_code}\n"
+        "from fastapi import FastAPI, HTTPException\n"
+        "app = FastAPI()\n"
+        "# FastAPI: implement FastAPI POST /order in fastapi_backend\n"
+        "@app.post('/order')\n"
+        "def create_order(req: OrderItem):\n"
+        "    return {'sku': req.sku, 'qty': req.qty}"
+    )
+
+    review_prompt = orch.build_step_prompt(
+        step={"id": "s3", "expert": "code_review_critique", "depends_on": ["s1", "s2"], "subtask": "Review API"},
+        upstream_outputs={"s1": s1_code, "s2": s2_code},
+        upstream_experts={"s1": "api_schema_contracts", "s2": "fastapi_backend"},
+        goal="Define OrderItem then FastAPI POST /order then review",
+    )
+    assert "# API Schema:" not in review_prompt
+    assert "# FastAPI:" not in review_prompt
+    assert "class OrderItem(BaseModel):" in review_prompt
+    assert "@app.post('/order')" in review_prompt
+    assert orch._with_retry_feedback(review_prompt, "code_review_critique", "Code review 'issues' must be a list") == review_prompt

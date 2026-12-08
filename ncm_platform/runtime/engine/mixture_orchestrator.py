@@ -119,6 +119,18 @@ def _strip_upstream_comment_header(code: str) -> str:
     return cleaned.strip()
 
 
+_SCAFFOLDING_COMMENT_RE = re.compile(
+    r"^\s*#\s*(?:API Schema|FastAPI|Pytest|Regex|Security|Extract|Bugfix|YAML|Git|Bash|Problem|Previous attempt failed with)\s*:.*$",
+    re.IGNORECASE,
+)
+
+
+def _strip_scaffolding_comments(code: str) -> str:
+    """Removes orchestrator prompt-framing comments before passing code into code_review_critique."""
+    lines = [ln for ln in (code or "").splitlines() if not _SCAFFOLDING_COMMENT_RE.match(ln)]
+    return "\n".join(lines).strip()
+
+
 def _parse_review_json(raw_code: str, fallback_err: Optional[str] = None) -> Optional[Dict[str, Any]]:
     raw_json = _extract_json_block(raw_code or "", r"(?:^|\n)\s*#\s*(?:JSON Verdict|Code Review)\s*:\s*\n?")
     if raw_json:
@@ -499,7 +511,8 @@ class MixtureOfSpecialistsOrchestrator:
         py_blocks = _dedupe_subsumed_blocks(py_blocks)
 
         if expert == "code_review_critique":
-            combined = "\n\n".join(py_blocks + note_blocks) or subtask
+            cleaned_blocks = [_strip_scaffolding_comments(b) for b in (py_blocks + note_blocks)]
+            combined = "\n\n".join(b for b in cleaned_blocks if b) or subtask
             return f"# Code Review:\n{_clip(combined, self.max_context_chars)}\n# JSON Verdict:"
 
         inline_py = ""
@@ -582,11 +595,10 @@ class MixtureOfSpecialistsOrchestrator:
         return f"{ctx_comment}{hdr}" if not inline_py else hdr
 
     def _with_retry_feedback(self, base_prompt: str, expert: str, err: Optional[str]) -> str:
+        if expert == "code_review_critique":
+            return base_prompt
         msg = _clip(err or "verification failed", 160).replace("\n", " ")
         note = _comment_lines(f"Previous attempt failed with: {msg}", expert)
-        if expert == "code_review_critique" and "# JSON Verdict:" in base_prompt:
-            head, tail = base_prompt.rsplit("# JSON Verdict:", 1)
-            return f"{head.rstrip()}\n{note}\n# JSON Verdict:{tail}"
         return f"{note}\n{base_prompt}"
 
     def execute_goal(
@@ -732,7 +744,10 @@ class MixtureOfSpecialistsOrchestrator:
                     if attempt_idx == 1
                     else self._with_retry_feedback(base_prompt, eff_expert, last_err)
                 )
-                eff_temp = temperature if attempt_idx == 1 else max(0.25, temperature or 0.3)
+                if eff_expert == "code_review_critique":
+                    eff_temp = (0.0 if temperature is None else temperature) if attempt_idx == 1 else max(0.2, temperature or 0.2)
+                else:
+                    eff_temp = temperature if attempt_idx == 1 else max(0.25, temperature or 0.3)
                 try:
                     cond = self.engine.pack_header_condition(
                         eff_expert, used_prompt, num_candidates=num_candidates
@@ -798,7 +813,7 @@ class MixtureOfSpecialistsOrchestrator:
         ):
             artifacts = "\n\n".join(
                 _dedupe_subsumed_blocks([
-                    _strip_upstream_comment_header(r.code)
+                    _strip_scaffolding_comments(_strip_upstream_comment_header(r.code))
                     for r in step_results
                     if r.status == "passed" and r.code.strip() and r.expert != "code_review_critique"
                 ])

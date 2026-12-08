@@ -491,6 +491,10 @@ def _gen_code_review_pool() -> List[Dict[str, Any]]:
         ("zero_division", "MEDIUM", "missing divisor zero check raises ZeroDivisionError", "Guard b == 0 before dividing", lambda i: f"def ratio_{i}(a, b):\n    return a / b"),
         ("unsafe_yaml", "HIGH", "yaml.load without SafeLoader allows arbitrary code execution", "Replace with yaml.safe_load", lambda i: f"import yaml\ndef load_cfg_{i}(s):\n    return yaml.load(s)"),
         ("command_injection", "CRITICAL", "subprocess.run with shell=True exposes command injection", "Pass argument list with shell=False", lambda i: f"import subprocess\ndef run_{i}(arg):\n    return subprocess.run(f'ls {{arg}}', shell=True)"),
+        ("security_sqli", "HIGH", "f-string SQL query inside FastAPI route allows injection", "Use parameterized ? placeholders", lambda i: f"from fastapi import FastAPI\napp = FastAPI()\n@app.get('/search_{i}')\ndef search_{i}(cur, term: str):\n    return cur.execute(f'SELECT * FROM docs WHERE title={{term}}').fetchall()"),
+        ("command_injection", "CRITICAL", "subprocess.run with shell=True inside FastAPI endpoint exposes command injection", "Pass argument list with shell=False", lambda i: f"import subprocess\nfrom pydantic import BaseModel\nfrom fastapi import FastAPI\nclass RunReq{i}(BaseModel):\n    cmd: str\napp = FastAPI()\n@app.post('/exec_{i}')\ndef run_ep_{i}(req: RunReq{i}):\n    return subprocess.run(f'echo {{req.cmd}}', shell=True)"),
+        ("unsafe_yaml", "HIGH", "yaml.load without SafeLoader inside FastAPI endpoint allows code execution", "Replace with yaml.safe_load", lambda i: f"import yaml\nfrom pydantic import BaseModel\nfrom fastapi import FastAPI\nclass DocReq{i}(BaseModel):\n    body: str\napp = FastAPI()\n@app.post('/yaml_{i}')\ndef parse_ep_{i}(req: DocReq{i}):\n    return yaml.load(req.body)"),
+        ("zero_division", "MEDIUM", "missing divisor zero check in FastAPI route raises ZeroDivisionError", "Guard denom == 0 before dividing", lambda i: f"from fastapi import FastAPI\napp = FastAPI()\n@app.get('/rate_{i}')\ndef calc_rate_{i}(num: float, denom: float):\n    return {{'rate': num / denom}}"),
     ]
     pass_cases = [
         lambda i: f"def safe_ratio_{i}(a: float, b: float) -> float:\n    return 0.0 if b == 0.0 else a / b",
@@ -498,6 +502,10 @@ def _gen_code_review_pool() -> List[Dict[str, Any]]:
         lambda i: f"import hmac\ndef eq_tok_{i}(a: str, b: str) -> bool:\n    return hmac.compare_digest(a.encode(), b.encode())",
         lambda i: f"def query_u_{i}(cur, uid: int):\n    return cur.execute('SELECT id FROM users WHERE id = ?', (uid,)).fetchone()",
         lambda i: f"function clamp_{i}(x: number, hi: number): number {{ return Math.max(0, Math.min(hi, x)); }}",
+        lambda i: f"from pydantic import BaseModel, Field\nclass BookEntry{i}(BaseModel):\n    isbn: str = Field(..., min_length=1)\n    copies: int = Field(..., ge=0)\nfrom fastapi import FastAPI, HTTPException\napp = FastAPI()\n@app.post('/books_{i}')\ndef create_book_{i}(req: BookEntry{i}):\n    return {{'isbn': req.isbn, 'copies': req.copies}}",
+        lambda i: f"from pydantic import BaseModel, Field\nclass MetricEvent{i}(BaseModel):\n    host: str = Field(..., min_length=1)\n    value: float = Field(..., ge=0.0)\nfrom fastapi import FastAPI\napp = FastAPI()\n@app.post('/metrics_{i}')\ndef push_metric_{i}(req: MetricEvent{i}):\n    return {{'host': req.host, 'value': req.value}}",
+        lambda i: f"from pydantic import BaseModel, Field\nclass TaskNote{i}(BaseModel):\n    title: str = Field(..., min_length=1)\n    priority: int = Field(default=1, ge=1, le=5)\nfrom fastapi import FastAPI\napp = FastAPI()\n@app.put('/notes_{i}/{{nid}}')\ndef update_note_{i}(nid: int, req: TaskNote{i}):\n    return {{'id': nid, 'title': req.title, 'priority': req.priority}}",
+        lambda i: f"def bound_val_{i}(v: int, lo: int, hi: int) -> int:\n    return max(lo, min(hi, v))\nfrom fastapi import FastAPI\napp = FastAPI()\n@app.get('/bound_{i}')\ndef get_bound_{i}(v: int, lo: int = 0, hi: int = 100):\n    return {{'value': bound_val_{i}(v, lo, hi)}}",
     ]
     for i in range(1, 26):
         for cat, sev, detail, fix, mk_bad in fail_cases:
