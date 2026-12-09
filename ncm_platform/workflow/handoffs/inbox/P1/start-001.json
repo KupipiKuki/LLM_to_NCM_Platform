@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P1-start-001",
+  "kind": "phase_start",
+  "phase_id": "P1",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-09T10:15:09Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-01",
+    "EC-02",
+    "EC-03"
+  ],
+  "verification_ids": [
+    "VC-01",
+    "VC-02",
+    "VC-03"
+  ],
+  "payload": {
+    "summary": "Begin P1 Workflow and SysML controls. Implement the durable Git handoff receiver/monitor, serialized-lock state ledger with cursor reconciliation and idempotent replay, handoff schema and model-hash validator, SysML v2 parser and EC/VC trace extractor, and role-isolation/write-scope enforcement. Prove all EC-01/EC-02/EC-03 controls via deterministic Git fixture tests and publish P1 delivery evidence.",
+    "attempt": 1,
+    "preceding_acceptance_id": "P0-acceptance-001",
+    "rework_id": null,
+    "read_paths": [
+      "ncm_platform/docs/engineering_cycle/**",
+      "ncm_platform/workflow/handoffs/inbox/**",
+      "ncm_platform/workflow/evidence/P0/**",
+      "ncm_platform/pyproject.toml",
+      "ncm_platform/tests/**"
+    ],
+    "write_paths": [
+      "ncm_platform/workflow/*.py",
+      "ncm_platform/workflow/evidence/P1/**",
+      "ncm_platform/tests/test_workflow_p1*.py",
+      "ncm_platform/pyproject.toml"
+    ],
+    "deliverables": [
+      "Implement ncm_platform/workflow/schema_validator.py: validate handoff events against handoff.schema.json (using jsonschema Draft202012Validator when available and a full pure-stdlib validator fallback when absent), normalize and check relative paths, validate phase_inventory.json alignment, and verify canonical LF Git blob model_sha256 at baseline_git_sha.",
+      "Implement ncm_platform/workflow/sysml_trace.py: parse EngineeringCycle.sysml to extract requirement, verification, state, transition, action, and part link graphs (EC-01..EC-07 <-> VC-01..VC-07), verify 100% requirement-to-task-to-check coverage on phase_inventory.json and harness fixtures, and provide an optional sysmlv2tool wrapper that honestly reports tool availability when absent.",
+      "Implement ncm_platform/workflow/ledger.py and ncm_platform/workflow/monitor.py: serialized-lock durable state ledger (SQLite) and Git inbox reconciliation receiver that scans pushed commits touching ncm_platform/workflow/handoffs/inbox/** since the last durable cursor, enforces idempotent duplicate replay, blocks reused event_id with mismatched bytes, rejects history rewrites/stale head, enforces EC-02 lifecycle transitions (bootstrap P0, prerequisite acceptance, rework + incremented-attempt resume, terminal closeout replay), enforces EC-03 role isolation (distinct delivery/QA/auditor/Architect identities, missing QA/audit digest denial, write_paths scope enforcement), and supports pluggable worker dispatch (for OpenCode bridge integration) and durable acknowledgment receipts.",
+      "Add deterministic offline unit and temporary-Git-repo fixture integration tests in ncm_platform/tests/test_workflow_p1_controls.py covering VC-01, VC-02, and VC-03 end to end, update ncm_platform/pyproject.toml to include workflow* in package discovery, and publish P1 delivery evidence (acknowledgment.json, p1_delivery_manifest.json, README.md) under ncm_platform/workflow/evidence/P1/."
+    ]
+  }
+}
