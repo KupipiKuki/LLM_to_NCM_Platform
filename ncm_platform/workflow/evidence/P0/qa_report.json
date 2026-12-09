@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "phase": "P0",
+  "event_id": "P0-start-001",
+  "role": "qa_qc_lead",
+  "agent": "ncm-qaqc",
+  "model": "mistral/mistral-large-4",
+  "verdict": "PASS_WITH_FINDINGS",
+  "summary": "Independent firsthand verification of the P0 packet for event P0-start-001 (baseline 0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea, branch codex/ncm-engineering-cycle @ ae0378e). start-001.json conforms to handoff.schema.json (phase_start payload, all required fields, EC-01/EC-02/EC-04 and VC-01/VC-02/VC-04 match phase_inventory.json P0). The SysML LF Git blob at the baseline commit hashes to a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c (7481 bytes), exactly matching model_sha256 in start-001.json and acknowledgment.json; the committed start-001.json blob at event commit dc284dbf hashes to bb7a957b8d304e931ccad0c0c9dc2b800ece7a60a5a7f17a48178b42d6848b40, exactly matching acknowledgment.json event_blob_sha256. All four P0 JSON packet checksums recompute exactly to the values claimed in measurement_inventory_and_findings.json and README.md. All referenced commits/branches/tags exist (2.5gb-model, main, tag v3.2.1-ref -> 336e8c6 -> 58d99ce, b937bab, b64aef5, 93ec5fa, 6bf81bc, ca2a7ef, dc284dbf, 4adfcd5, e9f0c34, 0e6653c). All 7 evidence-artifact hashes in benchmark_intake_manifest.json were independently recomputed from the 2.5gb-model worktree (C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model) and the external archive and match exactly, including the 68,004,951-byte code_review_critique_v321_retrained.zip (8a21695c...); the raw result files are confirmed gitignored via .gitignore line 19. Raw report contents corroborate every summarized number (Gate#3 9/9 with 100/100, 54/60, 56/70, 48/70, HE+=56.1, MBPP+=57.33; Gate#2 stress 1000/1000 with 0 wrong_adapter / 0 outcome_failures / peak CUDA reserved 2.1719 GiB; blinded DAG 8/8 with DAG-003 review_verdict=PASS; Gate4/5 signoff PASS, 29 models, AST 1.0, logic 28/30; 58-artifact manifest complete). The stress-mismatch remediation claims were verified in code on b937bab/2.5gb-model (executed_expert added to OrchestratorStepResult; harness validates expected_step_experts, plan_valid, outcome_failed). Open items (external workflow bot receipt, independent audit signoff, non-loopback containment, P2 blind eval) are honestly disclosed in the packet and remain open; none constitutes a false or failed evidence claim, so no blocking findings.",
+  "verified_hashes": {
+    "ncm_platform/workflow/evidence/P0/acknowledgment.json": { "bytes": 1482, "sha256": "5bdf80121c351eb20392ddecbfa7117eca2f8e1ceb2b9259d013e46c90433680", "claimed_match": true },
+    "ncm_platform/workflow/evidence/P0/benchmark_intake_manifest.json": { "bytes": 10073, "sha256": "870e5b72c474f744f9c2b92781589f22f0beac82cce7485a4c8a85bf8ed1ace4", "claimed_match": true },
+    "ncm_platform/workflow/evidence/P0/stress_mismatch_characterization.json": { "bytes": 4353, "sha256": "632d788585cdd7b528f923c6ba814b1f24c1edc87378210cd9b90d152c0e684f", "claimed_match": true },
+    "ncm_platform/workflow/evidence/P0/measurement_inventory_and_findings.json": { "bytes": 4772, "sha256": "17551714489e4498a9e29e17ac4aebe2f71a0835bc0ded5d0f806698e9278304", "claimed_match": true },
+    "ncm_platform/workflow/evidence/P0/README.md": { "bytes": 2461, "sha256": "048082675edc7e1a0d23431fc1ee3578f772e3584bd31209c69053f675467429", "claimed_match": null },
+    "ncm_platform/workflow/handoffs/inbox/P0/start-001.json (working copy, CRLF)": { "bytes": 1949, "sha256": "cafae8fb32ac83f4118c6cdc58df28ae7ae2b5e7f2015670e8b1464cb10a4cb1" },
+    "ncm_platform/workflow/handoffs/inbox/P0/start-001.json (LF git blob @ dc284dbf3aed7b71cd4d9d77f14d15cf6e0af007, blob sha1 fa119a9385ee11bc4739a8108ea558bacdcb1c21)": { "bytes": 1904, "sha256": "bb7a957b8d304e931ccad0c0c9dc2b800ece7a60a5a7f17a48178b42d6848b40", "claimed_match": true, "claim": "acknowledgment.json event_blob_sha256" },
+    "EngineeringCycle.sysml LF git blob @ 0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea (blob sha1 c5a338803e62a9a93d59f2a52a688d79f9214eb2)": { "bytes": 7481, "sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c", "claimed_match": true, "claim": "model_sha256 in start-001.json and acknowledgment.json" },
+    "EngineeringCycle.sysml working copy (CRLF, core.autocrlf=true)": { "bytes": 7665, "sha256": "a15d48863c13e11bafe0b9e7edddd9e5d94aabdda607a0bcac127ff5d73a75ff" },
+    "2.5gb-model worktree: ncm_platform/benchmarks/results/v321_gate3_matched_comparison.json": { "bytes": 336975, "sha256": "f24274fb44b2a81821dbb9821f335fe65a79093b85fe7a301c11f9f863260fdc", "claimed_match": true },
+    "2.5gb-model worktree: ncm_platform/benchmarks/results/v321_gate3_matched_comparison.md": { "bytes": 2690, "sha256": "8f5adcd252962ab6e26262666515f921efbd59d3e9f23d29511bfbd0b310442e", "claimed_match": true },
+    "2.5gb-model worktree: ncm_platform/benchmarks/results/v321_concurrent_stress_report.json": { "bytes": 2402, "sha256": "1f273f9b9101b0e6dc311c27e19933588f2d4f74efe7060fc5f2d7e7e142d4d1", "claimed_match": true },
+    "2.5gb-model worktree: ncm_platform/benchmarks/results/v321_blinded_dag_eval.json": { "bytes": 16434, "sha256": "a6877bb2bb12669164b8cfbf30414eb956151a57b767957d6829875db142f60b", "claimed_match": true },
+    "2.5gb-model worktree: ncm_platform/benchmarks/results/v321_wave2_fast_eval.json": { "bytes": 3883, "sha256": "3f87ddcb88156e93cb52eef8823a5e9324a123c9a3134757525c1dd3c54a0f01", "claimed_match": true },
+    "2.5gb-model worktree: ncm_platform/qaqc/reports/gate4_gate5_signoff_report.json (CRLF working copy)": { "bytes": 2910, "sha256": "1d77f3da0a74ae64d014a74082aa946bf72ea9ee0983f6369efcbbcaff0df914", "claimed_match": true },
+    "LF git blob of gate4_gate5_signoff_report.json @ 2.5gb-model": { "bytes": 2789, "sha256": "29156a416c1869b957f8ad0182b3954b49a81193ce424a5617931213938184bb", "note": "differs from claimed hash only by CRLF line endings (core.autocrlf=true)" },
+    "2.5gb-model worktree: ncm_platform/qaqc/reports/v321_artifact_manifest.json (CRLF working copy)": { "bytes": 15909, "sha256": "e45f0bce918a1e60e1c75a0cc960f9a8612381db236f29284a270551aecb3710", "claimed_match": true },
+    "LF git blob of v321_artifact_manifest.json @ 2.5gb-model": { "bytes": 15600, "sha256": "dcb3044f540ecc7b542b66e3f4a8c2df51f08a502fe6783f7db1920780fec834", "note": "differs from claimed hash only by CRLF line endings" },
+    "external_local_archive: C:\\Git\\LLM_to_NCM_Platform-worktrees\\code_review_critique_v321_retrained.zip": { "bytes": 68004951, "sha256": "8a21695ca951ce7983f8a8fee952fadaf5a257313ab9a9b624e8f9047e9a75d9", "claimed_match": true },
+    "2.5gb-model worktree: ncm_platform/config/registry_v32_15b_27experts.json": { "bytes": 11345, "sha256": "c5c1ab8c06465608f6614145e7a5b12dab0e12fc8f21dfec13fd414b21c72a79", "note": "manifest's registry_sha256 'c5c1ab8c06465608' is the correct 16-hex prefix of this full digest" },
+    "dataset eval files (2.5gb-model worktree, ncm_platform/benchmarks/): sha256 16-hex prefixes match manifest": {
+      "eval_v32_wave2_70.jsonl": { "bytes": 60356, "sha256_prefix16": "b71efb0632010498" },
+      "eval_v26_new_specialists_60.jsonl": { "bytes": 22259, "sha256_prefix16": "d478723af9d06d3c" },
+      "eval_specialists_v25.jsonl": { "bytes": 29472, "sha256_prefix16": "d3f3f7be93358420" },
+      "eval_v33_blinded_dag_suite.jsonl": { "bytes": 5311, "sha256_prefix16": "b36e35d3c676a44e" }
+    }
+  },
+  "verification_results": {
+    "EC-01/VC-01": {
+      "status": "PASS",
+      "details": "start-001.json validated against handoff.schema.json (schema_version=1, project_id const, kind=phase_start payload with exactly the required keys, EC/VC id patterns, 40-hex git sha, 64-hex digest). phase_inventory.json P0 entry lists exactly EC-01/EC-02/EC-04 and VC-01/VC-02/VC-04, matching start-001.json. model_sha256 verified firsthand: git cat-file blob 0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea:ncm_platform/docs/engineering_cycle/EngineeringCycle.sysml -> 7481 bytes, sha256 a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c, matching both start-001.json and acknowledgment.json (CRLF working copy 7665 bytes differs only by line endings, as the acknowledgment notes). Benchmark intake manifest provides per-variant status, git provenance (all commits resolve: 93ec5fa, 336e8c6 tag object, 58d99ce, b937bab, b64aef5, 6bf81bc, ca2a7ef, dc284dbf, baseline), registry/dataset hash prefixes (verified against full digests), and 8 evidence artifacts whose SHA-256/bytes all recompute exactly from the 2.5gb-model worktree and the external archive; the 5 raw result files are confirmed protected by .gitignore (ncm_platform/benchmarks/results/) and absent from git, as claimed. Raw artifact contents corroborate all summarized metrics (Gate#3 9/9 checks and per-variant passed counts 95/30/11/9, 100/54/19/16, 100/54/56/48; HE+ ensemble 56.1% / MBPP+ 57.33%; zero_pollution true; 58/58 artifact manifest complete with no missing artifacts)."
+    },
+    "EC-02/VC-02": {
+      "status": "PASS_WITH_FINDINGS",
+      "details": "acknowledgment.json binds event_id P0-start-001, event commit dc284dbf3aed7b71cd4d9d77f14d15cf6e0af007 (verified to exist and to contain start-001.json as blob fa119a9385ee11bc4739a8108ea558bacdcb1c21), event_blob_sha256 bb7a957b8d304e931ccad0c0c9dc2b800ece7a60a5a7f17a48178b42d6848b40 (recomputed from the committed LF blob: exact match), baseline_git_sha, model_sha256 (verified), attempt 1, run_id, branch codex/ncm-engineering-cycle, and write scope limited to ncm_platform/workflow/evidence/P0/**. Status is honestly recorded as accepted_local_intake_pending_external_workflow_receipt; no external bot receipt exists on this checkout and that gap is explicitly disclosed as OPEN-P0-VC02. Per handoff_protocol.md an absent external workflow acknowledgment leaves the start pending, so VC-02 remains open for Architect acceptance, but the local receipt itself is internally consistent and cryptographically verified."
+    },
+    "EC-04/VC-04": {
+      "status": "PASS_WITH_FINDINGS",
+      "details": "measurement_inventory_and_findings.json traces EC-01/VC-01, EC-02/VC-02, EC-04/VC-04 to concrete evidence paths and honestly discloses open items (OPEN-P0-VC02, OPEN-P0-SIGNOFF, OPEN-P0-CONTAINMENT, OPEN-P2-BLIND-EVAL) with severities. Its packet_file_checksums recompute exactly (acknowledgment 1482/5bdf8012..., benchmark_intake_manifest 10073/870e5b72..., stress_mismatch_characterization 4353/632d7885...) and README.md adds measurement_inventory 4772/17551714... (recomputed match). stress_mismatch_characterization.json documents the 4adfcd5 permissive-check defect, the fix at b937bab, and a rerun disposition table; remediation verified firsthand in the 2.5gb-model worktree (OrchestratorStepResult.executed_expert at mixture_orchestrator.py lines 55/802-803; stress_concurrent_runtime.py validates expected_step_experts coverage, per-step executed_expert parity -> wrong_adapter, and plan_valid/success/step status -> outcome_failed). Raw stress report confirms the rerun: 1000/1000 OK, total_wrong_adapter=0, total_outcome_failures=0, peak_cuda_reserved_gib=2.1719, stages concurrency 1/2/4. Blinded DAG 8/8 (e2e 5/5, blocking 3/3, DAG-003 review_verdict=PASS), wave2 56/70 assisted and 48/70 blind with router_accuracy 1.0, and Gate4/5 signoff VERDICT=PASS (1.9933 GB, 29 OpenAI models, AST 1.0, logic 28/30, 130 stress calls, leakage 0) all confirmed in the raw protected artifacts."
+    }
+  },
+  "findings": [
+    {
+      "id": "QA-P0-01",
+      "severity": "major",
+      "status": "open",
+      "description": "External Software Engineering Workflow bot receipt for P0-start-001 has not been issued on codex/ncm-engineering-cycle on this checkout; per handoff_protocol.md the start remains pending until that acknowledgment is durable. Disclosed by the packet as OPEN-P0-VC02.",
+      "evidence": "acknowledgment.json acknowledged_status=accepted_local_intake_pending_external_workflow_receipt; measurement_inventory_and_findings.json open item OPEN-P0-VC02; git branch -a shows no workflow-run receipt commits beyond ae0378e."
+    },
+    {
+      "id": "QA-P0-02",
+      "severity": "major",
+      "status": "open",
+      "description": "Independent QA/QC and Workflow Auditor receipts (qa_evidence_sha256 / audit_evidence_sha256) are still required before the Architect can issue phase_acceptance for P0. This report supplies the QA/QC-side verification; the independent audit receipt remains outstanding. Disclosed as OPEN-P0-SIGNOFF.",
+      "evidence": "measurement_inventory_and_findings.json open item OPEN-P0-SIGNOFF; no phase_acceptance event exists under ncm_platform/workflow/handoffs/inbox/."
+    },
+    {
+      "id": "QA-P0-03",
+      "severity": "minor",
+      "status": "open",
+      "description": "Non-loopback verifier containment (isolated workers + pinned tsc --noEmit) remains open before any shared/multi-user hosting; runtime is trusted-loopback only. Disclosed as OPEN-P0-CONTAINMENT.",
+      "evidence": "measurement_inventory_and_findings.json open item OPEN-P0-CONTAINMENT."
+    },
+    {
+      "id": "QA-P0-04",
+      "severity": "observation",
+      "status": "open",
+      "description": "Independent 120-case blind Architect evaluation and specialist-group ablation are deferred to P2 by design, consistent with phase_inventory.json (EC-04/VC-04 P2 scope). Disclosed as OPEN-P2-BLIND-EVAL.",
+      "evidence": "phase_inventory.json P2 entry (EC-04, VC-04); measurement_inventory_and_findings.json OPEN-P2-BLIND-EVAL."
+    },
+    {
+      "id": "QA-P0-05",
+      "severity": "observation",
+      "status": "closed",
+      "description": "Manifest records registry paths as 'config\\registry_*.json' (backslash, repo-root-relative) while the actual git path is ncm_platform/config/registry_*.json; the strings mirror the provenance recorded inside the raw benchmark reports. registry_sha256 and dataset_sha256s are 16-hex truncated prefixes, not full SHA-256; each was verified as the exact prefix of the full recomputed digest (registry_v32_15b_27experts.json full sha256 c5c1ab8c06465608f6614145e7a5b12dab0e12fc8f21dfec13fd414b21c72a79).",
+      "evidence": "Recomputed digests of ncm_platform/config/registry_v32_15b_27experts.json and the 4 eval_*.jsonl files in the 2.5gb-model worktree; raw report provenance blocks."
+    },
+    {
+      "id": "QA-P0-06",
+      "severity": "observation",
+      "status": "closed",
+      "description": "git_provenance records '2.5gb-model' as 93ec5fa (closeout commit contained in the branch; local branch tip is b7d2aa840b4a080602ca2f46ee95c62b6e7dd07a), and rerun table 'prior_commit' 19ccab5 is actually an annotated tag object peeling to commit 96b8acdefe35eff5c64e497cc7af69678fb6dce4. No integrity impact; all objects resolve.",
+      "evidence": "git cat-file -t 19ccab5 -> tag; git rev-parse v3.2.1-ref -> 336e8c6 (tag) -> 58d99ce; git merge-base --is-ancestor 93ec5fa 2.5gb-model -> true."
+    },
+    {
+      "id": "QA-P0-07",
+      "severity": "observation",
+      "status": "closed",
+      "description": "Claimed SHA-256/bytes for the two git-tracked qaqc reports match the CRLF working-tree copies in the 2.5gb-model worktree (2910/1d77f3da..., 15909/e45f0bce...), not the LF git blobs on 2.5gb-model (2789/29156a41..., 15600/dcb3044f...). Difference is line endings only (core.autocrlf=true), consistent with the acknowledgment's CRLF note; no content discrepancy.",
+      "evidence": "Recomputed sha256 of working copies and of git cat-file blob 2.5gb-model:ncm_platform/qaqc/reports/{gate4_gate5_signoff_report.json,v321_artifact_manifest.json}."
+    }
+  ],
+  "blocking_findings": [],
+  "open_findings": ["QA-P0-01", "QA-P0-02", "QA-P0-03", "QA-P0-04"],
+  "write_scope_compliance": true
+}
