@@ -1,6 +1,19 @@
-# NCM Platform — Project Implementation, Scope Evolution & Completion Tracker (`2026-12-04`, `v3.1.0`)
+# NCM Platform — Project Implementation, Scope Evolution & Completion Tracker (`2026-12-08`, `v3.2.1`)
 
-## 1. Current Reference Checkpoint (`v3.1.0`: `Qwen2.5-Coder-1.5B-Instruct` 4-bit NF4 + `20` LoRA Specialists @ `1.7525 GB`)
+## 1. Current Promoted Reference Checkpoint (`v3.2.1-ref`: `Qwen2.5-Coder-1.5B-Instruct` 4-bit NF4 + `27` LoRA Specialists @ `1.9933 GB`)
+- **Active Branch / Tag:** `2.5gb-model` (tagged `v3.2.1-ref`), `68/68` `pytest` passing offline, `zero_pollution: true`, strict SHA-256 artifact manifest verified (`scripts/verify_artifacts_manifest.py`).
+- **Quantized Multi-Adapter Pool (`config/registry_v32_15b_27experts.json`):** `Qwen2.5-Coder-1.5B-Instruct` in `bitsandbytes` 4-bit NF4 double-quant + **27 rank-16 BF16 PEFT LoRA adapters** occupying **`1.9933 GB` total VRAM** (`0.0738 GB` amortized/specialist, leaving `~0.51 GB` headroom under the `2.50 GB` ceiling), paired with the self-standing `MixtureOfSpecialistsOrchestrator` (`/v1/ncm/orchestrate`).
+- **Gate #2 Concurrent Stress (`benchmarks/results/v321_concurrent_stress_report.json`):** **`PASS`** (`1,000/1,000` mixed requests at concurrency `1/2/4`, `0` 4xx, `0` 5xx, `0` wrong-adapter, peak CUDA reserved `2.1719 GiB <= 2.50 GiB`, `zero_pollution: true`).
+- **Gate #3 Matched Suite (`benchmarks/results/v321_gate3_matched_comparison.md`, `seed=3200`, `git_commit=b64aef5`, `26,702.81s`):** **`PASS (9/9 checks)`** across `Compact-14` (`1.3791 GB`), `Expanded-20` (`1.7525 GB`), and `Preview-27` (`1.9933 GB`):
+  - `Existing-100` (`eval_specialists_v25.jsonl`): **`100.0%` (`100/100`)**
+  - `Wave-1 New-Specialists 60` (`eval_v26_new_specialists_60.jsonl`): **`90.0%` (`54/60`)** (`api_schema_contracts`, `bugfix_diff_patch`, `devops_config_yaml` = `10/10`; `structured_data_extract` = `9/10`; `shell_cli_ops` = `8/10`; `security_sast_hardening` = `7/10`)
+  - `Wave-2 70` (`eval_v32_wave2_70.jsonl`): **`80.0%` (`56/70`)** assisted (`+37` vs 20-exp `19/70`, paired `38` wins / `1` loss) and **`68.6%` (`48/70`)** blind (`+32` vs 20-exp `16/70`, paired `40` wins / `8` losses)
+  - `EvalPlus HumanEval / HE+` (`164`, zero-leak): **`60.37% / 56.10%`** (`-0.61 pp` vs 20-exp `56.71%`)
+  - `EvalPlus MBPP / MBPP+` (`150`, zero-leak): **`69.33% / 57.33%`** (`0.0 pp` vs 20-exp `57.33%`)
+  - `Blinded DAG Integration Suite` (`eval_v33_blinded_dag_suite.jsonl`): **`8/8` (`100.0%`, `e2e=5/5`, `blocking=3/3`)**
+  - **Live Real-World Demos:** `demos/run_microgrid_work_demo.py` (**7/7**, `88.1%` frontier offload) & `demos/run_mcp_polyglot_demo.py` (**5/5**, `ncm-platform-mcp v3.2.0`) verified on all 3 variants.
+
+### Historical `v3.1.0` Reference Checkpoint (`Qwen2.5-Coder-1.5B-Instruct` 4-bit NF4 + `20` LoRA Specialists @ `1.7525 GB`)
 - **Active Branch / Tag:** `2.5gb-model` (tagged `v3.1.0-ref`), `35/35` `pytest` passing offline, `zero_pollution: true` across full `32,066.5s` validation ([v310_full_reference_validation.json](benchmarks/results/v310_full_reference_validation.json)).
 - **Quantized Multi-Adapter Pool (`config/registry_v31_15b_20experts.json`):** `Qwen2.5-Coder-1.5B-Instruct` in `bitsandbytes` 4-bit NF4 double-quant + **20 rank-16 BF16 PEFT LoRA adapters** occupying **`1.7525 GB` total VRAM** (`0.0876 GB` amortized/specialist, leaving `~0.75 GB` headroom under the `2.50 GB` ceiling).
 - **Gate 1 + Gate 4/5 Production Sign-Off:** **`VERDICT: PASS`** (`memory_gb = 1.7525 <= 2.50`, `130` stress calls, `0` 5xx, `leakage_count = 0`, `48/48` multi-domain `100%`, `core_mbpp25 = 72.0%`, `fim_infill = 12/15`, `logic_reasoner_30 = 93.33%`, `22` OpenAI models, live MCP bridge OK).
