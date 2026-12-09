@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P0",
+  "event_id": "P0-start-001",
+  "generated_at": "2026-12-09T03:09:19Z",
+  "requirement_trace": [
+    {
+      "requirement_id": "EC-01",
+      "verification_id": "VC-01",
+      "status": "local_evidence_assembled_pending_independent_review",
+      "evidence_paths": [
+        "ncm_platform/docs/engineering_cycle/phase_inventory.json",
+        "ncm_platform/docs/engineering_cycle/EngineeringCycle.sysml",
+        "ncm_platform/workflow/evidence/P0/benchmark_intake_manifest.json"
+      ],
+      "notes": "Baseline commit 0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea and model_sha256 verified against Git LF blob."
+    },
+    {
+      "requirement_id": "EC-02",
+      "verification_id": "VC-02",
+      "status": "local_intake_acknowledged_pending_external_workflow_receipt",
+      "evidence_paths": [
+        "ncm_platform/workflow/handoffs/inbox/P0/start-001.json",
+        "ncm_platform/workflow/evidence/P0/acknowledgment.json"
+      ],
+      "notes": "Local intake receipt published; automated external workflow bot receipt remains pending."
+    },
+    {
+      "requirement_id": "EC-04",
+      "verification_id": "VC-04",
+      "status": "verified_on_2.5gb-model_pending_independent_qa_audit",
+      "evidence_paths": [
+        "ncm_platform/workflow/evidence/P0/benchmark_intake_manifest.json",
+        "ncm_platform/workflow/evidence/P0/stress_mismatch_characterization.json"
+      ],
+      "notes": "Gate #3 (9/9), Blinded DAG (8/8), tightened Gate #2 (1000/1000), and Gate 4/5 signoff (PASS) assembled with SHA-256 provenance."
+    }
+  ],
+  "verified_items": [
+    "model_sha256 verified against baseline Git LF blob (a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c).",
+    "2.5gb-model promotion checkpoint tagged v3.2.1-ref (58d99ce9abd4eeab936d3b31df049a233bfa6644) and closeout at 93ec5fa16d34b73ffc57f7ce9ded0dc520064e29.",
+    "Gate #3 matched suite passed 9/9 checks on commit b64aef53ce71ecd763cc26244321dd5cd5d8516a (Existing-100=100/100, Wave1-60=54/60, Wave2-70=56/70 assisted / 48/70 blind, Blinded DAG=8/8, HE+=56.1%, MBPP+=57.33%, zero_pollution=true).",
+    "Tightened Gate #2 concurrent stress passed 1000/1000 on commit b937bab348a0c76623edd6b72e9d79983dc94e4e with per-step executed_expert identity parity, total_outcome_failures=0, peak CUDA reserved=2.1719 GiB, and zero_pollution=true.",
+    "Gate 4/5 production signoff refreshed on 27-expert registry (VERDICT: PASS, 1.9933 GB, 29 OpenAI models, 100% AST) and 58-artifact manifest verified complete.",
+    "Offline CPU CI workflow (.github/workflows/ci-cpu.yml) and offline pytest fixes backported to compact main (6bf81bc, 29/29 pytest) and 2.5gb-model (68/68 pytest)."
+  ],
+  "open_items_for_architect_qa_auditor": [
+    {
+      "id": "OPEN-P0-VC02",
+      "severity": "blocking_for_vc02",
+      "description": "External Software Engineering Workflow bot receipt has not yet been issued by an automated GitHub/external receiver for P0-start-001."
+    },
+    {
+      "id": "OPEN-P0-SIGNOFF",
+      "severity": "blocking_for_p0_acceptance",
+      "description": "Independent QA/QC and Workflow Auditor must review this P0 packet and publish independent qa_evidence_sha256 and audit_evidence_sha256 before the Architect issues phase_acceptance."
+    },
+    {
+      "id": "OPEN-P0-CONTAINMENT",
+      "severity": "blocking_before_shared_hosting",
+      "description": "P0 non-loopback verifier containment (isolated workers + pinned tsc --noEmit) remains open prior to any shared/multi-user deployment; runtime remains trusted-loopback only."
+    },
+    {
+      "id": "OPEN-P2-BLIND-EVAL",
+      "severity": "deferred_to_p2",
+      "description": "Independent 120-case blind Architect evaluation suite and specialist-group ablation remain scoped to P2 per phase_inventory.json."
+    }
+  ],
+  "packet_file_checksums": {
+    "acknowledgment.json": {
+      "path": "ncm_platform/workflow/evidence/P0/acknowledgment.json",
+      "tracked_in_git": true,
+      "bytes": 1482,
+      "sha256": "5bdf80121c351eb20392ddecbfa7117eca2f8e1ceb2b9259d013e46c90433680"
+    },
+    "benchmark_intake_manifest.json": {
+      "path": "ncm_platform/workflow/evidence/P0/benchmark_intake_manifest.json",
+      "tracked_in_git": true,
+      "bytes": 10073,
+      "sha256": "870e5b72c474f744f9c2b92781589f22f0beac82cce7485a4c8a85bf8ed1ace4"
+    },
+    "stress_mismatch_characterization.json": {
+      "path": "ncm_platform/workflow/evidence/P0/stress_mismatch_characterization.json",
+      "tracked_in_git": true,
+      "bytes": 4353,
+      "sha256": "632d788585cdd7b528f923c6ba814b1f24c1edc87378210cd9b90d152c0e684f"
+    }
+  }
+}

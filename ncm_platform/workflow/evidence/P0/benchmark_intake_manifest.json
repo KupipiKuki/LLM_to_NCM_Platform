@@ -1,0 +1,332 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P0",
+  "event_id": "P0-start-001",
+  "generated_at": "2026-12-09T03:09:19Z",
+  "git_provenance": {
+    "2.5gb-model": "93ec5fa16d34b73ffc57f7ce9ded0dc520064e29",
+    "v3.2.1-ref_tag_object": "336e8c6e422c952ebf353bb1b2a0406488615e95",
+    "v3.2.1-ref_commit": "58d99ce9abd4eeab936d3b31df049a233bfa6644",
+    "b937bab": "b937bab348a0c76623edd6b72e9d79983dc94e4e",
+    "b64aef5": "b64aef53ce71ecd763cc26244321dd5cd5d8516a",
+    "main": "6bf81bc6a5949a35b2758cc2eab70f04466d7ff9",
+    "codex/ncm-engineering-cycle": "ca2a7ef26b745fd59c73eb98223d309716ee6b45",
+    "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+    "p0_start_event_commit": "dc284dbf3aed7b71cd4d9d77f14d15cf6e0af007"
+  },
+  "artifact_manifest_summary": {
+    "registry": "config\\registry_v32_15b_27experts.json",
+    "complete": true,
+    "artifact_count": 58,
+    "missing_artifacts": []
+  },
+  "gate3_matched_summary": {
+    "provenance": {
+      "git_commit": "b64aef5",
+      "registry": "config\\registry_v32_15b_27experts.json",
+      "registry_sha256": "c5c1ab8c06465608",
+      "dataset_sha256s": {
+        "eval_v32_wave2_70.jsonl": "b71efb0632010498",
+        "eval_v26_new_specialists_60.jsonl": "d478723af9d06d3c",
+        "eval_specialists_v25.jsonl": "d3f3f7be93358420",
+        "eval_v33_blinded_dag_suite.jsonl": "b36e35d3c676a44e"
+      },
+      "python_version": "3.12.14",
+      "torch_version": "2.11.0+cu128",
+      "peft_version": "0.22.0",
+      "seed": 3200
+    },
+    "total_wall_s": 26702.81,
+    "telemetry_isolation": {
+      "pre": {
+        "ncm_knowledge.db": 0
+      },
+      "post": {
+        "ncm_knowledge.db": 0
+      },
+      "zero_pollution": true
+    },
+    "gate3_verdict": {
+      "gate3_passed": true,
+      "checks": {
+        "existing_100_ge_97": true,
+        "wave1_60_ge_54": true,
+        "wave2_70_assisted_lift": true,
+        "wave2_70_blind_lift": true,
+        "humaneval_plus_regression_le_2pp": true,
+        "mbpp_plus_regression_le_2pp": true,
+        "blinded_dag_all_passed": true,
+        "vram_within_caps": true,
+        "zero_pollution": true
+      },
+      "deltas_vs_20exp": {
+        "humaneval_plus_pp": -0.61,
+        "mbpp_plus_pp": 0.0,
+        "wave2_assisted_tasks": 37,
+        "wave2_blind_tasks": 32,
+        "paired_wave2_assisted": {
+          "wins": 38,
+          "losses": 1,
+          "both_pass": 18,
+          "both_fail": 13,
+          "net_gain": 37
+        },
+        "paired_wave2_blind": {
+          "wins": 40,
+          "losses": 8,
+          "both_pass": 8,
+          "both_fail": 14,
+          "net_gain": 32
+        }
+      }
+    },
+    "variants": [
+      {
+        "label": "compact_14_experts",
+        "registry": "config\\registry.json",
+        "expert_count": 14,
+        "memory_gb": 1.3791,
+        "vram_cap_gb": 1.5,
+        "amortized_vram_gb": 0.0985,
+        "existing_100": {
+          "passed": 95,
+          "tasks": 100
+        },
+        "wave1_new_60": {
+          "passed": 30,
+          "tasks": 60
+        },
+        "wave2_70_assisted": {
+          "passed": 11,
+          "tasks": 70
+        },
+        "wave2_70_blind": {
+          "passed": 9,
+          "tasks": 70
+        },
+        "humaneval_164_ensemble": {
+          "base_pct": 59.15,
+          "plus_pct": 56.1,
+          "median_latency_ms": 17139.4
+        },
+        "mbpp_150_ensemble": {
+          "base_pct": 56.67,
+          "plus_pct": 45.33,
+          "median_latency_ms": 12951.35
+        },
+        "blinded_dag_suite": null
+      },
+      {
+        "label": "expanded_20_experts",
+        "registry": "config\\registry_v31_15b_20experts.json",
+        "expert_count": 20,
+        "memory_gb": 1.7525,
+        "vram_cap_gb": 2.5,
+        "amortized_vram_gb": 0.0876,
+        "existing_100": {
+          "passed": 100,
+          "tasks": 100
+        },
+        "wave1_new_60": {
+          "passed": 54,
+          "tasks": 60
+        },
+        "wave2_70_assisted": {
+          "passed": 19,
+          "tasks": 70
+        },
+        "wave2_70_blind": {
+          "passed": 16,
+          "tasks": 70
+        },
+        "humaneval_164_ensemble": {
+          "base_pct": 60.98,
+          "plus_pct": 56.71,
+          "median_latency_ms": 9814.9
+        },
+        "mbpp_150_ensemble": {
+          "base_pct": 69.33,
+          "plus_pct": 57.33,
+          "median_latency_ms": 11409.47
+        },
+        "blinded_dag_suite": null
+      },
+      {
+        "label": "preview_27_experts",
+        "registry": "config\\registry_v32_15b_27experts.json",
+        "expert_count": 27,
+        "memory_gb": 1.9933,
+        "vram_cap_gb": 2.5,
+        "amortized_vram_gb": 0.0738,
+        "existing_100": {
+          "passed": 100,
+          "tasks": 100
+        },
+        "wave1_new_60": {
+          "passed": 54,
+          "tasks": 60
+        },
+        "wave2_70_assisted": {
+          "passed": 56,
+          "tasks": 70
+        },
+        "wave2_70_blind": {
+          "passed": 48,
+          "tasks": 70
+        },
+        "humaneval_164_ensemble": {
+          "base_pct": 60.37,
+          "plus_pct": 56.1,
+          "median_latency_ms": 10001.55
+        },
+        "mbpp_150_ensemble": {
+          "base_pct": 69.33,
+          "plus_pct": 57.33,
+          "median_latency_ms": 11652.05
+        },
+        "blinded_dag_suite": {
+          "passed": 8,
+          "tasks": 8,
+          "end_to_end_passed": 5,
+          "blocking_passed": 3
+        }
+      }
+    ]
+  },
+  "gate2_stress_summary": {
+    "provenance": {
+      "git_commit": "b937bab",
+      "registry": "config\\registry_v32_15b_27experts.json",
+      "registry_sha256": "c5c1ab8c06465608",
+      "dataset_sha256s": {},
+      "python_version": "3.12.14",
+      "torch_version": "2.11.0+cu128",
+      "peft_version": "0.22.0",
+      "seed": 3200
+    },
+    "gate_passed": true,
+    "total_requests": 1000,
+    "total_ok": 1000,
+    "total_4xx": 0,
+    "total_5xx": 0,
+    "total_non_200": 0,
+    "total_wrong_adapter": 0,
+    "total_outcome_failures": 0,
+    "peak_memory_gib": 1.9933,
+    "peak_cuda_allocated_gib": 2.1062,
+    "peak_cuda_reserved_gib": 2.1719,
+    "telemetry_isolation": {
+      "pre": {
+        "ncm_knowledge.db": 0
+      },
+      "post": {
+        "ncm_knowledge.db": 0
+      },
+      "zero_pollution": true
+    }
+  },
+  "gate4_5_signoff_summary": {
+    "verdict": "PASS",
+    "memory_gb_before": 1.9933,
+    "memory_gb_after": 1.9933,
+    "max_vram_gb": 2.5,
+    "leakage_audit": {
+      "leakage_count": 0,
+      "leaking_files": []
+    },
+    "gate4_runtime_hardening": {
+      "stress_calls": 130,
+      "daemon_5xx_errors": 0,
+      "http_404_ok": true,
+      "http_422_ok": true,
+      "sandbox_containment_ok": true
+    },
+    "openai_compatibility": {
+      "all_ok": true,
+      "model_count": 29,
+      "logprobs_mc_accuracy": 1.0,
+      "chat_natural_code_passed": true
+    },
+    "logic_reasoner_30": {
+      "tasks": 30,
+      "ast_valid": 30,
+      "passed": 28,
+      "pass_rate": 0.9333,
+      "median_latency_ms": 3857.91
+    },
+    "overall_benchmark_ast_rate": 1.0
+  },
+  "blinded_dag_eval_summary": {
+    "passed": 8,
+    "tasks": 8,
+    "end_to_end_passed": 5,
+    "blocking_passed": 3,
+    "memory_gb": 1.9933,
+    "telemetry_isolation": {
+      "pre": {
+        "ncm_knowledge.db": 0
+      },
+      "post": {
+        "ncm_knowledge.db": 0
+      },
+      "zero_pollution": true
+    }
+  },
+  "wave2_fast_summary": {
+    "assisted_passed": 56,
+    "blind_passed": 48,
+    "tasks": 70,
+    "router_accuracy": 1.0
+  },
+  "evidence_artifacts": [
+    {
+      "path": "ncm_platform/benchmarks/results/v321_gate3_matched_comparison.json (branch 2.5gb-model, gitignored protected raw)",
+      "tracked_in_git": false,
+      "bytes": 336975,
+      "sha256": "f24274fb44b2a81821dbb9821f335fe65a79093b85fe7a301c11f9f863260fdc"
+    },
+    {
+      "path": "ncm_platform/benchmarks/results/v321_gate3_matched_comparison.md (branch 2.5gb-model, gitignored protected raw)",
+      "tracked_in_git": false,
+      "bytes": 2690,
+      "sha256": "8f5adcd252962ab6e26262666515f921efbd59d3e9f23d29511bfbd0b310442e"
+    },
+    {
+      "path": "ncm_platform/benchmarks/results/v321_concurrent_stress_report.json (branch 2.5gb-model, gitignored protected raw)",
+      "tracked_in_git": false,
+      "bytes": 2402,
+      "sha256": "1f273f9b9101b0e6dc311c27e19933588f2d4f74efe7060fc5f2d7e7e142d4d1"
+    },
+    {
+      "path": "ncm_platform/benchmarks/results/v321_blinded_dag_eval.json (branch 2.5gb-model, gitignored protected raw)",
+      "tracked_in_git": false,
+      "bytes": 16434,
+      "sha256": "a6877bb2bb12669164b8cfbf30414eb956151a57b767957d6829875db142f60b"
+    },
+    {
+      "path": "ncm_platform/benchmarks/results/v321_wave2_fast_eval.json (branch 2.5gb-model, gitignored protected raw)",
+      "tracked_in_git": false,
+      "bytes": 3883,
+      "sha256": "3f87ddcb88156e93cb52eef8823a5e9324a123c9a3134757525c1dd3c54a0f01"
+    },
+    {
+      "path": "ncm_platform/qaqc/reports/gate4_gate5_signoff_report.json (branch 2.5gb-model, tracked)",
+      "tracked_in_git": true,
+      "bytes": 2910,
+      "sha256": "1d77f3da0a74ae64d014a74082aa946bf72ea9ee0983f6369efcbbcaff0df914"
+    },
+    {
+      "path": "ncm_platform/qaqc/reports/v321_artifact_manifest.json (branch 2.5gb-model, tracked)",
+      "tracked_in_git": true,
+      "bytes": 15909,
+      "sha256": "e45f0bce918a1e60e1c75a0cc960f9a8612381db236f29284a270551aecb3710"
+    },
+    {
+      "path": "external_local_archive:code_review_critique_v321_retrained.zip (untracked local adapter backup)",
+      "tracked_in_git": false,
+      "bytes": 68004951,
+      "sha256": "8a21695ca951ce7983f8a8fee952fadaf5a257313ab9a9b624e8f9047e9a75d9"
+    }
+  ]
+}
