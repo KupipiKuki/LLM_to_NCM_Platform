@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P0-acceptance-001",
+  "kind": "phase_acceptance",
+  "phase_id": "P0",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-09T10:11:37Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-01",
+    "EC-02",
+    "EC-04"
+  ],
+  "verification_ids": [
+    "VC-01",
+    "VC-02",
+    "VC-04"
+  ],
+  "payload": {
+    "summary": "Architect accepts P0 candidate commit 55d02f364bbd88bac65f2f070f6e9be085ea7964 based on verified benchmark intake, stress-mismatch characterization, independent QA/QC (ncm-qaqc on mistral/mistral-large-4, PASS_WITH_FINDINGS, 0 blocking) and Workflow/SysML Audit (ncm-auditor on alibaba-token-plan/qwen3.8-flash, PASS_WITH_FINDINGS, 0 blocking). evidence_sha256 pins the canonical LF Git blob of ncm_platform/workflow/evidence/P0/measurement_inventory_and_findings.json at 55d02f364bbd88bac65f2f070f6e9be085ea7964. Bootstrap waiver granted for OPEN-P0-VC02 (automated workflow receiver/bot receipt), which is explicitly carried into P1 VC-02 exit controls; OPEN-P0-CONTAINMENT remains tracked before shared hosting and OPEN-P2-BLIND-EVAL remains scoped to P2.",
+    "candidate_git_sha": "55d02f364bbd88bac65f2f070f6e9be085ea7964",
+    "evidence_sha256": "53c08a23e8add69c4c29b65e65599af3f7bfa87ca711dafcdff425f14c866384",
+    "qa_evidence_sha256": "a26194307e9b4277b194daeab69a488de9ce5b8410bcaa48e894ee4a5cff2680",
+    "audit_evidence_sha256": "858c2183bd900e7581ef80e640a2413cfeec18d6b98b3ea0d0cc5a46aeeca9c1"
+  }
+}
