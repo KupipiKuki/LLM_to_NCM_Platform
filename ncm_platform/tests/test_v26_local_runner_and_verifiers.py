@@ -191,6 +191,11 @@ def test_local_validation_runner_and_ab_registries(tmp_path: Path) -> None:
     db = tmp_path / "ncm_knowledge.db"
     conn = sqlite3.connect(str(db))
     conn.execute("CREATE TABLE invocations (id INTEGER PRIMARY KEY)")
+    conn.commit()
+    conn.close()
+    assert verify_zero_pollution({}, tmp_path)["zero_pollution"] is True
+
+    conn = sqlite3.connect(str(db))
     conn.execute("INSERT INTO invocations VALUES (1)")
     conn.commit()
     conn.close()

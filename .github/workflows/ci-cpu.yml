@@ -1,0 +1,31 @@
+name: Offline CPU Tests
+
+on:
+  push:
+    branches: [main, 2.5gb-model]
+  pull_request:
+    branches: [main, 2.5gb-model]
+
+jobs:
+  cpu-pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Create venv and install offline CPU test dependencies
+        working-directory: ncm_platform
+        run: |
+          uv venv .venv --python 3.12
+          uv pip install --python .venv/bin/python torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install --python .venv/bin/python -e ".[dev]" "datasets>=2.20.0" --no-build-isolation
+
+      - name: Run offline pytest suite
+        working-directory: ncm_platform
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: .venv/bin/python -m pytest -q

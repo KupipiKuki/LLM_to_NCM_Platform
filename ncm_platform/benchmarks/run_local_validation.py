@@ -79,7 +79,8 @@ def snapshot_db_invocations(root_dir: Path = ROOT_DIR) -> Dict[str, int]:
 
 def verify_zero_pollution(pre: Dict[str, int], root_dir: Path = ROOT_DIR) -> Dict[str, Any]:
     post = snapshot_db_invocations(root_dir)
-    ok = post == pre
+    all_keys = set(pre.keys()) | set(post.keys())
+    ok = all(v >= 0 for v in post.values()) and all(post.get(k, 0) == pre.get(k, 0) for k in all_keys)
     out = {"pre": pre, "post": post, "zero_pollution": ok}
     if not ok:
         raise RuntimeError(f"Telemetry DB pollution detected! pre={pre}, post={post}")

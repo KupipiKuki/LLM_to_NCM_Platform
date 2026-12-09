@@ -10,7 +10,7 @@ import json
 import math
 import random
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import torch
 from torch.utils.data import DataLoader, Dataset
@@ -127,6 +127,14 @@ def train_lora_specialist(
     use_bf16 = device.startswith("cuda") and torch.cuda.is_bf16_supported()
     dtype = torch.bfloat16 if use_bf16 else torch.float32
     quant_mode = str(quantization or "none").strip().lower()
+    extra_load_kwargs: Dict[str, Any] = {}
+    try:
+        from transformers import PreTrainedModel
+
+        if hasattr(PreTrainedModel, "set_use_kernels"):
+            extra_load_kwargs["use_kernels"] = False
+    except Exception:
+        pass
     if quant_mode in ("4bit", "8bit"):
         from transformers import BitsAndBytesConfig
         from peft import prepare_model_for_kbit_training
@@ -146,10 +154,11 @@ def train_lora_specialist(
             quantization_config=bnb_cfg,
             device_map={"": device},
             trust_remote_code=False,
+            **extra_load_kwargs,
         )
         model = prepare_model_for_kbit_training(model)
     else:
-        model = AutoModelForCausalLM.from_pretrained(base_model, dtype=dtype, trust_remote_code=False)
+        model = AutoModelForCausalLM.from_pretrained(base_model, dtype=dtype, trust_remote_code=False, **extra_load_kwargs)
     model.config.use_cache = False
 
     resumed_from_existing = False

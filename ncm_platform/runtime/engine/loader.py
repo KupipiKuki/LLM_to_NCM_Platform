@@ -130,7 +130,14 @@ class NCMModelRegistry:
         use_bf16 = self.device.startswith("cuda") and torch.cuda.is_bf16_supported()
         dtype = torch.bfloat16 if use_bf16 else (torch.float16 if self.device.startswith("cuda") else torch.float32)
         quant_mode = str(pool_cfg.get("quantization", "none")).strip().lower()
-        load_kwargs = {"trust_remote_code": False}
+        load_kwargs: Dict[str, Any] = {"trust_remote_code": False}
+        try:
+            from transformers import PreTrainedModel
+
+            if hasattr(PreTrainedModel, "set_use_kernels"):
+                load_kwargs["use_kernels"] = False
+        except Exception:
+            pass
         if quant_mode in ("4bit", "8bit"):
             try:
                 from transformers import BitsAndBytesConfig
