@@ -40,7 +40,7 @@ ncm-kb = "runtime.telemetry.knowledge_db:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["data_pipeline*", "runtime*", "training*", "qaqc*", "demos*", "benchmarks*"]
+include = ["data_pipeline*", "runtime*", "training*", "qaqc*", "demos*", "benchmarks*", "workflow*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
