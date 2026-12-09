@@ -128,7 +128,12 @@ def _build_workload(loaded_experts: set[str]) -> List[Dict[str, Any]]:
             "kind": "orchestrate",
             "endpoint": "/v1/ncm/orchestrate",
             "expected_expert": "orchestrate",
-            "payload": {"goal": "Write a core Python clamp utility, then synthesize pytest unit tests", "num_candidates": 1, "max_retries_per_step": 1},
+            "expected_step_experts": ["core", "unit_test_synth"],
+            "payload": {
+                "goal": "Implement clamp_int(x: int, lo: int, hi: int) -> int in core Python clamping x between lo and hi, then synthesize pytest unit tests",
+                "num_candidates": 2,
+                "max_retries_per_step": 2,
+            },
         })
     return items
 
@@ -157,6 +162,7 @@ def _send_one(
                 "4xx": is_4xx,
                 "5xx": is_5xx,
                 "wrong_adapter": False,
+                "outcome_failed": False,
                 "executed_expert": None,
                 "latency_ms": lat_ms,
                 "error": f"HTTP {status}",
@@ -164,6 +170,7 @@ def _send_one(
 
         body = resp.json()
         wrong_adapter = False
+        outcome_failed = False
         reported: Any = None
         if item["kind"] in ("generate", "infill"):
             reported = body.get("executed_expert")
@@ -178,25 +185,48 @@ def _send_one(
             if steps is None:
                 steps = body.get("steps")
             experts_used = body.get("experts_used")
-            reported = [s.get("expert") for s in steps] if isinstance(steps, list) else None
+            reported = [s.get("executed_expert") for s in steps] if isinstance(steps, list) else None
             has_valid_steps = (
                 isinstance(steps, list)
                 and len(steps) > 0
-                and all(isinstance(s, dict) and isinstance(s.get("expert"), str) and bool(s.get("expert")) for s in steps)
+                and all(
+                    isinstance(s, dict)
+                    and isinstance(s.get("expert"), str)
+                    and bool(s.get("expert"))
+                    and isinstance(s.get("executed_expert"), str)
+                    and s.get("executed_expert") == s.get("expert")
+                    for s in steps
+                )
             )
+            expected_steps = set(item.get("expected_step_experts") or [])
+            has_expected_steps = (not expected_steps) or expected_steps.issubset(set(reported or []))
             has_valid_experts = (experts_used is None) or (isinstance(experts_used, list) and len(experts_used) > 0)
-            if not has_valid_steps or not has_valid_experts:
+            if not has_valid_steps or not has_expected_steps or not has_valid_experts:
                 wrong_adapter = True
+            if (
+                body.get("plan_valid") is not True
+                or body.get("success") is not True
+                or not isinstance(steps, list)
+                or not all(isinstance(s, dict) and s.get("status") == "passed" for s in steps)
+            ):
+                outcome_failed = True
+
+        err_msg: Optional[str] = None
+        if wrong_adapter:
+            err_msg = f"Adapter mismatch: expected={item['expected_expert']} got={reported}"
+        elif outcome_failed:
+            err_msg = f"Orchestrate outcome failed: plan_valid={body.get('plan_valid')} success={body.get('success')}"
 
         return {
-            "ok": not wrong_adapter,
+            "ok": (not wrong_adapter and not outcome_failed),
             "status_code": status,
             "4xx": False,
             "5xx": False,
             "wrong_adapter": wrong_adapter,
+            "outcome_failed": outcome_failed,
             "executed_expert": reported,
             "latency_ms": lat_ms,
-            "error": (f"Adapter mismatch: expected={item['expected_expert']} got={reported}" if wrong_adapter else None),
+            "error": err_msg,
         }
     except Exception as exc:
         return {
@@ -205,6 +235,7 @@ def _send_one(
             "4xx": False,
             "5xx": True,
             "wrong_adapter": False,
+            "outcome_failed": False,
             "executed_expert": None,
             "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
             "error": repr(exc),
@@ -224,6 +255,7 @@ def summarize_stress_results(
     total_5xx = sum(int(s.get("unexpected_5xx", 0)) for s in stages)
     total_non_200 = sum(int(s.get("non_200_count", s.get("unexpected_4xx", 0) + s.get("unexpected_5xx", 0))) for s in stages)
     total_wrong = sum(int(s.get("wrong_adapter_count", 0)) for s in stages)
+    total_outcome_failures = sum(int(s.get("outcome_failure_count", 0)) for s in stages)
 
     startup_mem = float(health_start.get("memory_gib", health_start.get("memory_gb", 0.0)))
     peak_mem = max([startup_mem] + [float(s.get("memory_gib_after", 0.0)) for s in stages])
@@ -234,10 +266,12 @@ def summarize_stress_results(
 
     gate_passed = (
         total_requests > 0
+        and total_ok == total_requests
         and total_non_200 == 0
         and total_4xx == 0
         and total_5xx == 0
         and total_wrong == 0
+        and total_outcome_failures == 0
         and peak_mem <= max_vram_gb
         and peak_cuda_alloc <= max_vram_gb
         and bool(iso.get("zero_pollution"))
@@ -253,6 +287,7 @@ def summarize_stress_results(
         "total_5xx": total_5xx,
         "total_non_200": total_non_200,
         "total_wrong_adapter": total_wrong,
+        "total_outcome_failures": total_outcome_failures,
         "startup_memory_gib": startup_mem,
         "peak_memory_gib": peak_mem,
         "startup_cuda_peak_allocated_gib": startup_cuda_alloc,
@@ -277,6 +312,7 @@ def summarize_stage(
     err_5xx = sum(1 for r in results if r.get("5xx"))
     non_200 = sum(1 for r in results if int(r.get("status_code", 0)) != 200)
     wrong_adapter = sum(1 for r in results if r.get("wrong_adapter"))
+    outcome_failures = sum(1 for r in results if r.get("outcome_failed"))
     errors = [str(r["error"]) for r in results if r.get("error")][:10]
     return {
         "concurrency": conc,
@@ -287,6 +323,7 @@ def summarize_stage(
         "unexpected_5xx": err_5xx,
         "non_200_count": non_200,
         "wrong_adapter_count": wrong_adapter,
+        "outcome_failure_count": outcome_failures,
         "p50_ms": round(statistics.median(latencies), 2) if latencies else 0.0,
         "p95_ms": _percentile(latencies, 95.0),
         "memory_gib_after": float(h_after.get("memory_gib", h_after.get("memory_gb", 0.0))),

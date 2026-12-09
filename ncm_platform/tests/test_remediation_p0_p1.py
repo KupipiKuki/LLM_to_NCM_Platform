@@ -548,20 +548,71 @@ def test_manifest_strict_rejects_incomplete_inventory_and_gate3_profile(tmp_path
     assert g3_bad["gate3_passed"] is False
     assert g3_bad["checks"]["humaneval_plus_regression_le_2pp"] is False
 
-    # Orchestrate stress check reads step_results + experts_used cleanly
+    # Orchestrate stress check enforces per-step executed_expert + separate outcome assertions
     item_orch = {"kind": "orchestrate", "endpoint": "/v1/ncm/orchestrate", "expected_expert": "orchestrate", "payload": {"goal": "x"}}
     res_orch_ok = stress_mod._send_one(
         "http://unused",
         item_orch,
-        post_fn=lambda ep, hdr, pl: httpx.Response(200, json={"step_results": [{"step_id": "s1", "expert": "core"}], "experts_used": ["task_planner_router", "core"]}),
+        post_fn=lambda ep, hdr, pl: httpx.Response(
+            200,
+            json={
+                "plan_valid": True,
+                "success": True,
+                "step_results": [{"step_id": "s1", "expert": "core", "executed_expert": "core", "status": "passed"}],
+                "experts_used": ["task_planner_router", "core"],
+            },
+        ),
     )
-    assert res_orch_ok["ok"] is True and res_orch_ok["wrong_adapter"] is False
+    assert res_orch_ok["ok"] is True and res_orch_ok["wrong_adapter"] is False and res_orch_ok["outcome_failed"] is False
     res_orch_empty = stress_mod._send_one(
         "http://unused",
         item_orch,
-        post_fn=lambda ep, hdr, pl: httpx.Response(200, json={"step_results": [], "experts_used": []}),
+        post_fn=lambda ep, hdr, pl: httpx.Response(200, json={"plan_valid": True, "success": True, "step_results": [], "experts_used": []}),
     )
     assert res_orch_empty["ok"] is False and res_orch_empty["wrong_adapter"] is True
+    res_orch_failed_step = stress_mod._send_one(
+        "http://unused",
+        item_orch,
+        post_fn=lambda ep, hdr, pl: httpx.Response(
+            200,
+            json={
+                "plan_valid": True,
+                "success": False,
+                "step_results": [{"step_id": "s1", "expert": "core", "executed_expert": "core", "status": "failed"}],
+                "experts_used": ["task_planner_router", "core"],
+            },
+        ),
+    )
+    assert res_orch_failed_step["ok"] is False and res_orch_failed_step["wrong_adapter"] is False and res_orch_failed_step["outcome_failed"] is True
+    res_orch_wrong_step_exp = stress_mod._send_one(
+        "http://unused",
+        item_orch,
+        post_fn=lambda ep, hdr, pl: httpx.Response(
+            200,
+            json={
+                "plan_valid": True,
+                "success": True,
+                "step_results": [{"step_id": "s1", "expert": "core", "executed_expert": "sql_analytics", "status": "passed"}],
+                "experts_used": ["task_planner_router", "sql_analytics"],
+            },
+        ),
+    )
+    assert res_orch_wrong_step_exp["ok"] is False and res_orch_wrong_step_exp["wrong_adapter"] is True
+    stage_fail = stress_mod.summarize_stage(
+        1,
+        1,
+        0.1,
+        [res_orch_failed_step],
+        {"memory_gib": 0.1, "cuda_peak_allocated_gib": 0.0, "cuda_peak_reserved_gib": 0.0},
+    )
+    rep_fail = stress_mod.summarize_stress_results(
+        [stage_fail],
+        {"memory_gib": 0.1, "cuda_peak_allocated_gib": 0.0, "cuda_peak_reserved_gib": 0.0},
+        1.5,
+        {"zero_pollution": True},
+        reg_path,
+    )
+    assert rep_fail["gate_passed"] is False and rep_fail["total_outcome_failures"] == 1
 
     # blinded_dag profile & CLI flag registered
     assert val_mod.profile_stage_plan("blinded_dag") == ["pytest", "eval_v33_blinded_dag", "zero_pollution"]

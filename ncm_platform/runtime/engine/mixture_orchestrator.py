@@ -52,6 +52,7 @@ class OrchestratorStepResult:
     status: str = "passed"
     tests_executed: bool = False
     blocked_by: List[str] = field(default_factory=list)
+    executed_expert: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -798,6 +799,13 @@ class MixtureOfSpecialistsOrchestrator:
                     status="passed" if step_ok else "failed",
                     tests_executed=has_intrinsic_checks,
                     blocked_by=[],
+                    executed_expert=(
+                        getattr(best_res, "executed_expert", None)
+                        or getattr(best_res, "branched_to", None)
+                        or eff_expert
+                        if best_res is not None
+                        else None
+                    ),
                 )
             )
 

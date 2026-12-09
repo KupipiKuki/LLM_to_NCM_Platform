@@ -1,0 +1,310 @@
+{
+  "runtime_version": "3.2.0",
+  "registry": "config\\registry_v32_15b_27experts.json",
+  "complete": true,
+  "missing_artifacts": [],
+  "environment": {
+    "python": "3.12.14",
+    "torch": "2.11.0+cu128",
+    "transformers": "5.27.0",
+    "peft": "0.22.0",
+    "yaml": "6.0.4",
+    "bitsandbytes": "0.50.2",
+    "fastapi": "0.165.2",
+    "uvicorn": "0.56.0",
+    "pydantic": "2.14.4",
+    "httpx": "0.29.0"
+  },
+  "artifacts": {
+    "pool:pool_coder_15b:config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\base\\config.json",
+      "bytes": 660,
+      "sha256": "88f9a17863c05fb313515d2ff74b1098e0c35579f99068e32beda00618508ae0"
+    },
+    "pool:pool_coder_15b:tokenizer.json": {
+      "path": "checkpoints\\coder_15b_instruct\\base\\tokenizer.json",
+      "bytes": 7031645,
+      "sha256": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"
+    },
+    "pool:pool_coder_15b:vocab.json": {
+      "path": "checkpoints\\coder_15b_instruct\\base\\vocab.json",
+      "bytes": 2776833,
+      "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+    },
+    "pool:pool_coder_15b:model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\base\\model.safetensors",
+      "bytes": 3087467144,
+      "sha256": "c1b9b30e907950516ba3c646bdf570d8084c25a6410a0cdca80cf04b11bc13a8"
+    },
+    "expert:core:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\core\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "9aa3b4ae6008f7c44c8f3b9459da2dba104219b2fbfc2fb77030284dc719d3a8"
+    },
+    "expert:core:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\core\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "fd51bccdbe06f1b3352b10c9cda9c11df7b99412eebc404eb6a885e184e73195"
+    },
+    "expert:algo_competitive:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\algo_competitive\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "ad222cd337e988580c183a90972d888a39bb71ec6e83e4ba7ac6e5efb8e5e831"
+    },
+    "expert:algo_competitive:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\algo_competitive\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "12c7a8864efd23db8449c41e5d12c3483132fbd80b6d87b53bd92a9648e9f467"
+    },
+    "expert:data:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\data\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "edb55b98ecd06075dbdbbaff60ccff3ae40df7fb246da97bdecf43ae72b26aa4"
+    },
+    "expert:data:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\data\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "6f256ea7fb581d79b585785640aa209679bd234cf2e2644a4d76d0d86059030a"
+    },
+    "expert:scimath:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\scimath\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "886fd6f9e91e4028f9456ef6b060c71419f9164f14e129ab468b57f1c8241495"
+    },
+    "expert:scimath:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\scimath\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "f266aa91edb99ea0349658e1bd799571c54d387ce38cb6aae860278420ef9a12"
+    },
+    "expert:grid:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\grid\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "eacacdbf5c3ae403e22f832ca1258b1ba35d01d13d74c7773fe7d28afa8c2fc5"
+    },
+    "expert:grid:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\grid\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "6377d34fb22a426893e9512c49d21c1fdcbc5a9223d37ce051868a2ce4c76685"
+    },
+    "expert:godot_4_7:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\godot_4_7\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "50d41f5398ea81e6a1cd1152cd4354ff1dbaf719f8fd85825515131db48e4095"
+    },
+    "expert:godot_4_7:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\godot_4_7\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "24a3c9ec5b4bee27ce9e329d47e4b1d5576f1165b97f099717b37a6c2724577f"
+    },
+    "expert:web_ui:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\web_ui\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "19d92452ef74713dd7688abd6ef1ffc4eb8447b9a9c66a1943c4fd12a2946906"
+    },
+    "expert:web_ui:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\web_ui\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "33719a5d1fa2543d023b833d8724458a32049c19ce4b6539e27afa5ca5eee438"
+    },
+    "expert:web_js:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\web_js\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "dbbe0eef2b3b724e4a49528a9fdf7a3285e1ff2415ea1ddebdca631b71827f59"
+    },
+    "expert:web_js:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\web_js\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "f0fb1c7543cb90e740305e6bf1237cc744620a67a823054e82478a5e6ad38071"
+    },
+    "expert:java_core:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\java_core\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "a12e3c376164ed6ca79ec087d40b845d072f92e8e15a13b86c3c524498485e34"
+    },
+    "expert:java_core:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\java_core\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "f19079476bd7d8a79d4bc1350bf72bc4d629e332ccbb3ce24f72809581aab0eb"
+    },
+    "expert:matlab_sim:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\matlab_sim\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "ee37be64f3f15da9c8013ecfda2f5f9c11c36875e5ec9591f74b0887a3c85d30"
+    },
+    "expert:matlab_sim:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\matlab_sim\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "7a50caa4424c202d535f0516e7d29ee193e92047f8da81d1368c37dd17b5ce75"
+    },
+    "expert:logic_reasoner:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\logic_reasoner\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "ecff5f2eba2be17d901e697c89efb2bfd67124344894e34d48f983fe830a9724"
+    },
+    "expert:logic_reasoner:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\logic_reasoner\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "8a87eb267202426cfb033ba2c437595fd3f53b211c965e7e6248f438de919b6e"
+    },
+    "expert:math_pot:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\math_pot\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "a170585b1b5429bfebbd415433e8149d4558c77f2e0091c4005aa9ed4775c3e1"
+    },
+    "expert:math_pot:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\math_pot\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "886218e52f355daf051ba29226a0050e944a9a7b3f0eb4a9d35dccaeec226f40"
+    },
+    "expert:stem_mcq_cot:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\stem_mcq_cot\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "2416eb2a98f9d55b94d07ba08a3234e1655dfa8ff1bf56d5344d536953ad89c4"
+    },
+    "expert:stem_mcq_cot:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\stem_mcq_cot\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "cb7197df975ba0caf8cb5e0f6ce553bacb0cd4b6c3f04cc0f09f96ec8d28f334"
+    },
+    "expert:sql_analytics:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\sql_analytics\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "8da2960ac1bfb351cbae74110c14c8cfb9e7a5cb939d6431bdca3441b57e6b4a"
+    },
+    "expert:sql_analytics:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\sql_analytics\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "fcb9b88f8d5f65fbc7eb76eeb7e4b743938a136343cc98691134f9a9ba5c94d5"
+    },
+    "expert:shell_cli_ops:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\shell_cli_ops\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "2845bf6275ee1b933135efaf8eabe42605b8dca73b9457899d1f787e94eab8f1"
+    },
+    "expert:shell_cli_ops:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\shell_cli_ops\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "61de4cc167670991c738652ed49b678c773d89867984f8b7caf6d5ab081348aa"
+    },
+    "expert:devops_config_yaml:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\devops_config_yaml\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "a97a45d1a1c784325ed5917cd12c129f5514697cb60347c79f1f41a1ed9f8472"
+    },
+    "expert:devops_config_yaml:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\devops_config_yaml\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "626aa05811082abd62d8706d79213c721d2a02ced9e99c431d9801f7ae2dee5d"
+    },
+    "expert:security_sast_hardening:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\security_sast_hardening\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "d8d1fa52efb54232ac13abaecdd3d223b79ee5515c6d6ea353a9492a0eb01aa4"
+    },
+    "expert:security_sast_hardening:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\security_sast_hardening\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "ada452b6e448437bf898c2d68d7a2abad187db84b9b1dd5bf3879a8586930317"
+    },
+    "expert:structured_data_extract:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\structured_data_extract\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "fc6012c826ed6e8d84897c12531f9d0dcd0c748ffc7dfeec3acc35c36708af3a"
+    },
+    "expert:structured_data_extract:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\structured_data_extract\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "7bdb1b54ed3367eed7c161c71859ecb18d9058ccd37b3ab4b285b0fbed19a3ff"
+    },
+    "expert:bugfix_diff_patch:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\bugfix_diff_patch\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "7b305a474129c69e3692f01bb0ea77396d426e4b061d51e16cea954ec5c82b58"
+    },
+    "expert:bugfix_diff_patch:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\bugfix_diff_patch\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "347554769f0396b646f51ac6775fc3c9e3020a7fc82399fd8cbfc59c09af54fd"
+    },
+    "expert:api_schema_contracts:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\api_schema_contracts\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "9448b3edddfbe8649f0f75fb09c070216b254c2a679806358838eb4e1769e82a"
+    },
+    "expert:api_schema_contracts:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\api_schema_contracts\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "9d045f579928ab3d53332e104cbb1ff19b3e3a650c6fdfaa4a0f3fbbbbb914fa"
+    },
+    "expert:typescript_strict:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\typescript_strict\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "7fe618ce3eeae8f2bbef97bbc1e18925bfc0e116e048d5b9788980a6058b79f4"
+    },
+    "expert:typescript_strict:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\typescript_strict\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "6c5e5680c4b2c9264a63ac88029dddc6fceb21eb575d5098ba940e454c2e6e70"
+    },
+    "expert:unit_test_synth:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\unit_test_synth\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "2dcbe99297676abc89ed5cdfe68527bc10e1e833a6c96abf63456e9c620a7e99"
+    },
+    "expert:unit_test_synth:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\unit_test_synth\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "266be1bb7a86f8841ed7c2e4cc3530831fc1308a2904e0ea3c5655432492156e"
+    },
+    "expert:fastapi_backend:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\fastapi_backend\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "a2343f031d2cf6fd76c1d8bc46a932becb26138fe2df8dbd6d5857cbe8a7b3cf"
+    },
+    "expert:fastapi_backend:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\fastapi_backend\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "1e6a155d1c90222e6d9621e0335bc09a5dac9538fcdfbf0b195c66f0c8cdc971"
+    },
+    "expert:regex_parsing:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\regex_parsing\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "935710febdd3bd62ba635df03ba62777f4163d76bf313382dbee3724f60caca9"
+    },
+    "expert:regex_parsing:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\regex_parsing\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "c383e8179f1c7ff27728a1c80feaeab201ac891303537e7d0e594d7c105c4561"
+    },
+    "expert:git_workflow_ops:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\git_workflow_ops\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "7264c3218e2d2b77f463ac3497f4d602d1be182dc7eddb87d5f7a774855379bc"
+    },
+    "expert:git_workflow_ops:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\git_workflow_ops\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "a87d4b639a2c883bb2fd4ed83623c0d46beed4d0e7fc05c4c81a7b1dd07a3586"
+    },
+    "expert:task_planner_router:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\task_planner_router\\adapter_config.json",
+      "bytes": 1327,
+      "sha256": "3288ca022c8ede7cd6628573cb2ec641d1f528bf8e2b0f8433072739f933ae36"
+    },
+    "expert:task_planner_router:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\task_planner_router\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "e5bcac1e8e7d0b9207fc0f57870a5a0c37e4e97b51ceb62ea99b3f18c04e0335"
+    },
+    "expert:code_review_critique:adapter_config.json": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\code_review_critique\\adapter_config.json",
+      "bytes": 1335,
+      "sha256": "2591b93fb0b6795684a453fd2abaf486a1c7817291a9fd26e085707e5be8dac1"
+    },
+    "expert:code_review_critique:adapter_model.safetensors": {
+      "path": "checkpoints\\coder_15b_instruct\\adapters\\code_review_critique\\adapter_model.safetensors",
+      "bytes": 73911112,
+      "sha256": "1f45549806fa9175255ea5c2e36736436a3dabf49b7fa24b57e2818ca3ab343c"
+    }
+  }
+}
