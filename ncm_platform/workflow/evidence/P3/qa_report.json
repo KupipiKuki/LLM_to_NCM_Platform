@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "phase": "P3",
+  "event_id": "P3-start-001",
+  "role": "qa_qc_lead",
+  "agent": "ncm-qaqc",
+  "model": "mistral/mistral-large-4",
+  "verdict": "PASS_WITH_FINDINGS",
+  "summary": "Independent firsthand QA/QC verification of P3 at HEAD 417a2ee1604125443e6197428cbc382dded66b72 on branch codex/ncm-engineering-cycle. All 14 canonical LF Git blob SHA-256s in p3_qualification_manifest.json recompute exactly via 'git show HEAD:<path>' (CRLF->LF normalized), plus the frozen registry registry_v32_15b_27experts.json (f2829a9c...b943ac / 11083 B), the 3 protected raw worktree artifacts (d9505d70... 88044 B, 1c4456b2... 5480 B, corpus_manifest.json 50921a0a... 3703 B, gitignored per .gitignore:19 and untracked), Harvester release R-2026-12-05 SHA256SUMS recomputed 30/30 with 0 mismatches and export_gate_report.json 35 allowed / 0 blocked python contributors, event blob 166dc17e... at event commit d111bd6 and HEAD, and model blob a44e403b... / 7481 B at HEAD, baseline 0b5ebf3e and event commit. 136 programmatic corroboration checks between the decision/errata JSONs and the raw protected JSONs all pass: corpus train=217/dev=59/quarantine=10500 with 0 leakage and 0 overlap, blind 36-case Baseline 19.44% vs Retrieval 25.0% vs LoRA 22.22% with defect recall 12.12/18.18/18.18, FP 0.0/0.0/33.33 and paired CIs crossing zero, Wave-2 80.0% vs 81.43% (+1.43pp), shadow 28-expert load ready at 2.0276 GiB <= 2.5 GiB, live rollback to the immutable 27-expert registry (sha matches HEAD recomputation) at 1.9933 GiB with post_rollback_probe_ok=true, candidate retired, verdict evidence_based_retention (6/9 gates), live auto_router 83.33% 10/12 with 0 routing errors vs P2 0.0% / 10 routing errors (P2 raw ablation corroborates), mock_mode=false. Handoff P3/start-001.json validates with zero errors under the stdlib validator, jsonschema 4.26.0, path and inventory-alignment checks (P3 = EC-03/05/06, VC-03/05/06, predecessor P2, preceding_acceptance_id P2-acceptance-001); delivery diff d111bd6..HEAD is exactly the 15 declared files, all inside write_paths, P2 evidence untouched, and delivery authored no qa/audit/acceptance/rework files. Offline pytest rerun firsthand with PYTHONDONTWRITEBYTECODE=1 and cache_dir under %TEMP%: system Python 3.14.6 -> 57/57 passed in 30.30s; worktree .venv Python 3.12.14 -> 64/64 passed in 27.93s; both match the manifest claims; git status afterwards shows only this QA report as untracked. Zero blocking findings; carried-forward open items (P0 containment, P2 supervised architect, P3 SME retention) and the sysmlv2tool-unavailable disclosure remain open and non-blocking for P3.",
+  "corroboration_summary": {
+    "total": 136,
+    "ok": 136,
+    "failed": [],
+    "note": "136/136 firsthand checks pass. Two initial harness artifacts were resolved by direct inspection: the pre-existing untracked qa_report.json is the QA's own sanctioned output path (no tracked file modified), and ls-tree at HEAD shows exactly the 5 delivery evidence files (full-path comparison)."
+  },
+  "hash_verification": {
+    "basis": "canonical LF git blob via 'git show HEAD:<path>' (CRLF normalized to LF); protected artifacts hashed over raw bytes",
+    "head": "417a2ee1604125443e6197428cbc382dded66b72",
+    "branch": "codex/ncm-engineering-cycle",
+    "all_match": true,
+    "manifest_files": [
+      {"path": "ncm_platform/training/specialist_factory.py", "sha256": "bb8ba74b8be426e42e6484828802bb097829ce8d26fa5e3ffe9ebc117c27f9c5", "bytes": 32186, "matches": true},
+      {"path": "ncm_platform/training/run_continual_replay.py", "sha256": "695d843ba43881fa675e28b601bd06e9a6b8c4c2184f52bcba9bd93604f2beff", "bytes": 6331, "matches": true},
+      {"path": "ncm_platform/runtime/engine/mixture_orchestrator.py", "sha256": "29ad3b223e2490a3590abd6c71da6f1b7f4d722d998aaef551ca62ce971f7d0b", "bytes": 42005, "matches": true},
+      {"path": "ncm_platform/runtime/engine/verifiers.py", "sha256": "bc10787ee11be94d27ed9c2f5824ce1041a408899bbe761f993bf39efa8692d7", "bytes": 79529, "matches": true},
+      {"path": "ncm_platform/runtime/engine/loader.py", "sha256": "5f34468e848d9de91901a9a1d70e69f65ce194eaf1298cbea81fed2216710036", "bytes": 34185, "matches": true},
+      {"path": "ncm_platform/runtime/server/api.py", "sha256": "21f6eeb569e4a5132bde463ace1b934cbaa14963e8363d5685c410dc06892e02", "bytes": 21498, "matches": true},
+      {"path": "ncm_platform/benchmarks/eval_p3_sme_blind_36.jsonl", "sha256": "dc26b0b120e3c6200a8c72784b69db385a4c08d40a6e48705a245b0962b613fc", "bytes": 19950, "matches": true},
+      {"path": "ncm_platform/benchmarks/run_p3_specialist_qualification.py", "sha256": "e2145bf16aebb582500a5837f51e90f92438eafdf112cf59bce84e91e25d720f", "bytes": 53699, "matches": true},
+      {"path": "ncm_platform/tests/test_p3_specialist_factory.py", "sha256": "ec1117940a5a74341292ce61d19f466c99a35b04135129ea09bccd86f85a8e67", "bytes": 19542, "matches": true},
+      {"path": "ncm_platform/tests/test_workflow_p1_controls.py", "sha256": "5a6b6e1b081f6afcb9be9668d7610ad0a19ee7662a52fe125ad8d1081b0dbdfe", "bytes": 32575, "matches": true},
+      {"path": "ncm_platform/workflow/evidence/P3/acknowledgment.json", "sha256": "cba041f17a419294c1e0c785a06d4600ee9c6ac44bb520f68e51acfeab1ca063", "bytes": 4884, "matches": true},
+      {"path": "ncm_platform/workflow/evidence/P3/p3_remediation_and_errata.json", "sha256": "286b4d1a06a60cac123931bf39fe41548639ce4fa3e307055df8c86411ec362f", "bytes": 10307, "matches": true},
+      {"path": "ncm_platform/workflow/evidence/P3/p3_specialist_and_remediation_decision.json", "sha256": "949cffd980be35e7d15be5673cebef0adb3e99a3abfeaca2401cb8b32b4296fa", "bytes": 27336, "matches": true},
+      {"path": "ncm_platform/workflow/evidence/P3/README.md", "sha256": "4113cc9d66de7889fb269be1a1fca1fbe8dbd94cee3851b67419cc2fc9792c07", "bytes": 5255, "matches": true}
+    ],
+    "frozen_registry": {"path": "ncm_platform/config/registry_v32_15b_27experts.json", "sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac", "bytes": 11083, "matches": true},
+    "protected_raw_artifacts": [
+      {"path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p3_specialist_qualification_live.json", "sha256": "d9505d709e52b2d2875f936aa527d1ba7b0c033a0c6707d73a5656fc25ee674a", "bytes": 88044, "matches": true, "gitignored": ".gitignore:19"},
+      {"path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p3_auto_router_remediation_live.json", "sha256": "1c4456b2dc4de9bf9ea72eb07d6151ef875e769f8f334fc76e2a3f912d24f58d", "bytes": 5480, "matches": true},
+      {"path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\staged_p3\\corpus\\corpus_manifest.json", "sha256": "50921a0a644c5afb1cf766270c2eb4ca2de05e964a768ba7032717022f949a2c", "bytes": 3703, "matches": true}
+    ],
+    "harvester_release_R-2026-12-05": {"sha256sums_total": 30, "sha256sums_verified": 30, "sha256sums_mismatches": 0, "export_gate_python_contributors_allowed": 35, "export_gate_python_blocked": 0, "contributors_blocked_total": 0},
+    "event_blob": {"path": "ncm_platform/workflow/handoffs/inbox/P3/start-001.json", "sha256": "166dc17e8183f0175812deaecb9bcd559bd8cfdf9554ed1a0884974d45b49685", "verified_at_event_commit_d111bd6_and_HEAD": true},
+    "model_blob": {"path": "ncm_platform/docs/engineering_cycle/EngineeringCycle.sysml", "sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c", "bytes": 7481, "verified_at_HEAD_baseline_0b5ebf3e_event_commit": true}
+  },
+  "pytest_runs": {
+    "system_python": {"interpreter_version": "Python 3.14.6", "command": "python -m pytest ncm_platform/tests/test_workflow_p1_controls.py ncm_platform/tests/test_p2_qualification_harness.py ncm_platform/tests/test_p3_specialist_factory.py -q -o cache_dir=%TEMP%\\pytest_p3_qa_sys", "env": {"PYTHONDONTWRITEBYTECODE": "1", "offline": true, "gpu_workloads_run": false}, "collected": 57, "passed": 57, "failed": 0, "errors": 0, "duration_seconds": 30.30, "last_line": "57 passed in 30.30s"},
+    "venv_python": {"interpreter": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\.venv\\Scripts\\python.exe", "interpreter_version": "Python 3.12.14", "command": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\.venv\\Scripts\\python.exe -m pytest ncm_platform/tests/test_workflow_p1_controls.py ncm_platform/tests/test_p2_qualification_harness.py ncm_platform/tests/test_p3_specialist_factory.py ncm_platform/tests/test_mixture_orchestrator.py -q -o cache_dir=%TEMP%\\pytest_p3_qa_venv", "env": {"PYTHONDONTWRITEBYTECODE": "1", "offline": true, "gpu_workloads_run": false}, "collected": 64, "passed": 64, "failed": 0, "errors": 0, "duration_seconds": 27.93, "last_line": "64 passed in 27.93s"},
+    "manifest_claims_match": true,
+    "git_status_after_pytest": ["?? ncm_platform/workflow/evidence/P3/qa_report.json"]
+  },
+  "requirement_checks": {
+    "EC-03/VC-03": {
+      "status": "PASS",
+      "requirement": "IndependentReview: QA/QC and workflow audit submit separate evidence before Architect acceptance",
+      "evidence": [
+        "P3/start-001.json validates with zero errors under validate_event_stdlib, jsonschema 4.26.0, validate_event_paths and validate_event_inventory_alignment; phase_inventory P3 = EC-03/EC-05/EC-06 + VC-03/VC-05/VC-06, predecessor P2; payload.preceding_acceptance_id = P2-acceptance-001 = event_id of inbox/P2/acceptance-001.json (also zero-error valid)",
+        "event blob 166dc17e...b49685 reproduces at event commit d111bd6 and HEAD; model blob a44e403b...d1ba97c (7481 B) at HEAD, baseline 0b5ebf3e and event commit",
+        "role separation: acknowledgment role_boundaries authors_qa_report/authors_audit_report/authors_phase_acceptance/authors_phase_rework all false; ls-tree at HEAD shows evidence/P3 contains exactly the 5 delivery files (no qa_report/audit_report/phase_acceptance/phase_rework); this report is authored by ncm-qaqc (mistral/mistral-large-4), distinct from delivery ncm-delivery and from the auditor role",
+        "scope: git diff d111bd6..HEAD is exactly the 15 declared files (10 code/test + 5 evidence), every one matching a P3/start-001 write_paths pattern; P2 evidence diff empty (not mutated); git status shows only the QA's own untracked qa_report.json"
+      ]
+    },
+    "EC-05/VC-05": {
+      "status": "PASS",
+      "requirement": "SpecialistProvenance: training evidence identifies eligible data, compatible artifacts, verifier and held-out results",
+      "evidence": [
+        "all 14 manifest LF blob SHA-256s + registry + 3 protected raw artifacts recompute exactly (see hash_verification); blind suite eval_p3_sme_blind_36.jsonl has exactly 36 cases at HEAD",
+        "Harvester release R-2026-12-05: SHA256SUMS recomputed firsthand 30/30 verified / 0 mismatches; export_gate_report.json categories.python = 35 contributors, blocked=0, contributors_blocked_total=0; decision pinned_harvester block matches the live JSON field-by-field (PROMOTION_APPROVED, commit ef998ce2, revision 7820d11)",
+        "frozen corpus: raw corpus_manifest.json sha256 50921a0a...f949a2c self-consistent across raw file, live JSON and decision; counts train=217/dev=59/quarantine=10500; held_out_leakage_after_freeze=0, train_dev_overlap=0, leakage_dropped=0; stats identical in raw and decision",
+        "training manifest: project_sme_qa v1.0.0, 217 records, final_loss 0.855, lora_r=16, epochs=2, matches live JSON stats_verbatim; live artifact mock_mode=false",
+        "held-out blind results corroborated verbatim from the raw live JSON: 19.44/25.0/22.22 with CIs, recall and FP rates (see EC-06/VC-06)"
+      ]
+    },
+    "EC-06/VC-06": {
+      "status": "PASS",
+      "requirement": "SpecialistPromotion: specialist changes staged, independently verified and rolled back by registry version if needed",
+      "evidence": [
+        "blind 36-case suite equals raw live JSON field-by-field: Baseline 7/36=19.44%, Retrieval 9/36=25.0% (+5.56pp, CI [-0.1667, 0.25]), LoRA 8/36=22.22% (+2.78pp, CI [-0.25, 0.3056]; -2.78pp vs retrieval, CI [-0.1944, 0.1667]); defect recall 12.12/18.18/18.18; FP 0.0/0.0/33.33; all paired CIs cross zero",
+        "incumbent Wave-2 70-task: baseline 56/70=80.0% vs shadow 57/70=81.43%, delta_pp=+1.43, per-domain blocks equal (no regression)",
+        "live shadow 28-expert load: ready=true, 28 experts, memory_gib=2.0276 <= 2.5 cap; candidate lifecycle candidate->shadow->retired recorded in live JSON and decision",
+        "rollback verified: expected=actual registry sha256 f2829a9c...b943ac (matches firsthand recomputation of registry_v32_15b_27experts.json at HEAD), candidate_removed=true, loaded 27 experts, memory_gib=1.9933, reload_status=reloaded, post_rollback_probe_ok=true",
+        "verdict evidence_based_retention with 6/9 lora gates (domain>=85% false, lift>=5pp false, FP<=10% false; VRAM cap, rollback, no-regression, router gates true); retained registry registry_v32_15b_27experts.json",
+        "auto-router remediation corroborated from raw p3_auto_router_remediation_live.json: 83.33% 10/12, 0 routing errors, matches oracle 10/12, vs P2 before 0.0% / 10 routing errors (p2_cluster_ablation_live.json records routing_errors=10), lift +83.33pp, registry sha f2829a9c..."
+      ]
+    }
+  },
+  "findings": [
+    {"id": "QA-P3-01", "severity": "low", "status": "open", "description": "Carried forward: OPEN-P0-CONTAINMENT (non-loopback verifier containment before shared hosting) remains open per the P3 decision open_items; runtime remains trusted-loopback only. Non-blocking for P3."},
+    {"id": "QA-P3-02", "severity": "low", "status": "open", "description": "Carried forward: OPEN-P2-SUPERVISED-ARCHITECT remains open; supervised fallback with the deterministic controller stays active. Non-blocking for P3."},
+    {"id": "QA-P3-03", "severity": "info", "status": "open", "description": "OPEN-P3-SME-PILOT-RETENTION: project_sme_qa 1.0.0 failed promotion (6/9 gates) and is retired with evidence retained; the immutable 27-expert registry remains active. Corroborated against the raw live JSON. Non-blocking."},
+    {"id": "QA-P3-04", "severity": "info", "status": "open", "description": "sysmlv2tool is not installed on this host (sysmlv2tool_available=false disclosed in acknowledgment and decision); no OMG SysML v2 tool execution is claimed; deterministic pure-Python trace checks were used firsthand."}
+  ],
+  "blocking_findings": [],
+  "open_findings": ["QA-P3-01", "QA-P3-02", "QA-P3-03", "QA-P3-04"],
+  "write_scope_compliance": true
+}
