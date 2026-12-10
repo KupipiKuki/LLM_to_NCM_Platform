@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P3-acceptance-001",
+  "kind": "phase_acceptance",
+  "phase_id": "P3",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-10T23:10:35Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-03",
+    "EC-05",
+    "EC-06"
+  ],
+  "verification_ids": [
+    "VC-03",
+    "VC-05",
+    "VC-06"
+  ],
+  "payload": {
+    "summary": "Architect accepts P3 candidate commit 16c5a56adc6ece139f5531bc1e031303df99226d (delivery commit 417a2ee1604125443e6197428cbc382dded66b72 plus committed independent QA/QC and Audit reports). Both ncm-qaqc (mistral/mistral-large-4, 136/136 checks) and ncm-auditor (alibaba-token-plan/qwen3.8-flash) returned PASS_WITH_FINDINGS with zero blocking findings, 15/15 files inside write_paths, 14/14 manifest LF hashes verified, and 57/57 (System Python) + 64/64 (.venv) passing offline tests. Resolved OPEN-P2-P1-INBOX-COUNT-TEST, OPEN-P2-AUTO-ROUTER (0% -> 83.33% matching oracle), and QA-P2-02/AUD-P2-01 errata; verified Harvester R-2026-12-05 (30/30 pass, 0 leakage), Wave-2 +1.43pp, live rollback to immutable registry_v32_15b_27experts.json (evidence_based_retention), and confirmed split P4A/P4B pilot scopes.",
+    "candidate_git_sha": "16c5a56adc6ece139f5531bc1e031303df99226d",
+    "evidence_sha256": "940e07cfc013a71b80f72fe62131da9a5a8229c0f73b36a7273673a8eb55b663",
+    "qa_evidence_sha256": "d415503441e7865ff90fb48462da9f4ba4302080be18f931226ac69dc1804a99",
+    "audit_evidence_sha256": "41316bcc5d66db87de61400f2bbd8ce3792aec9b0bb5d174d0ba079efbf8f46c"
+  }
+}
