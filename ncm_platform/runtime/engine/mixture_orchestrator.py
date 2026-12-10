@@ -52,6 +52,7 @@ class OrchestratorStepResult:
     status: str = "passed"
     tests_executed: bool = False
     blocked_by: List[str] = field(default_factory=list)
+    executed_expert: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -119,6 +120,18 @@ def _strip_upstream_comment_header(code: str) -> str:
     return cleaned.strip()
 
 
+_SCAFFOLDING_COMMENT_RE = re.compile(
+    r"^\s*#\s*(?:API Schema|FastAPI|Pytest|Regex|Security|Extract|Bugfix|YAML|Git|Bash|Problem|Previous attempt failed with)\s*:.*$",
+    re.IGNORECASE,
+)
+
+
+def _strip_scaffolding_comments(code: str) -> str:
+    """Removes orchestrator prompt-framing comments before passing code into code_review_critique."""
+    lines = [ln for ln in (code or "").splitlines() if not _SCAFFOLDING_COMMENT_RE.match(ln)]
+    return "\n".join(lines).strip()
+
+
 def _parse_review_json(raw_code: str, fallback_err: Optional[str] = None) -> Optional[Dict[str, Any]]:
     raw_json = _extract_json_block(raw_code or "", r"(?:^|\n)\s*#\s*(?:JSON Verdict|Code Review)\s*:\s*\n?")
     if raw_json:
@@ -137,7 +150,200 @@ def _clip(text: str, max_chars: int) -> str:
     s = (text or "").strip()
     if len(s) <= max_chars:
         return s
+    cutoff = s.rfind("\n", 0, max_chars)
+    if cutoff >= int(max_chars * 0.5):
+        return s[:cutoff].rstrip()
     return s[: max(32, max_chars - 3)].rstrip() + "..."
+
+
+_NON_SIG_WORDS = {
+    "if", "for", "while", "return", "yield", "with", "assert", "raise", "print",
+    "int", "float", "str", "bool", "bytes", "list", "dict", "tuple", "set", "any",
+    "len", "min", "max", "sum", "range", "enumerate", "zip", "map", "filter", "sorted",
+    "super", "type", "isinstance", "hasattr", "getattr", "setattr",
+}
+
+
+_CLAUSE_DOMAIN_HINTS: Dict[str, Tuple[str, ...]] = {
+    "core": ("core python", "python"),
+    "regex_parsing": ("regex", "regex_parsing", "pattern"),
+    "structured_data_extract": ("csv", "xml", "json", "structured_data_extract"),
+    "security_sast_hardening": ("security", "sast", "harden", "sanitiz", "alphanumeric", "security_sast_hardening"),
+    "api_schema_contracts": ("pydantic", "basemodel", "schema", "api_schema_contracts"),
+    "fastapi_backend": ("fastapi", "fastapi_backend", "endpoint", "get /", "post /", "put /", "patch /", "delete /"),
+    "unit_test_synth": ("pytest", "unit test", "unit_test_synth"),
+    "code_review_critique": ("review", "audit", "critique", "code_review_critique"),
+}
+
+
+def _extract_step_goal_clause(goal: str, subtask: str, expert: str) -> str:
+    """Selects the goal clause matching `(subtask, expert)` so full blinded constraints survive planner summarization."""
+    raw_goal = (goal or "").strip()
+    if not raw_goal:
+        return subtask
+    clauses = [c.strip(" .;\n\t") for c in re.split(r"(?:,\s*|\s+)then\s+", raw_goal, flags=re.IGNORECASE) if c.strip(" .;\n\t")]
+    if not clauses:
+        return subtask
+    if len(clauses) == 1:
+        single = clauses[0]
+        has_contract = bool(re.search(r"->|\bGET\s+/|\bPOST\s+/|\([a-zA-Z_]\w*\s*:", single))
+        return single if (has_contract and len(single) > len(subtask)) else subtask
+
+    sub_tokens = {tok for tok in re.split(r"[^a-z0-9]+", (subtask or "").lower()) if len(tok) >= 3}
+    sub_stems = {tok[:4] for tok in sub_tokens if len(tok) >= 4}
+    exp_low = (expert or "").lower()
+    exp_words = exp_low.replace("_", " ")
+    hints = _CLAUSE_DOMAIN_HINTS.get(exp_low, ())
+
+    best_clause = ""
+    best_score = 0
+    for clause in clauses:
+        cl_low = clause.lower()
+        score = 0
+        if exp_low and (exp_low in cl_low or (exp_words and exp_words in cl_low)):
+            score += 10
+        for kw in hints:
+            if kw in cl_low:
+                score += 4
+        if re.search(r"\b(?:get|post|put|patch|delete)\s+/", cl_low) and exp_low == "fastapi_backend":
+            score += 8
+        cl_tokens = {tok for tok in re.split(r"[^a-z0-9]+", cl_low) if len(tok) >= 3}
+        cl_stems = {tok[:4] for tok in cl_tokens if len(tok) >= 4}
+        score += 2 * len(sub_tokens & cl_tokens)
+        score += len(sub_stems & cl_stems)
+        if score > best_score:
+            best_score = score
+            best_clause = clause
+
+    return best_clause if best_score >= 3 and len(best_clause) >= len(subtask) else subtask
+
+
+def _dedupe_subsumed_blocks(blocks: List[str]) -> List[str]:
+    """Drops upstream artifacts already inlined verbatim inside a downstream block while preserving order."""
+    deduped: List[str] = []
+    seen: set[str] = set()
+    for b in blocks:
+        norm = b.strip()
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        deduped.append(b)
+    return [
+        b
+        for idx, b in enumerate(deduped)
+        if not any(j != idx and b.strip() in other and len(other.strip()) > len(b.strip()) for j, other in enumerate(deduped))
+    ]
+
+
+def _extract_explicit_fn_signature(
+    subtask: str,
+    goal: str,
+    expert: str = "",
+    goal_clause: Optional[str] = None,
+) -> Optional[Tuple[str, str, Optional[str]]]:
+    """Extracts an explicit `fn(args) -> ret` signature from subtask, matched goal clause, or goal."""
+    type_atom = r"[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\n]+\])?"
+    sig_re = re.compile(
+        rf"(?:\bdef\s+)?\b([a-z][a-z0-9_]{{1,}})\s*\(([^()\n]{{0,120}})\)(?:\s*->\s*({type_atom}(?:\s*\|\s*{type_atom})*))?"
+    )
+
+    def _valid_matches(src: str) -> List[Tuple[str, str, Optional[str]]]:
+        by_name: Dict[str, Tuple[str, str, Optional[str]]] = {}
+        order: List[str] = []
+        for m in sig_re.finditer(src or ""):
+            fn_name, args_raw, ret_raw = m.group(1), m.group(2).strip(), (m.group(3).strip() if m.group(3) else None)
+            if fn_name in _NON_SIG_WORDS:
+                continue
+            has_type_hint = ":" in args_raw or bool(ret_raw)
+            has_ident_arg = bool(re.match(r"^(?:[a-zA-Z_*][\w*:\[\], =\.\'\"]*)?$", args_raw))
+            if not has_type_hint and "_" not in fn_name and not has_ident_arg:
+                continue
+            if not args_raw and "_" not in fn_name and not ret_raw:
+                continue
+            prev = by_name.get(fn_name)
+            cand = (fn_name, args_raw, ret_raw)
+            if prev is None:
+                by_name[fn_name] = cand
+                order.append(fn_name)
+            else:
+                prev_richness = int(":" in prev[1]) + int(bool(prev[2]))
+                cand_richness = int(":" in args_raw) + int(bool(ret_raw))
+                if cand_richness > prev_richness:
+                    by_name[fn_name] = cand
+        return [by_name[name] for name in order]
+
+    sub_matches = _valid_matches(subtask)
+    if sub_matches:
+        return sub_matches[0]
+
+    clause_str = goal_clause if goal_clause is not None else _extract_step_goal_clause(goal, subtask, expert)
+    if clause_str and clause_str != subtask:
+        clause_matches = _valid_matches(clause_str)
+        if len(clause_matches) == 1:
+            return clause_matches[0]
+        if len(clause_matches) > 1:
+            goal_matches = clause_matches
+        else:
+            goal_matches = _valid_matches(goal)
+    else:
+        goal_matches = _valid_matches(goal)
+
+    if not goal_matches:
+        return None
+    sub_tokens = {tok for tok in re.split(r"[^a-z0-9]+", (subtask or "").lower()) if len(tok) >= 3}
+    sub_stems = {tok[:4] for tok in sub_tokens if len(tok) >= 4}
+    best_match = None
+    best_overlap = 0
+    for cand in goal_matches:
+        fn_tokens = {tok for tok in cand[0].lower().split("_") if len(tok) >= 3}
+        fn_stems = {tok[:4] for tok in fn_tokens if len(tok) >= 4}
+        overlap = 2 * len(sub_tokens & fn_tokens) + len(sub_stems & fn_stems)
+        if overlap > best_overlap:
+            best_overlap = overlap
+            best_match = cand
+    if best_match is not None and best_overlap >= 1:
+        return best_match
+    if len(goal_matches) == 1 and expert in (
+        "core",
+        "algo_competitive",
+        "data",
+        "scimath",
+        "grid",
+        "regex_parsing",
+        "structured_data_extract",
+        "security_sast_hardening",
+        "bugfix_diff_patch",
+    ):
+        return goal_matches[0]
+    return None
+
+
+def _extract_explicit_pydantic_model(
+    subtask: str,
+    goal: str,
+    goal_clause: Optional[str] = None,
+) -> Optional[Tuple[str, str]]:
+    """Extracts an explicit typed Pydantic model signature like `OrderItem(sku: str, qty: int)`."""
+    mod_re = re.compile(r"\b([A-Z][A-Za-z0-9_]{1,})\s*\(([^()\n]{2,140})\)")
+    skip_names = {"BaseModel", "FastAPI", "HTTPException", "Field", "TestClient"}
+    for src in (subtask or "", goal_clause or "", goal or ""):
+        for m in mod_re.finditer(src):
+            cls_name, fields_raw = m.group(1), m.group(2).strip()
+            if cls_name in skip_names or ":" not in fields_raw:
+                continue
+            return cls_name, fields_raw
+    return None
+
+
+def _extract_explicit_fastapi_route(subtask: str, goal: str) -> Optional[str]:
+    """Extracts explicit HTTP route contract (e.g. `GET /clamp ...`) from goal when subtask omits it."""
+    if re.search(r"/[a-zA-Z0-9_{}-]+", subtask or ""):
+        return None
+    m = re.search(
+        r"\b(?:GET|POST|PUT|PATCH|DELETE)\s+/[A-Za-z0-9_/{}-]+(?:[^\n.;]{0,140})",
+        goal or "",
+    )
+    return m.group(0).strip() if m else None
 
 
 def _comment_lines(text: str, expert: str) -> str:
@@ -159,7 +365,7 @@ def _comment_lines(text: str, expert: str) -> str:
 class MixtureOfSpecialistsOrchestrator:
     """Autonomous multi-specialist DAG planner and executor built atop `NCMInferenceEngine`."""
 
-    def __init__(self, engine: Any, max_context_chars: int = 900) -> None:
+    def __init__(self, engine: Any, max_context_chars: int = 1400) -> None:
         self.engine = engine
         self.max_context_chars = max_context_chars
 
@@ -303,9 +509,11 @@ class MixtureOfSpecialistsOrchestrator:
                 py_blocks.append(art)
             else:
                 note_blocks.append(art)
+        py_blocks = _dedupe_subsumed_blocks(py_blocks)
 
         if expert == "code_review_critique":
-            combined = "\n\n".join(py_blocks + note_blocks) or subtask
+            cleaned_blocks = [_strip_scaffolding_comments(b) for b in (py_blocks + note_blocks)]
+            combined = "\n\n".join(b for b in cleaned_blocks if b) or subtask
             return f"# Code Review:\n{_clip(combined, self.max_context_chars)}\n# JSON Verdict:"
 
         inline_py = ""
@@ -321,57 +529,77 @@ class MixtureOfSpecialistsOrchestrator:
                 ctx_comment += "\n"
 
         fn_slug = _slug(subtask)
-        if expert == "api_schema_contracts":
-            hdr = f"from pydantic import BaseModel, Field\n# API Schema: {subtask}\nclass {fn_slug.title().replace('_', '')}Model(BaseModel):"
-        elif expert == "fastapi_backend":
-            hdr = f"{inline_py}from fastapi import FastAPI, HTTPException\napp = FastAPI()\n# FastAPI: {subtask}"
-        elif expert == "unit_test_synth":
-            hdr = f"{inline_py}# Pytest: {subtask}\ndef test_{fn_slug}():"
-        elif expert == "regex_parsing":
-            hdr = f"import re\n# Regex: {subtask}\ndef parse_{fn_slug}(text: str):"
-        elif expert == "typescript_strict":
-            hdr = f"// TypeScript: {subtask}\nfunction {fn_slug}(input: string): string {{"
-        elif expert == "git_workflow_ops":
-            hdr = f"# Git: {subtask}"
-        elif expert == "devops_config_yaml":
-            hdr = f"# YAML: {subtask}"
-        elif expert == "shell_cli_ops":
-            hdr = f"# Bash: {subtask}"
-        elif expert == "sql_analytics":
-            hdr = f"-- SQL: {subtask}\nSELECT"
-        elif expert == "bugfix_diff_patch":
-            hdr = f"{inline_py}# Bugfix: {subtask}"
-        elif expert == "security_sast_hardening":
-            hdr = f"{inline_py}# Security: {subtask}\ndef harden_{fn_slug}(value: str) -> str:"
-        elif expert == "structured_data_extract":
-            hdr = f"import json, csv, xml.etree.ElementTree as ET\n# Extract: {subtask}\ndef extract_{fn_slug}(raw: str):"
-        elif expert == "math_pot":
-            hdr = f"# Problem: {subtask}\ndef solve():"
-        elif expert == "logic_reasoner":
-            hdr = f"Problem: {subtask}\nReasoning:"
-        elif expert == "stem_mcq_cot":
-            hdr = f"Question: {subtask}\nAnswer:"
-        elif expert == "web_ui":
-            hdr = f"<!-- WebUI: {subtask} -->\n<div class=\"panel\">"
-        elif expert == "web_js":
-            hdr = f"/** JavaScript: {subtask} */\nfunction {fn_slug}(input) {{"
-        elif expert == "java_core":
-            hdr = f"// Java: {subtask}\npublic class Solution {{"
-        elif expert == "matlab_sim":
-            hdr = f"% MATLAB: {subtask}\nfunction y = {fn_slug}(x)"
-        elif expert == "godot_4_7":
-            hdr = f"# Godot 4 GDScript: {subtask}\nfunc {fn_slug}(delta: float) -> void:"
+        step_spec = _extract_step_goal_clause(goal, subtask, expert)
+        explicit_fn = _extract_explicit_fn_signature(subtask, goal, expert=expert, goal_clause=step_spec)
+        explicit_model = _extract_explicit_pydantic_model(subtask, goal, goal_clause=step_spec)
+        explicit_route = _extract_explicit_fastapi_route(step_spec, goal)
+        if explicit_fn is not None:
+            fn_name, fn_args, fn_ret = explicit_fn
+            explicit_sig = f"def {fn_name}({fn_args})" + (f" -> {fn_ret}" if fn_ret else "") + ":"
         else:
-            hdr = f"def {fn_slug}(data):\n    \"\"\"{subtask}\"\"\""
+            explicit_sig = None
+
+        if expert == "api_schema_contracts":
+            if explicit_model is not None:
+                cls_name, fields_raw = explicit_model
+                extra_fields = "" if fields_raw in step_spec else f" ({fields_raw})"
+                hdr = f"from pydantic import BaseModel, Field\n# API Schema: {step_spec}{extra_fields}\nclass {cls_name}(BaseModel):"
+            else:
+                hdr = f"from pydantic import BaseModel, Field\n# API Schema: {step_spec}\nclass {fn_slug.title().replace('_', '')}Model(BaseModel):"
+        elif expert == "fastapi_backend":
+            route_note = f"{step_spec} ({explicit_route})" if explicit_route else step_spec
+            hdr = f"{inline_py}from fastapi import FastAPI, HTTPException\napp = FastAPI()\n# FastAPI: {route_note}"
+        elif expert == "unit_test_synth":
+            tc_import = "from fastapi.testclient import TestClient\n" if ("FastAPI" in inline_py and "TestClient" not in inline_py) else ""
+            hdr = f"{inline_py}{tc_import}# Pytest: {step_spec}\ndef test_{fn_slug}():"
+        elif expert == "regex_parsing":
+            sig_line = explicit_sig or f"def parse_{fn_slug}(text: str):"
+            hdr = f"import re\n# Regex: {step_spec}\n{sig_line}"
+        elif expert == "typescript_strict":
+            hdr = f"// TypeScript: {step_spec}\nfunction {fn_slug}(input: string): string {{"
+        elif expert == "git_workflow_ops":
+            hdr = f"# Git: {step_spec}"
+        elif expert == "devops_config_yaml":
+            hdr = f"# YAML: {step_spec}"
+        elif expert == "shell_cli_ops":
+            hdr = f"# Bash: {step_spec}"
+        elif expert == "sql_analytics":
+            hdr = f"-- SQL: {step_spec}\nSELECT"
+        elif expert == "bugfix_diff_patch":
+            hdr = f"{inline_py}# Bugfix: {step_spec}"
+        elif expert == "security_sast_hardening":
+            sig_line = explicit_sig or f"def harden_{fn_slug}(value: str) -> str:"
+            hdr = f"{inline_py}# Security: {step_spec}\n{sig_line}"
+        elif expert == "structured_data_extract":
+            sig_line = explicit_sig or f"def extract_{fn_slug}(raw: str):"
+            hdr = f"import json, csv, xml.etree.ElementTree as ET\n# Extract: {step_spec}\n{sig_line}"
+        elif expert == "math_pot":
+            hdr = f"# Problem: {step_spec}\ndef solve():"
+        elif expert == "logic_reasoner":
+            hdr = f"Problem: {step_spec}\nReasoning:"
+        elif expert == "stem_mcq_cot":
+            hdr = f"Question: {step_spec}\nAnswer:"
+        elif expert == "web_ui":
+            hdr = f"<!-- WebUI: {step_spec} -->\n<div class=\"panel\">"
+        elif expert == "web_js":
+            hdr = f"/** JavaScript: {step_spec} */\nfunction {fn_slug}(input) {{"
+        elif expert == "java_core":
+            hdr = f"// Java: {step_spec}\npublic class Solution {{"
+        elif expert == "matlab_sim":
+            hdr = f"% MATLAB: {step_spec}\nfunction y = {fn_slug}(x)"
+        elif expert == "godot_4_7":
+            hdr = f"# Godot 4 GDScript: {step_spec}\nfunc {fn_slug}(delta: float) -> void:"
+        else:
+            sig_line = explicit_sig or f"def {fn_slug}(data):"
+            hdr = f"{sig_line}\n    \"\"\"{step_spec}\"\"\""
 
         return f"{ctx_comment}{hdr}" if not inline_py else hdr
 
     def _with_retry_feedback(self, base_prompt: str, expert: str, err: Optional[str]) -> str:
+        if expert == "code_review_critique":
+            return base_prompt
         msg = _clip(err or "verification failed", 160).replace("\n", " ")
         note = _comment_lines(f"Previous attempt failed with: {msg}", expert)
-        if expert == "code_review_critique" and "# JSON Verdict:" in base_prompt:
-            head, tail = base_prompt.rsplit("# JSON Verdict:", 1)
-            return f"{head.rstrip()}\n{note}\n# JSON Verdict:{tail}"
         return f"{note}\n{base_prompt}"
 
     def execute_goal(
@@ -517,7 +745,10 @@ class MixtureOfSpecialistsOrchestrator:
                     if attempt_idx == 1
                     else self._with_retry_feedback(base_prompt, eff_expert, last_err)
                 )
-                eff_temp = temperature if attempt_idx == 1 else max(0.25, temperature or 0.3)
+                if eff_expert == "code_review_critique":
+                    eff_temp = (0.0 if temperature is None else temperature) if attempt_idx == 1 else max(0.2, temperature or 0.2)
+                else:
+                    eff_temp = temperature if attempt_idx == 1 else max(0.25, temperature or 0.3)
                 try:
                     cond = self.engine.pack_header_condition(
                         eff_expert, used_prompt, num_candidates=num_candidates
@@ -568,6 +799,13 @@ class MixtureOfSpecialistsOrchestrator:
                     status="passed" if step_ok else "failed",
                     tests_executed=has_intrinsic_checks,
                     blocked_by=[],
+                    executed_expert=(
+                        getattr(best_res, "executed_expert", None)
+                        or getattr(best_res, "branched_to", None)
+                        or eff_expert
+                        if best_res is not None
+                        else None
+                    ),
                 )
             )
 
@@ -582,9 +820,11 @@ class MixtureOfSpecialistsOrchestrator:
             and any(r.status == "passed" and r.code.strip() for r in step_results)
         ):
             artifacts = "\n\n".join(
-                _strip_upstream_comment_header(r.code)
-                for r in step_results
-                if r.status == "passed" and r.code.strip() and r.expert != "code_review_critique"
+                _dedupe_subsumed_blocks([
+                    _strip_scaffolding_comments(_strip_upstream_comment_header(r.code))
+                    for r in step_results
+                    if r.status == "passed" and r.code.strip() and r.expert != "code_review_critique"
+                ])
             )
             review_prompt = f"# Code Review:\n{_clip(artifacts, self.max_context_chars)}\n# JSON Verdict:"
             rev_cond = self.engine.pack_header_condition(
@@ -612,9 +852,11 @@ class MixtureOfSpecialistsOrchestrator:
         if clean_int_tests:
             integration_executed = True
             py_artifacts = "\n\n".join(
-                _strip_upstream_comment_header(r.code)
-                for r in step_results
-                if r.status == "passed" and r.expert in PYTHON_CODE_EXPERTS and r.code.strip()
+                _dedupe_subsumed_blocks([
+                    _strip_upstream_comment_header(r.code)
+                    for r in step_results
+                    if r.status == "passed" and r.expert in PYTHON_CODE_EXPERTS and r.code.strip()
+                ])
             )
             if not py_artifacts.strip():
                 integration_passed = False

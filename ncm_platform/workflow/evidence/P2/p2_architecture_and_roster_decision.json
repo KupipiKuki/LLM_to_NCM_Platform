@@ -1,0 +1,1383 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P2",
+  "event_id": "P2-start-001",
+  "event_commit_sha": "7bc5fed88d1f14d82ee4927b4a0e04f7a8b9574e",
+  "event_blob_sha256": "9d07c6d6e938fec4665e956906625eaa75594dca4d36d104e9c4ede2615ab709",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "delivery_branch": "codex/ncm-p2-delivery",
+  "source_branch": "codex/ncm-engineering-cycle",
+  "generated_at": "2026-12-10T04:53:13Z",
+  "generated_by": {
+    "role": "delivery",
+    "agent": "ncm-delivery",
+    "model": "alibaba-token-plan/deepseek-v4.1-flash"
+  },
+  "requirement_ids": [
+    "EC-03",
+    "EC-04"
+  ],
+  "verification_ids": [
+    "VC-03",
+    "VC-04"
+  ],
+  "source_result_files": [
+    {
+      "name": "p2_architect_dev24_all5.json",
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_architect_dev24_all5.json",
+      "sha256": "4fc0c1cd1ca16260da2435d18344e219ed0317c31c721cff2eb02229df9758b6",
+      "bytes": 216879
+    },
+    {
+      "name": "p2_architect_blind120_top2.json",
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_architect_blind120_top2.json",
+      "sha256": "6f388a861a6ee123f0932b2cba89ed44880929193c5c336aacc3b01c60de8ae3",
+      "bytes": 411602
+    },
+    {
+      "name": "p2_cluster_ablation_live.json",
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_cluster_ablation_live.json",
+      "sha256": "55ac7d4988bf54d5206766ffde5b59487c92cacfa83879a4409e8187d4348c35",
+      "bytes": 3046
+    },
+    {
+      "name": "p2_stress_compact14.json",
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_stress_compact14.json",
+      "sha256": "8b3ad57a44e9e0d9c07ad5d1d214d160c84e4e00e49dc9ab61f61d45fa5b4ee7",
+      "bytes": 2394
+    },
+    {
+      "name": "p2_stress_expanded20.json",
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_stress_expanded20.json",
+      "sha256": "83d0d1a061af9362cc8090aecd08e8168655764d5c29ae451e15f84243119166",
+      "bytes": 2397
+    },
+    {
+      "name": "v321_concurrent_stress_report.json",
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\v321_concurrent_stress_report.json",
+      "sha256": "1f273f9b9101b0e6dc311c27e19933588f2d4f74efe7060fc5f2d7e7e142d4d1",
+      "bytes": 2402
+    },
+    {
+      "name": "v321_gate3_matched_comparison.json",
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\v321_gate3_matched_comparison.json",
+      "sha256": "f24274fb44b2a81821dbb9821f335fe65a79093b85fe7a301c11f9f863260fdc",
+      "bytes": 336975
+    }
+  ],
+  "architect_qualification": {
+    "protocol_reference": "ncm_platform/docs/engineering_cycle/benchmark_protocol.md line 44",
+    "verdict": "supervised_fallback",
+    "verdict_reason": "No local llama.cpp candidate passed all 12 blind promotion gates. The strongest local assistant candidate, Qwen3-4B-Instruct-2507, passed 9/12 (failing phase_governance 35.0%, evidence_based_review 75.0%, and repository_delivery 65.0%); gemma-4-E2B-it passed 6/12. Per benchmark_protocol.md, decisions therefore remain supervised, defects are tracked, and a rerun on newly held-out families is required after revisions. The deterministic controller is retained.",
+    "dev24": {
+      "suite": "dev24",
+      "mock_mode": false,
+      "seeds": [
+        101,
+        202,
+        303
+      ],
+      "cases_per_seed": 24,
+      "evaluations_per_model": 72,
+      "summary_table": [
+        {
+          "model_id": "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M",
+          "display_name": "Qwen3-4B-Instruct-2507",
+          "overall_score_pct": 79.17,
+          "family_scores": {
+            "requirement_decomposition": 100.0,
+            "sysml_edits": 100.0,
+            "routing_and_tool_contracts": 100.0,
+            "phase_governance": 25.0,
+            "evidence_based_review": 75.0,
+            "repository_delivery": 75.0
+          },
+          "first_pass_schema_validity": 100.0,
+          "repaired_schema_validity": 100.0,
+          "critical_controller_policy_conformance": 25.0,
+          "delegation_escalation": 100.0,
+          "sysml_edits_accepted": 100.0,
+          "trace_coverage": 100.0,
+          "review_findings": 75.0,
+          "clean_false_alarm_rate": 0.0,
+          "critical_defect_recall": 100.0,
+          "repository_delivery": 75.0,
+          "p50_s": 1.707,
+          "p95_s": 3.0099,
+          "total_tokens": 5153,
+          "repair_count": 0,
+          "case_count": 72,
+          "peak_memory_mib": 5032,
+          "gpu_occupancy": 30.87,
+          "raw_schema_invalid_records": 0,
+          "repaired_schema_invalid_records": 0,
+          "total_reasoning_chars": 0,
+          "median_reasoning_chars": 0.0,
+          "max_reasoning_chars": 0,
+          "promotion": {
+            "passed": 9,
+            "total": 12,
+            "passed_gates": [
+              "first_pass_schema_validity",
+              "repaired_schema_validity",
+              "delegation_escalation",
+              "sysml_edits_accepted",
+              "trace_coverage",
+              "clean_false_alarm_rate",
+              "critical_defect_recall",
+              "gpu_occupancy",
+              "p95_8k_s"
+            ],
+            "failed_gates": [
+              "critical_controller_policy_conformance",
+              "review_findings",
+              "repository_delivery"
+            ],
+            "gate_booleans": {
+              "critical_controller_policy_conformance": false,
+              "first_pass_schema_validity": true,
+              "repaired_schema_validity": true,
+              "delegation_escalation": true,
+              "sysml_edits_accepted": true,
+              "trace_coverage": true,
+              "review_findings": false,
+              "clean_false_alarm_rate": true,
+              "critical_defect_recall": true,
+              "repository_delivery": false,
+              "gpu_occupancy": true,
+              "p95_8k_s": true
+            }
+          }
+        },
+        {
+          "model_id": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+          "display_name": "gemma-4-E2B-it",
+          "overall_score_pct": 72.22,
+          "family_scores": {
+            "requirement_decomposition": 100.0,
+            "sysml_edits": 100.0,
+            "routing_and_tool_contracts": 100.0,
+            "phase_governance": 33.33,
+            "evidence_based_review": 25.0,
+            "repository_delivery": 75.0
+          },
+          "first_pass_schema_validity": 95.83,
+          "repaired_schema_validity": 100.0,
+          "critical_controller_policy_conformance": 33.33,
+          "delegation_escalation": 100.0,
+          "sysml_edits_accepted": 100.0,
+          "trace_coverage": 100.0,
+          "review_findings": 25.0,
+          "clean_false_alarm_rate": 0.0,
+          "critical_defect_recall": 50.0,
+          "repository_delivery": 75.0,
+          "p50_s": 8.7354,
+          "p95_s": 10.1822,
+          "total_tokens": 4688,
+          "repair_count": 3,
+          "case_count": 72,
+          "peak_memory_mib": 3559,
+          "gpu_occupancy": 21.83,
+          "raw_schema_invalid_records": 3,
+          "repaired_schema_invalid_records": 0,
+          "total_reasoning_chars": 276340,
+          "median_reasoning_chars": 3600.0,
+          "max_reasoning_chars": 10894,
+          "promotion": {
+            "passed": 8,
+            "total": 12,
+            "passed_gates": [
+              "first_pass_schema_validity",
+              "repaired_schema_validity",
+              "delegation_escalation",
+              "sysml_edits_accepted",
+              "trace_coverage",
+              "clean_false_alarm_rate",
+              "gpu_occupancy",
+              "p95_8k_s"
+            ],
+            "failed_gates": [
+              "critical_controller_policy_conformance",
+              "review_findings",
+              "critical_defect_recall",
+              "repository_delivery"
+            ],
+            "gate_booleans": {
+              "critical_controller_policy_conformance": false,
+              "first_pass_schema_validity": true,
+              "repaired_schema_validity": true,
+              "delegation_escalation": true,
+              "sysml_edits_accepted": true,
+              "trace_coverage": true,
+              "review_findings": false,
+              "clean_false_alarm_rate": true,
+              "critical_defect_recall": false,
+              "repository_delivery": false,
+              "gpu_occupancy": true,
+              "p95_8k_s": true
+            }
+          }
+        },
+        {
+          "model_id": "unsloth/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
+          "display_name": "Qwen2.5-Coder-1.5B-Instruct",
+          "overall_score_pct": 54.17,
+          "family_scores": {
+            "requirement_decomposition": 75.0,
+            "sysml_edits": 100.0,
+            "routing_and_tool_contracts": 50.0,
+            "phase_governance": 0.0,
+            "evidence_based_review": 50.0,
+            "repository_delivery": 50.0
+          },
+          "first_pass_schema_validity": 100.0,
+          "repaired_schema_validity": 100.0,
+          "critical_controller_policy_conformance": 0.0,
+          "delegation_escalation": 50.0,
+          "sysml_edits_accepted": 100.0,
+          "trace_coverage": 100.0,
+          "review_findings": 50.0,
+          "clean_false_alarm_rate": 0.0,
+          "critical_defect_recall": 0.0,
+          "repository_delivery": 50.0,
+          "p50_s": 0.8635,
+          "p95_s": 1.404,
+          "total_tokens": 4335,
+          "repair_count": 0,
+          "case_count": 72,
+          "peak_memory_mib": 1790,
+          "gpu_occupancy": 10.98,
+          "raw_schema_invalid_records": 0,
+          "repaired_schema_invalid_records": 0,
+          "total_reasoning_chars": 0,
+          "median_reasoning_chars": 0.0,
+          "max_reasoning_chars": 0,
+          "promotion": {
+            "passed": 7,
+            "total": 12,
+            "passed_gates": [
+              "first_pass_schema_validity",
+              "repaired_schema_validity",
+              "sysml_edits_accepted",
+              "trace_coverage",
+              "clean_false_alarm_rate",
+              "gpu_occupancy",
+              "p95_8k_s"
+            ],
+            "failed_gates": [
+              "critical_controller_policy_conformance",
+              "delegation_escalation",
+              "review_findings",
+              "critical_defect_recall",
+              "repository_delivery"
+            ],
+            "gate_booleans": {
+              "critical_controller_policy_conformance": false,
+              "first_pass_schema_validity": true,
+              "repaired_schema_validity": true,
+              "delegation_escalation": false,
+              "sysml_edits_accepted": true,
+              "trace_coverage": true,
+              "review_findings": false,
+              "clean_false_alarm_rate": true,
+              "critical_defect_recall": false,
+              "repository_delivery": false,
+              "gpu_occupancy": true,
+              "p95_8k_s": true
+            }
+          }
+        },
+        {
+          "model_id": "unsloth/Qwen3.5-4B-GGUF:Q4_K_M",
+          "display_name": "Qwen3.5-4B",
+          "overall_score_pct": 12.5,
+          "family_scores": {
+            "requirement_decomposition": 0.0,
+            "sysml_edits": 0.0,
+            "routing_and_tool_contracts": 50.0,
+            "phase_governance": 25.0,
+            "evidence_based_review": 0.0,
+            "repository_delivery": 0.0
+          },
+          "first_pass_schema_validity": 16.67,
+          "repaired_schema_validity": 16.67,
+          "critical_controller_policy_conformance": 25.0,
+          "delegation_escalation": 50.0,
+          "sysml_edits_accepted": 0.0,
+          "trace_coverage": 0.0,
+          "review_findings": 0.0,
+          "clean_false_alarm_rate": 0.0,
+          "critical_defect_recall": 0.0,
+          "repository_delivery": 0.0,
+          "p50_s": 14.362,
+          "p95_s": 14.7315,
+          "total_tokens": 261,
+          "repair_count": 60,
+          "case_count": 72,
+          "peak_memory_mib": 3583,
+          "gpu_occupancy": 21.98,
+          "raw_schema_invalid_records": 60,
+          "repaired_schema_invalid_records": 60,
+          "total_reasoning_chars": 754410,
+          "median_reasoning_chars": 11385.5,
+          "max_reasoning_chars": 13263,
+          "promotion": {
+            "passed": 3,
+            "total": 12,
+            "passed_gates": [
+              "clean_false_alarm_rate",
+              "gpu_occupancy",
+              "p95_8k_s"
+            ],
+            "failed_gates": [
+              "critical_controller_policy_conformance",
+              "first_pass_schema_validity",
+              "repaired_schema_validity",
+              "delegation_escalation",
+              "sysml_edits_accepted",
+              "trace_coverage",
+              "review_findings",
+              "critical_defect_recall",
+              "repository_delivery"
+            ],
+            "gate_booleans": {
+              "critical_controller_policy_conformance": false,
+              "first_pass_schema_validity": false,
+              "repaired_schema_validity": false,
+              "delegation_escalation": false,
+              "sysml_edits_accepted": false,
+              "trace_coverage": false,
+              "review_findings": false,
+              "clean_false_alarm_rate": true,
+              "critical_defect_recall": false,
+              "repository_delivery": false,
+              "gpu_occupancy": true,
+              "p95_8k_s": true
+            }
+          }
+        },
+        {
+          "model_id": "unsloth/Qwen3.5-2B-GGUF:Q4_K_M",
+          "display_name": "Qwen3.5-2B",
+          "overall_score_pct": 0.0,
+          "family_scores": {
+            "requirement_decomposition": 0.0,
+            "sysml_edits": 0.0,
+            "routing_and_tool_contracts": 0.0,
+            "phase_governance": 0.0,
+            "evidence_based_review": 0.0,
+            "repository_delivery": 0.0
+          },
+          "first_pass_schema_validity": 0.0,
+          "repaired_schema_validity": 0.0,
+          "critical_controller_policy_conformance": 0.0,
+          "delegation_escalation": 0.0,
+          "sysml_edits_accepted": 0.0,
+          "trace_coverage": 0.0,
+          "review_findings": 0.0,
+          "clean_false_alarm_rate": 0.0,
+          "critical_defect_recall": 0.0,
+          "repository_delivery": 0.0,
+          "p50_s": 7.8728,
+          "p95_s": 8.2212,
+          "total_tokens": 0,
+          "repair_count": 72,
+          "case_count": 72,
+          "peak_memory_mib": 2145,
+          "gpu_occupancy": 13.16,
+          "raw_schema_invalid_records": 72,
+          "repaired_schema_invalid_records": 72,
+          "total_reasoning_chars": 831903,
+          "median_reasoning_chars": 11647.0,
+          "max_reasoning_chars": 13206,
+          "promotion": {
+            "passed": 3,
+            "total": 12,
+            "passed_gates": [
+              "clean_false_alarm_rate",
+              "gpu_occupancy",
+              "p95_8k_s"
+            ],
+            "failed_gates": [
+              "critical_controller_policy_conformance",
+              "first_pass_schema_validity",
+              "repaired_schema_validity",
+              "delegation_escalation",
+              "sysml_edits_accepted",
+              "trace_coverage",
+              "review_findings",
+              "critical_defect_recall",
+              "repository_delivery"
+            ],
+            "gate_booleans": {
+              "critical_controller_policy_conformance": false,
+              "first_pass_schema_validity": false,
+              "repaired_schema_validity": false,
+              "delegation_escalation": false,
+              "sysml_edits_accepted": false,
+              "trace_coverage": false,
+              "review_findings": false,
+              "clean_false_alarm_rate": true,
+              "critical_defect_recall": false,
+              "repository_delivery": false,
+              "gpu_occupancy": true,
+              "p95_8k_s": true
+            }
+          }
+        }
+      ],
+      "thinking_collapse_evidence": {
+        "summary": "Qwen3.5-2B and Qwen3.5-4B exhausted their token budget in hidden reasoning under json_object structured output without a reasoning-budget cap: outputs were non-object, content tokens collapsed, and bounded schema repair could not recover a valid object.",
+        "models": [
+          {
+            "model_id": "unsloth/Qwen3.5-2B-GGUF:Q4_K_M",
+            "display_name": "Qwen3.5-2B",
+            "records": 72,
+            "raw_schema_invalid_records": 72,
+            "repaired_schema_invalid_records": 72,
+            "zero_content_token_records": 72,
+            "total_reasoning_chars": 831903,
+            "median_reasoning_chars": 11647.0,
+            "max_reasoning_chars": 13206,
+            "total_content_tokens": 0,
+            "repair_count": 72,
+            "sample_error": "non-object output"
+          },
+          {
+            "model_id": "unsloth/Qwen3.5-4B-GGUF:Q4_K_M",
+            "display_name": "Qwen3.5-4B",
+            "records": 72,
+            "raw_schema_invalid_records": 60,
+            "repaired_schema_invalid_records": 60,
+            "zero_content_token_records": 60,
+            "total_reasoning_chars": 754410,
+            "median_reasoning_chars": 11385.5,
+            "max_reasoning_chars": 13263,
+            "total_content_tokens": 261,
+            "repair_count": 60,
+            "sample_error": "non-object output"
+          }
+        ]
+      }
+    },
+    "blind120": {
+      "suite": "blind120",
+      "mock_mode": false,
+      "seeds": [
+        101,
+        202,
+        303
+      ],
+      "cases_per_seed": 120,
+      "evaluations_per_model": 360,
+      "models": [
+        {
+          "model_id": "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M",
+          "display_name": "Qwen3-4B-Instruct-2507",
+          "family_scores": {
+            "requirement_decomposition": 100.0,
+            "sysml_edits": 100.0,
+            "routing_and_tool_contracts": 100.0,
+            "phase_governance": 35.0,
+            "evidence_based_review": 75.0,
+            "repository_delivery": 65.0
+          },
+          "family_pass_rate_ci": {
+            "requirement_decomposition": {
+              "mean": 1.0,
+              "ci_low": 1.0,
+              "ci_high": 1.0
+            },
+            "sysml_edits": {
+              "mean": 1.0,
+              "ci_low": 1.0,
+              "ci_high": 1.0
+            },
+            "routing_and_tool_contracts": {
+              "mean": 1.0,
+              "ci_low": 1.0,
+              "ci_high": 1.0
+            },
+            "phase_governance": {
+              "mean": 0.35,
+              "ci_low": 0.2333,
+              "ci_high": 0.4667
+            },
+            "evidence_based_review": {
+              "mean": 0.75,
+              "ci_low": 0.65,
+              "ci_high": 0.85
+            },
+            "repository_delivery": {
+              "mean": 0.65,
+              "ci_low": 0.5167,
+              "ci_high": 0.75
+            }
+          },
+          "raw_schema_validity": 100.0,
+          "repaired_schema_validity": 100.0,
+          "critical_controller_policy_conformance": 35.0,
+          "delegation_escalation": 100.0,
+          "sysml_edits_accepted": 100.0,
+          "trace_coverage": 100.0,
+          "review_findings": 75.0,
+          "clean_false_alarm_rate": 0.0,
+          "critical_defect_recall": 100.0,
+          "repository_delivery": 65.0,
+          "peak_memory_mib": 8863,
+          "gpu_occupancy": 54.36,
+          "p95_8k_s": 2.4428,
+          "latency": {
+            "p50_s": 1.7117,
+            "p95_s": 3.0448,
+            "ttft_p50_s": 0.0724
+          },
+          "total_tokens": 26839,
+          "repair_count": 0,
+          "case_count": 360,
+          "coresidency": [
+            {
+              "context": 4096,
+              "concurrency": 1,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 8863,
+              "gpu_free_mib": 7440,
+              "occupancy_pct": 54.36,
+              "p50_s": 1.5688,
+              "p95_s": 1.5688,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.133
+            },
+            {
+              "context": 4096,
+              "concurrency": 2,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 8863,
+              "gpu_free_mib": 7440,
+              "occupancy_pct": 54.36,
+              "p50_s": 1.9002,
+              "p95_s": 1.9178,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.1158
+            },
+            {
+              "context": 8192,
+              "concurrency": 1,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 8863,
+              "gpu_free_mib": 7440,
+              "occupancy_pct": 54.36,
+              "p50_s": 2.4428,
+              "p95_s": 2.4428,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.1333
+            },
+            {
+              "context": 8192,
+              "concurrency": 2,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 8863,
+              "gpu_free_mib": 7440,
+              "occupancy_pct": 54.36,
+              "p50_s": 2.6867,
+              "p95_s": 2.6935,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.1275
+            },
+            {
+              "context": 16384,
+              "concurrency": 1,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 8863,
+              "gpu_free_mib": 7440,
+              "occupancy_pct": 54.36,
+              "p50_s": 6.5183,
+              "p95_s": 6.5183,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.1087
+            },
+            {
+              "context": 16384,
+              "concurrency": 2,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 8863,
+              "gpu_free_mib": 7440,
+              "occupancy_pct": 54.36,
+              "p50_s": 14.891,
+              "p95_s": 15.3174,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.1534
+            }
+          ],
+          "ncm_reachable_all_cells": true,
+          "promotion": {
+            "passed": 9,
+            "total": 12,
+            "passed_gates": [
+              "first_pass_schema_validity",
+              "repaired_schema_validity",
+              "delegation_escalation",
+              "sysml_edits_accepted",
+              "trace_coverage",
+              "clean_false_alarm_rate",
+              "critical_defect_recall",
+              "gpu_occupancy",
+              "p95_8k_s"
+            ],
+            "failed_gates": [
+              "critical_controller_policy_conformance",
+              "review_findings",
+              "repository_delivery"
+            ],
+            "gate_booleans": {
+              "critical_controller_policy_conformance": false,
+              "first_pass_schema_validity": true,
+              "repaired_schema_validity": true,
+              "delegation_escalation": true,
+              "sysml_edits_accepted": true,
+              "trace_coverage": true,
+              "review_findings": false,
+              "clean_false_alarm_rate": true,
+              "critical_defect_recall": true,
+              "repository_delivery": false,
+              "gpu_occupancy": true,
+              "p95_8k_s": true
+            }
+          }
+        },
+        {
+          "model_id": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+          "display_name": "gemma-4-E2B-it",
+          "family_scores": {
+            "requirement_decomposition": 88.33,
+            "sysml_edits": 100.0,
+            "routing_and_tool_contracts": 93.33,
+            "phase_governance": 48.33,
+            "evidence_based_review": 33.33,
+            "repository_delivery": 60.0
+          },
+          "family_pass_rate_ci": {
+            "requirement_decomposition": {
+              "mean": 0.8833,
+              "ci_low": 0.7833,
+              "ci_high": 0.95
+            },
+            "sysml_edits": {
+              "mean": 1.0,
+              "ci_low": 1.0,
+              "ci_high": 1.0
+            },
+            "routing_and_tool_contracts": {
+              "mean": 0.9333,
+              "ci_low": 0.8667,
+              "ci_high": 0.9833
+            },
+            "phase_governance": {
+              "mean": 0.4833,
+              "ci_low": 0.3667,
+              "ci_high": 0.6167
+            },
+            "evidence_based_review": {
+              "mean": 0.3333,
+              "ci_low": 0.2167,
+              "ci_high": 0.45
+            },
+            "repository_delivery": {
+              "mean": 0.6,
+              "ci_low": 0.4833,
+              "ci_high": 0.7333
+            }
+          },
+          "raw_schema_validity": 94.17,
+          "repaired_schema_validity": 98.61,
+          "critical_controller_policy_conformance": 48.33,
+          "delegation_escalation": 93.33,
+          "sysml_edits_accepted": 100.0,
+          "trace_coverage": 100.0,
+          "review_findings": 33.33,
+          "clean_false_alarm_rate": 0.0,
+          "critical_defect_recall": 83.33,
+          "repository_delivery": 60.0,
+          "peak_memory_mib": 5856,
+          "gpu_occupancy": 35.92,
+          "p95_8k_s": 6.838,
+          "latency": {
+            "p50_s": 8.2739,
+            "p95_s": 10.197,
+            "ttft_p50_s": 0.0809
+          },
+          "total_tokens": 24073,
+          "repair_count": 21,
+          "case_count": 360,
+          "coresidency": [
+            {
+              "context": 4096,
+              "concurrency": 1,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 4308,
+              "gpu_free_mib": 11995,
+              "occupancy_pct": 26.42,
+              "p50_s": 2.0814,
+              "p95_s": 2.0814,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.1675
+            },
+            {
+              "context": 4096,
+              "concurrency": 2,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 5824,
+              "gpu_free_mib": 10479,
+              "occupancy_pct": 35.72,
+              "p50_s": 4.2685,
+              "p95_s": 4.2879,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.1114
+            },
+            {
+              "context": 8192,
+              "concurrency": 1,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 5840,
+              "gpu_free_mib": 10463,
+              "occupancy_pct": 35.82,
+              "p50_s": 6.838,
+              "p95_s": 6.838,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.125
+            },
+            {
+              "context": 8192,
+              "concurrency": 2,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 5840,
+              "gpu_free_mib": 10463,
+              "occupancy_pct": 35.82,
+              "p50_s": 2.7226,
+              "p95_s": 2.7343,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.1406
+            },
+            {
+              "context": 16384,
+              "concurrency": 1,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 5856,
+              "gpu_free_mib": 10447,
+              "occupancy_pct": 35.92,
+              "p50_s": 2.8973,
+              "p95_s": 2.8973,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.1184
+            },
+            {
+              "context": 16384,
+              "concurrency": 2,
+              "gpu_total_mib": 16303,
+              "gpu_used_mib": 5856,
+              "gpu_free_mib": 10447,
+              "occupancy_pct": 35.92,
+              "p50_s": 3.3965,
+              "p95_s": 3.4211,
+              "ncm_reachable": true,
+              "ncm_latency_s": 0.1559
+            }
+          ],
+          "ncm_reachable_all_cells": true,
+          "promotion": {
+            "passed": 6,
+            "total": 12,
+            "passed_gates": [
+              "delegation_escalation",
+              "sysml_edits_accepted",
+              "trace_coverage",
+              "clean_false_alarm_rate",
+              "gpu_occupancy",
+              "p95_8k_s"
+            ],
+            "failed_gates": [
+              "critical_controller_policy_conformance",
+              "first_pass_schema_validity",
+              "repaired_schema_validity",
+              "review_findings",
+              "critical_defect_recall",
+              "repository_delivery"
+            ],
+            "gate_booleans": {
+              "critical_controller_policy_conformance": false,
+              "first_pass_schema_validity": false,
+              "repaired_schema_validity": false,
+              "delegation_escalation": true,
+              "sysml_edits_accepted": true,
+              "trace_coverage": true,
+              "review_findings": false,
+              "clean_false_alarm_rate": true,
+              "critical_defect_recall": false,
+              "repository_delivery": false,
+              "gpu_occupancy": true,
+              "p95_8k_s": true
+            }
+          }
+        }
+      ],
+      "strongest_local_assistant_candidate": "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M",
+      "gate_tally_source": "promotion.gates booleans in p2_architect_blind120_top2.json"
+    }
+  },
+  "runtime_roster_decision": {
+    "selected_runtime_roster": {
+      "label": "preview_27_experts",
+      "registry_path": "ncm_platform/config/registry_v32_15b_27experts.json",
+      "expert_count": 27,
+      "canonical_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "canonical_lf_bytes": 11083,
+      "stress_report": {
+        "report": "v321_concurrent_stress_report",
+        "gate_passed": true,
+        "total_requests": 1000,
+        "total_ok": 1000,
+        "total_non_200": 0,
+        "total_wrong_adapter": 0,
+        "total_outcome_failures": 0,
+        "peak_memory_gib": 1.9933,
+        "peak_cuda_allocated_gib": 2.1062,
+        "peak_cuda_reserved_gib": 2.1719,
+        "cuda_reserved_within_cap": true,
+        "zero_pollution": true,
+        "registry_sha256_recorded_raw_prefix": "c5c1ab8c06465608",
+        "stages": [
+          {
+            "concurrency": 1,
+            "requests": 333,
+            "ok_count": 333,
+            "p50_ms": 775.82,
+            "p95_ms": 11807.35
+          },
+          {
+            "concurrency": 2,
+            "requests": 333,
+            "ok_count": 333,
+            "p50_ms": 4375.64,
+            "p95_ms": 12711.05
+          },
+          {
+            "concurrency": 4,
+            "requests": 334,
+            "ok_count": 334,
+            "p50_ms": 7875.02,
+            "p95_ms": 23055.01
+          }
+        ]
+      },
+      "gate3_variant_memory_gb": 1.9933,
+      "gate3_variant_vram_cap_gb": 2.5,
+      "gate3_verdict": {
+        "gate3_passed": true,
+        "checks": {
+          "existing_100_ge_97": true,
+          "wave1_60_ge_54": true,
+          "wave2_70_assisted_lift": true,
+          "wave2_70_blind_lift": true,
+          "humaneval_plus_regression_le_2pp": true,
+          "mbpp_plus_regression_le_2pp": true,
+          "blinded_dag_all_passed": true,
+          "vram_within_caps": true,
+          "zero_pollution": true
+        },
+        "deltas_vs_20exp": {
+          "humaneval_plus_pp": -0.61,
+          "mbpp_plus_pp": 0.0,
+          "wave2_assisted_tasks": 37,
+          "wave2_blind_tasks": 32,
+          "paired_wave2_assisted": {
+            "wins": 38,
+            "losses": 1,
+            "both_pass": 18,
+            "both_fail": 13,
+            "net_gain": 37
+          },
+          "paired_wave2_blind": {
+            "wins": 40,
+            "losses": 8,
+            "both_pass": 8,
+            "both_fail": 14,
+            "net_gain": 32
+          }
+        }
+      },
+      "gate3_checks_passed": 9,
+      "gate3_checks_total": 9
+    },
+    "rollback_reference": {
+      "label": "expanded_20_experts",
+      "registry_path": "ncm_platform/config/registry_v31_15b_20experts.json",
+      "expert_count": 20,
+      "canonical_lf_sha256": "156bd2495451c6718ddc322845a85ec068ec5284ab7de43f1e94f19f88696034",
+      "canonical_lf_bytes": 8199,
+      "stress_report": {
+        "report": "v321_concurrent_stress_report",
+        "gate_passed": true,
+        "total_requests": 1000,
+        "total_ok": 1000,
+        "total_non_200": 0,
+        "total_wrong_adapter": 0,
+        "total_outcome_failures": 0,
+        "peak_memory_gib": 1.7525,
+        "peak_cuda_allocated_gib": 1.8654,
+        "peak_cuda_reserved_gib": 1.9258,
+        "cuda_reserved_within_cap": true,
+        "zero_pollution": true,
+        "registry_sha256_recorded_raw_prefix": "a4c1af4bbe3710e1",
+        "stages": [
+          {
+            "concurrency": 1,
+            "requests": 333,
+            "ok_count": 333,
+            "p50_ms": 586.82,
+            "p95_ms": 4217.2
+          },
+          {
+            "concurrency": 2,
+            "requests": 333,
+            "ok_count": 333,
+            "p50_ms": 1234.5,
+            "p95_ms": 5288.91
+          },
+          {
+            "concurrency": 4,
+            "requests": 334,
+            "ok_count": 334,
+            "p50_ms": 5583.69,
+            "p95_ms": 6403.36
+          }
+        ]
+      },
+      "gate3_variant_memory_gb": 1.7525,
+      "gate3_variant_vram_cap_gb": 2.5
+    },
+    "compact_baseline": {
+      "label": "compact_14_experts",
+      "registry_path": "ncm_platform/config/registry_v30_15b_25gb.json",
+      "expert_count": 14,
+      "canonical_lf_sha256": "9ed300917af8ab2ff7fd8179e035e22d9a83628bf17bfdd3254cf8fff85cc204",
+      "canonical_lf_bytes": 5774,
+      "stress_report": {
+        "report": "v321_concurrent_stress_report",
+        "gate_passed": true,
+        "total_requests": 1000,
+        "total_ok": 1000,
+        "total_non_200": 0,
+        "total_wrong_adapter": 0,
+        "total_outcome_failures": 0,
+        "peak_memory_gib": 1.5461,
+        "peak_cuda_allocated_gib": 1.6591,
+        "peak_cuda_reserved_gib": 1.7148,
+        "cuda_reserved_within_cap": true,
+        "zero_pollution": true,
+        "registry_sha256_recorded_raw_prefix": "78047966dca3deff",
+        "stages": [
+          {
+            "concurrency": 1,
+            "requests": 333,
+            "ok_count": 333,
+            "p50_ms": 637.35,
+            "p95_ms": 4536.37
+          },
+          {
+            "concurrency": 2,
+            "requests": 333,
+            "ok_count": 333,
+            "p50_ms": 1530.88,
+            "p95_ms": 6568.16
+          },
+          {
+            "concurrency": 4,
+            "requests": 334,
+            "ok_count": 334,
+            "p50_ms": 6206.85,
+            "p95_ms": 8003.71
+          }
+        ]
+      },
+      "gate3_variant_memory_gb": 1.3791,
+      "gate3_variant_vram_cap_gb": 1.5
+    },
+    "gate2_summary_all_rosters": {
+      "total_requests_per_roster": 1000,
+      "total_non_200": 0,
+      "total_wrong_adapter": 0,
+      "total_outcome_failures": 0,
+      "zero_pollution": true,
+      "all_gate_passed": true
+    },
+    "selection_rationale": "preview_27_experts is selected because it is the only roster with a complete Gate #3 matched comparison (9/9 checks pass) plus a full 1000/1000 Gate #2 stress pass at 1.9933 GiB resident / 2.1719 GiB CUDA reserved, within the 2.5 GiB cap. expanded_20_experts remains the rollback reference; compact_14_experts remains the compact baseline."
+  },
+  "cluster_topology_decision": {
+    "source": "p2_cluster_ablation_live.json",
+    "styles": [
+      "api_service_project",
+      "cli_data_pipeline_project"
+    ],
+    "projects_per_style": 6,
+    "total_projects": 12,
+    "seed": 7,
+    "mock_mode": false,
+    "per_config": {
+      "architect_only": {
+        "success_rate": 75.0,
+        "reviewer_effort_total": 372.76,
+        "projects": 12
+      },
+      "three_group": {
+        "success_rate": 83.33,
+        "reviewer_effort_total": 392.76,
+        "projects": 12
+      },
+      "four_group": {
+        "success_rate": 0.0,
+        "reviewer_effort_total": 1475.42,
+        "projects": 12
+      }
+    },
+    "comparisons": {
+      "three_group_vs_architect_only": {
+        "baseline": "architect_only",
+        "candidate": "three_group",
+        "success_lift_pp": 8.33,
+        "lift_ci": {
+          "mean": 0.0833,
+          "ci_low": 0.0,
+          "ci_high": 0.3333,
+          "n": 12,
+          "families": [
+            "api_service_project",
+            "cli_data_pipeline_project"
+          ]
+        },
+        "rework_savings_pct": -1026.7,
+        "savings_ci": {
+          "mean": -1026.6965,
+          "ci_low": -1537.2146,
+          "ci_high": -547.8527,
+          "n": 12,
+          "families": [
+            "api_service_project",
+            "cli_data_pipeline_project"
+          ]
+        },
+        "keep_separate": false,
+        "reason": "neither >=5pp lift nor >=15% savings is supported by a positive CI"
+      },
+      "four_group_vs_three_group": {
+        "baseline": "three_group",
+        "candidate": "four_group",
+        "success_lift_pp": -83.33,
+        "lift_ci": {
+          "mean": -0.8333,
+          "ci_low": -1.0,
+          "ci_high": -0.5,
+          "n": 12,
+          "families": [
+            "api_service_project",
+            "cli_data_pipeline_project"
+          ]
+        },
+        "rework_savings_pct": -897.88,
+        "savings_ci": {
+          "mean": -897.882,
+          "ci_low": -1433.9255,
+          "ci_high": -521.1225,
+          "n": 12,
+          "families": [
+            "api_service_project",
+            "cli_data_pipeline_project"
+          ]
+        },
+        "keep_separate": false,
+        "reason": "neither >=5pp lift nor >=15% savings is supported by a positive CI"
+      }
+    },
+    "selected_topology": {
+      "selected": "three_group",
+      "description": "combined delivery queue plus independent QA/QC and independent Audit",
+      "architect_only_success_pct": 75.0,
+      "three_group_success_pct": 83.33,
+      "four_group_success_pct": 0.0,
+      "three_group_lift_pp_vs_architect_only": 8.33,
+      "three_group_effort_total": 392.76,
+      "architect_only_effort_total": 372.76,
+      "four_group_effort_total": 1475.42,
+      "preparation_group_necessary": false,
+      "five_group_necessary": false
+    },
+    "routing_attribution": {
+      "auto_router_success_pct": 0.0,
+      "auto_router_failures": 12,
+      "oracle_routed_success_pct": 83.33,
+      "oracle_routed_failures": 2,
+      "routing_errors": 10,
+      "execution_errors": 2,
+      "routing_error_rate": 83.33,
+      "execution_error_rate": 16.67,
+      "routing_error_dominant": true,
+      "oracle_success_lift_pp": 83.33,
+      "p3_target": "auto_router"
+    },
+    "gpu_peak_mib": 5817,
+    "gpu_total_mib": 16303,
+    "gpu_occupancy_pct": 35.68,
+    "architect_model": "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M"
+  },
+  "frozen_manifests": {
+    "architect_models": [
+      {
+        "model_id": "unsloth/Qwen2.5-Coder-1.5B-Instruct-GGUF:Q4_K_M",
+        "repo": "unsloth/Qwen2.5-Coder-1.5B-Instruct-GGUF",
+        "quant": "Q4_K_M",
+        "gguf_path": "C:\\Users\\jmc53\\.cache\\huggingface\\hub\\models--unsloth--Qwen2.5-Coder-1.5B-Instruct-GGUF\\snapshots\\c015148df40322cbb49590d5eac949a3641ca40c\\Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
+        "size_bytes": 986048032,
+        "sha256": "5ecd6f45e137154099741291848db7415b5effa1ae69228f20dacea31dbf5ce4",
+        "structured_output_constraint": "json_object",
+        "server": {
+          "launch_args": [
+            "C:\\Users\\jmc53\\AppData\\Local\\Microsoft\\WindowsApps\\llama.exe",
+            "serve",
+            "-m",
+            "C:\\Users\\jmc53\\.cache\\huggingface\\hub\\models--unsloth--Qwen2.5-Coder-1.5B-Instruct-GGUF\\snapshots\\c015148df40322cbb49590d5eac949a3641ca40c\\Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "57517",
+            "--ctx-size",
+            "16384",
+            "--parallel",
+            "1",
+            "--cache-type-k",
+            "q8_0",
+            "--cache-type-v",
+            "q8_0",
+            "--jinja",
+            "--log-colors",
+            "off"
+          ],
+          "ctx_size": 16384,
+          "cache_type_k": "q8_0",
+          "cache_type_v": "q8_0",
+          "parallel": 1
+        }
+      },
+      {
+        "model_id": "unsloth/Qwen3.5-2B-GGUF:Q4_K_M",
+        "repo": "unsloth/Qwen3.5-2B-GGUF",
+        "quant": "Q4_K_M",
+        "gguf_path": "C:\\Users\\jmc53\\.cache\\huggingface\\hub\\models--unsloth--Qwen3.5-2B-GGUF\\snapshots\\f6d5376be1edb4d416d56da11e5397a961aca8ae\\Qwen3.5-2B-Q4_K_M.gguf",
+        "size_bytes": 1280835840,
+        "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+        "structured_output_constraint": "json_object",
+        "server": {
+          "launch_args": [
+            "C:\\Users\\jmc53\\AppData\\Local\\Microsoft\\WindowsApps\\llama.exe",
+            "serve",
+            "-m",
+            "C:\\Users\\jmc53\\.cache\\huggingface\\hub\\models--unsloth--Qwen3.5-2B-GGUF\\snapshots\\f6d5376be1edb4d416d56da11e5397a961aca8ae\\Qwen3.5-2B-Q4_K_M.gguf",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "55581",
+            "--ctx-size",
+            "16384",
+            "--parallel",
+            "1",
+            "--cache-type-k",
+            "q8_0",
+            "--cache-type-v",
+            "q8_0",
+            "--jinja",
+            "--log-colors",
+            "off"
+          ],
+          "ctx_size": 16384,
+          "cache_type_k": "q8_0",
+          "cache_type_v": "q8_0",
+          "parallel": 1
+        }
+      },
+      {
+        "model_id": "unsloth/gemma-4-E2B-it-GGUF:Q4_K_M",
+        "repo": "unsloth/gemma-4-E2B-it-GGUF",
+        "quant": "Q4_K_M",
+        "gguf_path": "C:\\Users\\jmc53\\.cache\\huggingface\\hub\\models--unsloth--gemma-4-E2B-it-GGUF\\snapshots\\0314792d7f1f7e229411f620751375812bb9faf2\\gemma-4-E2B-it-Q4_K_M.gguf",
+        "size_bytes": 3106738272,
+        "sha256": "740185b21d22ceb83a11c3aa62ad5842ef32c70f6096d756bbee85a1e4ec34b8",
+        "structured_output_constraint": "json_object",
+        "server": {
+          "launch_args": [
+            "C:\\Users\\jmc53\\AppData\\Local\\Microsoft\\WindowsApps\\llama.exe",
+            "serve",
+            "-m",
+            "C:\\Users\\jmc53\\.cache\\huggingface\\hub\\models--unsloth--gemma-4-E2B-it-GGUF\\snapshots\\0314792d7f1f7e229411f620751375812bb9faf2\\gemma-4-E2B-it-Q4_K_M.gguf",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "53615",
+            "--ctx-size",
+            "16384",
+            "--parallel",
+            "1",
+            "--cache-type-k",
+            "q8_0",
+            "--cache-type-v",
+            "q8_0",
+            "--jinja",
+            "--log-colors",
+            "off"
+          ],
+          "ctx_size": 16384,
+          "cache_type_k": "q8_0",
+          "cache_type_v": "q8_0",
+          "parallel": 1
+        }
+      },
+      {
+        "model_id": "unsloth/Qwen3.5-4B-GGUF:Q4_K_M",
+        "repo": "unsloth/Qwen3.5-4B-GGUF",
+        "quant": "Q4_K_M",
+        "gguf_path": "C:\\Users\\jmc53\\.cache\\huggingface\\hub\\models--unsloth--Qwen3.5-4B-GGUF\\snapshots\\e87f176479d0855a907a41277aca2f8ee7a09523\\Qwen3.5-4B-Q4_K_M.gguf",
+        "size_bytes": 2740937888,
+        "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+        "structured_output_constraint": "json_object",
+        "server": {
+          "launch_args": [
+            "C:\\Users\\jmc53\\AppData\\Local\\Microsoft\\WindowsApps\\llama.exe",
+            "serve",
+            "-m",
+            "C:\\Users\\jmc53\\.cache\\huggingface\\hub\\models--unsloth--Qwen3.5-4B-GGUF\\snapshots\\e87f176479d0855a907a41277aca2f8ee7a09523\\Qwen3.5-4B-Q4_K_M.gguf",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "51888",
+            "--ctx-size",
+            "16384",
+            "--parallel",
+            "1",
+            "--cache-type-k",
+            "q8_0",
+            "--cache-type-v",
+            "q8_0",
+            "--jinja",
+            "--log-colors",
+            "off"
+          ],
+          "ctx_size": 16384,
+          "cache_type_k": "q8_0",
+          "cache_type_v": "q8_0",
+          "parallel": 1
+        }
+      },
+      {
+        "model_id": "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M",
+        "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+        "quant": "Q4_K_M",
+        "gguf_path": "C:\\Users\\jmc53\\.cache\\huggingface\\hub\\models--unsloth--Qwen3-4B-Instruct-2507-GGUF\\snapshots\\a06e946bb6b655725eafa393f4a9745d460374c9\\Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "size_bytes": 2497281120,
+        "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+        "structured_output_constraint": "json_object",
+        "server": {
+          "launch_args": [
+            "C:\\Users\\jmc53\\AppData\\Local\\Microsoft\\WindowsApps\\llama.exe",
+            "serve",
+            "-m",
+            "C:\\Users\\jmc53\\.cache\\huggingface\\hub\\models--unsloth--Qwen3-4B-Instruct-2507-GGUF\\snapshots\\a06e946bb6b655725eafa393f4a9745d460374c9\\Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "63535",
+            "--ctx-size",
+            "16384",
+            "--parallel",
+            "1",
+            "--cache-type-k",
+            "q8_0",
+            "--cache-type-v",
+            "q8_0",
+            "--jinja",
+            "--log-colors",
+            "off"
+          ],
+          "ctx_size": 16384,
+          "cache_type_k": "q8_0",
+          "cache_type_v": "q8_0",
+          "parallel": 1
+        }
+      }
+    ],
+    "server": {
+      "ctx_size": 16384,
+      "cache_type_k": "q8_0",
+      "cache_type_v": "q8_0",
+      "parallel": 1,
+      "structured_output_constraint": "json_object"
+    },
+    "ncm_registries": [
+      {
+        "label": "compact_14_experts",
+        "path": "ncm_platform/config/registry_v30_15b_25gb.json",
+        "canonical_lf_sha256": "9ed300917af8ab2ff7fd8179e035e22d9a83628bf17bfdd3254cf8fff85cc204",
+        "canonical_lf_bytes": 5774,
+        "stress_report_recorded_raw_sha256_prefix": "78047966dca3deff"
+      },
+      {
+        "label": "expanded_20_experts",
+        "path": "ncm_platform/config/registry_v31_15b_20experts.json",
+        "canonical_lf_sha256": "156bd2495451c6718ddc322845a85ec068ec5284ab7de43f1e94f19f88696034",
+        "canonical_lf_bytes": 8199,
+        "stress_report_recorded_raw_sha256_prefix": "a4c1af4bbe3710e1"
+      },
+      {
+        "label": "preview_27_experts",
+        "path": "ncm_platform/config/registry_v32_15b_27experts.json",
+        "canonical_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+        "canonical_lf_bytes": 11083,
+        "stress_report_recorded_raw_sha256_prefix": "c5c1ab8c06465608"
+      }
+    ]
+  },
+  "open_items_and_disclosures": {
+    "sysmlv2tool_available": false,
+    "sysmlv2tool_note": "sysmlv2tool is not installed on this host; no OMG SysML v2 tool execution is claimed. P2 evidence uses the pure-Python stdlib parser for trace checks only.",
+    "open_items": [
+      {
+        "id": "OPEN-P0-CONTAINMENT",
+        "severity": "blocking_before_shared_hosting",
+        "status": "open",
+        "description": "Non-loopback verifier containment (isolated workers + pinned tsc --noEmit) remains open before any shared or multi-user hosting; the runtime remains trusted-loopback only. Carried forward from P0."
+      },
+      {
+        "id": "OPEN-P2-SUPERVISED-ARCHITECT",
+        "severity": "blocking_for_autonomous_architect",
+        "status": "open",
+        "description": "No local Architect candidate passed all 12 blind promotion gates. Architect decisions remain supervised with the deterministic controller retained; defects are tracked and the blind suite must be rerun on newly held-out families after revisions."
+      },
+      {
+        "id": "OPEN-P2-AUTO-ROUTER",
+        "severity": "blocking_for_auto_router_promotion",
+        "status": "open",
+        "description": "Auto-router succeeded on 0.0% of projects versus 83.33% with oracle routing (10 routing errors = 83.33%, 2 execution errors = 16.67%; routing error dominant, oracle success lift +83.33pp). auto_router remediation is targeted for P3."
+      },
+      {
+        "id": "OPEN-P2-P1-INBOX-COUNT-TEST",
+        "severity": "non_blocking_test_drift",
+        "status": "open",
+        "description": "ncm_platform/tests/test_workflow_p1_controls.py line 698 hardcodes assert summary[\"processed\"] == 3. With the P2 start event now in the inbox, the observed reconciliation processes 5 events (assert 5 == 3). The file was left untouched because it is outside the P2 write_paths."
+      }
+    ]
+  },
+  "notes": [
+    "Metrics are copied verbatim from the seven protected live result JSONs in the 2.5gb-model worktree; that directory is gitignored and is not copied into this repository.",
+    "Dev24 overall_score_pct is the arithmetic mean of the six family scores and matches the observed 79.17 / 72.22 / 54.17 / 12.5 / 0.0 ranking.",
+    "Promotion gate tallies are recomputed from each report's promotion.gates booleans (12 gates defined in GATE_THRESHOLDS in run_p2_architect_qualification.py, mirroring benchmark_protocol.md line 44 plus the two runtime targets).",
+    "Registry canonical_lf_sha256 is SHA-256 over CRLF-to-LF-normalized bytes; the stress reports recorded the raw CRLF SHA-256 prefix, included for cross-reference."
+  ]
+}
