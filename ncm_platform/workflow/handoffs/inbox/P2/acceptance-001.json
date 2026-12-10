@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P2-acceptance-001",
+  "kind": "phase_acceptance",
+  "phase_id": "P2",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-10T10:35:45Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-03",
+    "EC-04"
+  ],
+  "verification_ids": [
+    "VC-03",
+    "VC-04"
+  ],
+  "payload": {
+    "summary": "Architect accepts P2 candidate commit 5b4964f12562863f0ea7a22938cd29e7076874a4 (delivery commit db898e25331e8573134f5adcb4fb6c278e6dc0c1 plus committed independent QA/QC and Audit reports). Both ncm-qaqc (mistral/mistral-large-4) and ncm-auditor (alibaba-token-plan/qwen3.8-flash) returned PASS_WITH_FINDINGS with zero blocking findings, 621/621 corroborated metrics, strict write_scope_compliance, and 29/29 (System Python) + 36/36 (.venv) passing offline tests. Architect selection remains supervised_fallback (Qwen3-4B-Instruct-2507 passed 9/12 blind gates; gemma-4-E2B-it 6/12; deterministic controller retained). Runtime roster selects preview_27_experts (expanded_20_experts as rollback reference; 1000/1000 Gate #2 stress across all 3 rosters) and three_group topology. All P2 remediation items are explicitly wrapped into P3: OPEN-P2-AUTO-ROUTER (auto_router 0/12 vs oracle 10/12), OPEN-P2-P1-INBOX-COUNT-TEST (QA-P2-01 / AUD-P2-02: test_workflow_p1_controls.py:698), and P2 frozen-manifest serving-config errata (QA-P2-02 / AUD-P2-01: blind120 ctx_size 36864 / parallel 2 vs dev24 16384 / 1), while carrying forward OPEN-P0-CONTAINMENT (loopback-only) and OPEN-P2-SUPERVISED-ARCHITECT.",
+    "candidate_git_sha": "5b4964f12562863f0ea7a22938cd29e7076874a4",
+    "evidence_sha256": "42b675fb43aa9f56cc4734e72b02c59ba46e659d3fce0b0990885be8cbe8eed6",
+    "qa_evidence_sha256": "42b105582cfc20bf585e129fae0e178e9a9a5a13109936725c1ceeabf2d39270",
+    "audit_evidence_sha256": "8ae07ffd4b59a185a18368fec9ece3d9db4012a62035b28177cbbac15e5d1527"
+  }
+}
