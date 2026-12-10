@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "phase": "P1",
+  "event_id": "P1-start-001",
+  "role": "workflow_sysml_auditor",
+  "agent": "ncm-auditor",
+  "model": "alibaba-token-plan/qwen3.8-flash",
+  "verdict": "PASS_WITH_FINDINGS",
+  "summary": "Firsthand Workflow/SysML audit of P1 at codex/ncm-engineering-cycle @ 776015d36b982c56eef2857558dd39af8377ebf4. git diff --name-only dc717ae..776015d lists exactly ten files (ncm_platform/pyproject.toml; ncm_platform/tests/test_workflow_p1_controls.py; ncm_platform/workflow/{__init__,ledger,monitor,schema_validator,sysml_trace}.py; ncm_platform/workflow/evidence/P1/{README.md,acknowledgment.json,p1_delivery_manifest.json}), all inside start-001 write_paths; zero edits to handoffs/inbox/**, docs/engineering_cycle/** or evidence/P0/** in the delivery range; the only other untracked artifact was qa_report.json authored independently by ncm-qaqc inside evidence/P1/**. Sequencing verified: P0-acceptance-001 (issued 2026-12-09T10:11:37Z) precedes P1-start-001 (issued 2026-12-09T10:15:09Z, preceding_acceptance_id=P0-acceptance-001, attempt=1, rework_id=null), both on baseline 0b5ebf3e; ancestry 55d02f3 -> 5e9f504 -> dc717ae -> 776015d confirmed via git merge-base --is-ancestor. Both events conform to handoff.schema.json and align to phase_inventory.json (P1: EC-01/EC-02/EC-03 <-> VC-01/VC-02/VC-03, predecessor P0) with zero errors when the shipped stdlib validator was executed firsthand. Canonical LF Git blob of EngineeringCycle.sysml at the baseline recomputes to a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c (7481 bytes, no CR; blob identical at HEAD), matching model_sha256 in both handoffs, the acknowledgment and the manifest; the P1-start-001 blob at dc717ae recomputes to e6e4046b40561dd4cf872671de4ef005034168176491bf8a533cdc320efb62cd per the published event_blob_sha256 field. EC-01..EC-07 and VC-01..VC-07 with exact 1:1 objective links (VC-i -> EC-i) verified directly in EngineeringCycle.sysml lines 126-183 and live-parsed with the shipped sysml_trace.py (7 states, 8 transitions, 20/20 = 100% requirement-to-task-to-check coverage across P0..P4B). Code spot-checks confirm real enforcement, not stubs: ledger.py implements serialized-lock guards (predecessor_acceptance_missing, rework_id_required/attempt_not_incremented, event_id_reuse_content_mismatch, history_rewrite/stale_head, project_closed, write_scope_violation, role_isolation_violation); monitor.py is a cursor-based inbox reconciliation receiver resolving committed bytes with git cat-file blob; schema_validator.py provides dual-engine (stdlib + jsonschema Draft202012) validation, path-scope and model-hash checks; test_workflow_p1_controls.py contains 21 tests mapping to VC-01 (8), VC-02 (10), VC-03 (3), run firsthand by this audit: 21 passed / 0 failed on Python 3.14.6 with git status unchanged. Manifest digests recomputed against HEAD blobs: 7 of 8 files plus the manifest self-hash match exactly; the pyproject.toml entry publishes the raw CRLF working-copy digest (1426 bytes / 54c413be...) instead of the canonical LF blob digest (1379 bytes / e72be4ca...), corroborating QA-P1-01 (low, non-blocking; content identical modulo line endings under core.autocrlf=true). sysmlv2tool_available: false is honestly disclosed in acknowledgment.json, the manifest and README and was verified firsthand (where.exe sysmlv2tool exits 1; run_optional_sysmlv2tool returns invoked=false with a not-installed note; no OMG tool run fabricated). Role separation holds across four distinct identities (Architect issues both events; ncm-delivery authors the acknowledgment and manifest; ncm-qaqc on mistral/mistral-large-4 authored qa_report.json PASS_WITH_FINDINGS 0 blocking; ncm-auditor on alibaba-token-plan/qwen3.8-flash authors this report); inbox/P1 contains only start-001.json and no premature P1 phase_acceptance or phase_rework event exists anywhere in inbox/. Findings AUD-P1-01..AUD-P1-04 below are all non-blocking; P1 exit evidence for EC-01/EC-02/EC-03 is substantively met.",
+  "git_scope_audit": {
+    "diff_range": "dc717ae3c478b53e53d29e12f1a2d32879523a9f..776015d36b982c56eef2857558dd39af8377ebf4",
+    "diff_range_contains": [
+      "776015d (single delivery commit, author scope M ncm_platform/pyproject.toml + A nine new files)"
+    ],
+    "files_changed_in_p1_delivery": [
+      "ncm_platform/pyproject.toml",
+      "ncm_platform/tests/test_workflow_p1_controls.py",
+      "ncm_platform/workflow/__init__.py",
+      "ncm_platform/workflow/evidence/P1/README.md",
+      "ncm_platform/workflow/evidence/P1/acknowledgment.json",
+      "ncm_platform/workflow/evidence/P1/p1_delivery_manifest.json",
+      "ncm_platform/workflow/ledger.py",
+      "ncm_platform/workflow/monitor.py",
+      "ncm_platform/workflow/schema_validator.py",
+      "ncm_platform/workflow/sysml_trace.py"
+    ],
+    "write_paths": [
+      "ncm_platform/workflow/*.py",
+      "ncm_platform/workflow/evidence/P1/**",
+      "ncm_platform/tests/test_workflow_p1*.py",
+      "ncm_platform/pyproject.toml"
+    ],
+    "write_paths_compliant": true,
+    "edits_to_inbox": 0,
+    "edits_to_docs_engineering_cycle": 0,
+    "edits_to_evidence_P0": 0,
+    "note_on_baseline_range": "The wider baseline..HEAD range 0b5ebf3e..776015d touches handoffs/inbox/P0+P1 events, docs/engineering_cycle and evidence/P0 only via earlier P0-phase commits (dc284db, 55d02f3, 5e9f504, dc717ae); within the P1 delivery window dc717ae..776015d those protected paths are byte-identical (verified via git diff --name-only and git log --name-status).",
+    "pyproject_change": "single line in [tool.setuptools.packages.find] include adding \"workflow*\", exactly as directed by deliverable 4; within write_paths",
+    "untracked_files_at_audit": [
+      "ncm_platform/workflow/evidence/P1/qa_report.json (independent ncm-qaqc artifact inside evidence/P1/**, compliant)",
+      "ncm_platform/workflow/evidence/P1/audit_report.json (this ncm-auditor artifact inside evidence/P1/**, compliant)"
+    ],
+    "working_tree_at_audit_start": "clean except untracked qa_report.json; unchanged by audit probes (PYTHONDONTWRITEBYTECODE=1, read-only git commands)"
+  },
+  "sysml_traceability": {
+    "sequencing": {
+      "p0_acceptance_event_id": "P0-acceptance-001",
+      "p0_acceptance_issued_at": "2026-12-09T10:11:37Z",
+      "p0_acceptance_candidate_git_sha": "55d02f364bbd88bac65f2f070f6e9be085ea7964",
+      "p1_start_event_id": "P1-start-001",
+      "p1_start_issued_at": "2026-12-09T10:15:09Z",
+      "p1_start_preceding_acceptance_id": "P0-acceptance-001",
+      "p1_start_attempt": 1,
+      "p1_start_rework_id": null,
+      "commit_ancestry_verified": "55d02f3 ancestor of 5e9f504; 5e9f504 ancestor of dc717ae; dc717ae ancestor of 776015d (git merge-base --is-ancestor, all true)",
+      "ok": true
+    },
+    "schema_conformance": {
+      "P0/acceptance-001.json": {
+        "stdlib_errors": [],
+        "inventory_alignment_errors": [],
+        "kind_phase_payload_shape": "phase_acceptance with candidate_git_sha/evidence_sha256/qa_evidence_sha256/audit_evidence_sha256 per schema"
+      },
+      "P1/start-001.json": {
+        "stdlib_errors": [],
+        "inventory_alignment_errors": [],
+        "kind_phase_payload_shape": "phase_start with summary/attempt/preceding_acceptance_id/rework_id/read_paths/write_paths/deliverables per schema"
+      },
+      "method": "workflow.schema_validator.collect_validation_errors(use_jsonschema=False) and validate_event_inventory_alignment executed firsthand in this audit against the committed blobs; jsonschema 4.26.0 engine parity additionally attested by test_vc01_schema_validator_parity and qa_report.json"
+    },
+    "model_sha256": {
+      "claimed": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+      "recomputed_at_baseline_0b5ebf3e": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+      "recomputed_at_head_776015d": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+      "blob_sha1": "c5a338803e62a9a93d59f2a52a688d79f9214eb2",
+      "blob_bytes": 7481,
+      "cr_bytes_present": false,
+      "working_copy_note": "Windows worktree copy is 7665 bytes CRLF (core.autocrlf=true) and is correctly NOT the hash basis",
+      "matches": true,
+      "p1_start_event_blob_sha256_at_dc717ae": "e6e4046b40561dd4cf872671de4ef005034168176491bf8a533cdc320efb62cd, 3449 bytes LF-only, recomputed firsthand and equal to acknowledgment.json/manifest event_blob_sha256"
+    },
+    "ec_vc_links": {
+      "EC-01/VC-01": "requirement <'EC-01'> BaselineTrace (EngineeringCycle.sysml line 126) <- verification def <'VC-01'> CheckTrace objective verify BaselineTrace (line 156); enforced by schema_validator path/inventory/model-hash checks + sysml_trace coverage; live-parsed with shipped code; 8 test_vc01_* tests pass",
+      "EC-02/VC-02": "requirement <'EC-02'> HandoffLifecycle (line 130) <- <'VC-02'> CheckEvents (line 160); enforced by ledger lifecycle guards (P0 bootstrap, predecessor acceptance, rework attempt increments, idempotent replay and closeout, history-rewrite/stale-head rejection) and monitor cursor reconciliation; 10 test_vc02_* tests pass including read-only dry-run against the real branch",
+      "EC-03/VC-03": "requirement <'EC-03'> IndependentReview (line 135) <- <'VC-03'> CheckSeparation (line 164); enforced by ledger.check_acceptance_roles identity distinctness plus qa/audit digest requirements and schema_validator.validate_write_scope; 3 test_vc03_* tests pass",
+      "coverage": "verify_inventory_coverage phase_inventory.json + default harness executed firsthand: 20/20 required EC->VC pairs, coverage_pct 100.0, ok true, phases P0..P4B all present; 1:1 VC-i -> EC-i objective links confirmed in the raw model text",
+      "firsthand_test_run": "python -m pytest ncm_platform/tests/test_workflow_p1_controls.py on Python 3.14.6: 21 collected / 21 passed / 0 failed / 0 errors in ~15s; working tree unchanged afterwards"
+    },
+    "honest_disclosure": {
+      "sysmlv2tool_available": false,
+      "host_check": "where.exe sysmlv2tool exits 1 (not installed); run_optional_sysmlv2tool() returns sysmlv2tool_available=false, invoked=false, parser=pure-python-stdlib with an explicit not-installed note",
+      "disclosed_in": [
+        "acknowledgment.json (sysmlv2tool_available field + notes)",
+        "p1_delivery_manifest.json (sysmlv2tool_available + sysmlv2tool_note + dry_run_reconciliation)",
+        "README.md (Honest tool disclosure section)"
+      ],
+      "fabricated_external_run": false
+    },
+    "evidence_integrity": {
+      "manifest_entries_checked": 8,
+      "manifest_entries_matching_lf_blob": 7,
+      "manifest_self_hash": "24eb55287de4ebd002ae44ec28ffcd1db6c2874c74c206e494986661dcfc14c6 (11463 bytes) recomputed and matching per qa_report; manifest and README deliberately excluded from their own hash tables",
+      "mismatch": "pyproject.toml entry publishes raw CRLF working-copy digest 54c413be.../1426 bytes instead of canonical LF blob e72be4ca.../1379 bytes (see AUD-P1-01 / QA-P1-01)"
+    }
+  },
+  "role_separation_audit": {
+    "architect": "issued_by Architect on P0/acceptance-001.json and P1/start-001.json; authored no delivery evidence",
+    "delivery": {
+      "agent": "ncm-delivery",
+      "model": "alibaba-token-plan/deepseek-v4.1-flash",
+      "model_attestation": "roster model attested by workflow dispatch context; committed P1 delivery evidence self-declares issuer ncm-delivery and run_id p1-delivery-20261209T102349Z but carries no model field (see AUD-P1-03)",
+      "artifacts": "code, tests, acknowledgment.json, p1_delivery_manifest.json, README.md; manifest explicitly notes no qa_report/audit_report/phase_acceptance/phase_rework emitted by delivery"
+    },
+    "qa_qc": {
+      "agent": "ncm-qaqc",
+      "model": "mistral/mistral-large-4",
+      "artifact": "evidence/P1/qa_report.json (untracked at audit time; verdict PASS_WITH_FINDINGS, 0 blocking; findings QA-P1-01 low/open, QA-P1-02 info/closed)"
+    },
+    "workflow_auditor": {
+      "agent": "ncm-auditor",
+      "model": "alibaba-token-plan/qwen3.8-flash",
+      "artifact": "this audit_report.json"
+    },
+    "identities_distinct": true,
+    "enforcement": "ledger.check_acceptance_roles requires distinct delivery/QA/audit/Architect identities and non-empty qa/audit evidence digests before acceptance (role_isolation_violation path at ledger.py:787-789, identity distinctness check at ledger.py:629); test_vc03_conflicting_role_identity_denied passes firsthand",
+    "premature_p1_acceptance_or_rework": false,
+    "inbox_P1_contents": [
+      "start-001.json (only file, tracked at HEAD and on disk; git ls-files and directory listing agree)"
+    ]
+  },
+  "findings": [
+    {
+      "id": "AUD-P1-01",
+      "severity": "low",
+      "status": "open",
+      "description": "p1_delivery_manifest.json (and the README.md file table) record ncm_platform/pyproject.toml as 1426 bytes / 54c413be3c7b25a9486c9ee99f904f3566a79aafdaf1d68d44d4357d259878ae, the raw CRLF working-copy digest under core.autocrlf=true, instead of the canonical LF Git blob digest e72be4ca0afc30c5b261c45136662aea549cf1e15595f9dcaf6fe8a25f24bf09 (1379 bytes) used consistently by the other seven entries and the manifest self-hash. This audit recomputed the HEAD blob digest firsthand and confirmed the content is identical modulo line endings. Adopts and independently corroborates qa_report.json finding QA-P1-01. Non-blocking; republish or annotate the entry on one hash basis before Architect acceptance.",
+      "evidence": "git cat-file blob 776015d:ncm_platform/pyproject.toml -> 1379 bytes sha256 e72be4ca...; manifest files[] entry -> 1426 bytes sha256 54c413be... (equals raw working copy); QA-P1-01 in qa_report.json verified_hashes.manifest_files"
+    },
+    {
+      "id": "AUD-P1-02",
+      "severity": "info",
+      "status": "open",
+      "description": "qa_report.json (ncm-qaqc) and audit_report.json (ncm-auditor) are untracked at audit time. For durable evidence integrity the Architect acceptance event must pin committed digests via qa_evidence_sha256/audit_evidence_sha256; both independent reports should be committed under evidence/P1/ (matching the P0 acceptance pattern) before or with the P1 acceptance commit.",
+      "evidence": "git status --short at audit time lists ?? ncm_platform/workflow/evidence/P1/qa_report.json and ?? ncm_platform/workflow/evidence/P1/audit_report.json; P0/acceptance-001.json payload pins qa_evidence_sha256 a2619430... and audit_evidence_sha256 858c2183... of committed P0 reports; handoff_protocol.md item 4"
+    },
+    {
+      "id": "AUD-P1-03",
+      "severity": "info",
+      "status": "open",
+      "description": "P1 delivery evidence self-declares issuer ncm-delivery and run_id but no model field, whereas qa_report.json and audit_report.json carry explicit role/agent/model. The delivery roster model alibaba-token-plan/deepseek-v4.1-flash is attested only by workflow dispatch context, so role-model binding is not fully machine-verifiable from committed evidence alone. Recommend echoing the roster model in future delivery acknowledgments.",
+      "evidence": "acknowledgment.json line 28 (issuer ncm-delivery, no model key); qa_report.json lines 5-7 (ncm-qaqc, mistral/mistral-large-4); this report declares ncm-auditor on alibaba-token-plan/qwen3.8-flash"
+    },
+    {
+      "id": "AUD-P1-04",
+      "severity": "info",
+      "status": "closed",
+      "description": "A complete audit_report.json (15455 bytes) appeared at evidence/P1/audit_report.json at 17:46:58 local, i.e. mid-session: it was absent from the first git status taken at the start of this audit and its claimed digests match the repository. Most likely an overlapping or previously interrupted ncm-auditor run for the same dispatch. It was not adopted as evidence: this report supersedes and overwrites it, and every substantive claim herein was re-verified firsthand by this session (hashes, tests, trace coverage, guards, disclosure, inbox contents). Recommend single-writer discipline for evidence publication so provenance is unambiguous.",
+      "evidence": "session timeline: initial git status --short showed only ?? qa_report.json; Get-ChildItem showed audit_report.json LastWriteTime 12/9/2026 5:46:58 PM with current time 17:47:29; overwritten by this audit write"
+    }
+  ],
+  "blocking_findings": [],
+  "open_findings": [
+    "AUD-P1-01",
+    "AUD-P1-02",
+    "AUD-P1-03"
+  ],
+  "write_scope_compliance": true
+}
