@@ -1,0 +1,108 @@
+{
+  "schema_version": "1.0.0",
+  "phase": "P2",
+  "event_id": "P2-start-001",
+  "role": "workflow_sysml_auditor",
+  "agent": "ncm-auditor",
+  "model": "alibaba-token-plan/qwen3.8-flash",
+  "verdict": "PASS_WITH_FINDINGS",
+  "summary": "Independent workflow and SysML audit of P2 (Qualify the Architect and roster) at HEAD db898e25331e8573134f5adcb4fb6c278e6dc0c1 on branch codex/ncm-engineering-cycle, diffed against the P2 start-event commit 7bc5fed88d1f14d82ee4927b4a0e04f7a8b9574e. Git scope is exactly the 12 declared P2 delivery files and every one falls inside the P2/start-001.json write_paths; the working tree carries only the untracked independent ncm-qaqc qa_report.json inside ncm_platform/workflow/evidence/P2/**, with zero edits to the handoff inbox, docs/engineering_cycle, P0/P1 evidence, or tests/test_workflow_p1_controls.py. Sequencing P1-acceptance-001 -> P2-start-001 is correct, both handoffs validate against handoff.schema.json with jsonschema 4.26.0, the P2 entry of phase_inventory.json matches the start event requirement/check IDs, and both integrity hashes reproduce firsthand: EngineeringCycle.sysml canonical LF blob a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c and P2/start-001.json LF blob 9d07c6d6e938fec4665e956906625eaa75594dca4d36d104e9c4ede2615ab709. EC-03/VC-03 and EC-04/VC-04 trace cleanly into EngineeringCycle.sysml (requirement IndependentReview / ArchitectQualification; verification CheckSeparation verify IndependentReview, CheckBlindBenchmarks verify ArchitectQualification) and the qualification decision cites benchmark_protocol.md line 44 promotion gates, confirmed verbatim. Strict four-role separation holds (Architect issuance, ncm-delivery on alibaba-token-plan/deepseek-v4.1-flash, ncm-qaqc on mistral/mistral-large-4, ncm-auditor on alibaba-token-plan/qwen3.8-flash) and no premature P2 phase_acceptance or phase_rework event exists. supervised_fallback (no candidate passed all 12 blind gates; Qwen3-4B-Instruct-2507 strongest at 9/12), sysmlv2tool_available: false, and OPEN-P2-P1-INBOX-COUNT-TEST are all honestly disclosed in P2 evidence. QA report PASS_WITH_FINDINGS with zero blocking findings is accepted; both of its low findings were independently corroborated by firsthand checks, so they are carried as open non-blocking findings, yielding PASS_WITH_FINDINGS.",
+  "git_scope_audit": {
+    "diff_range": "7bc5fed88d1f14d82ee4927b4a0e04f7a8b9574e..db898e25331e8573134f5adcb4fb6c278e6dc0c1",
+    "files_changed_count": 12,
+    "files_changed": [
+      "ncm_platform/benchmarks/eval_p2_architect_blind_120.jsonl",
+      "ncm_platform/benchmarks/eval_p2_architect_dev_24.jsonl",
+      "ncm_platform/benchmarks/run_local_validation.py",
+      "ncm_platform/benchmarks/run_p2_architect_qualification.py",
+      "ncm_platform/benchmarks/run_p2_cluster_ablation.py",
+      "ncm_platform/benchmarks/stress_concurrent_runtime.py",
+      "ncm_platform/runtime/engine/mixture_orchestrator.py",
+      "ncm_platform/tests/test_p2_qualification_harness.py",
+      "ncm_platform/workflow/evidence/P2/README.md",
+      "ncm_platform/workflow/evidence/P2/acknowledgment.json",
+      "ncm_platform/workflow/evidence/P2/p2_architecture_and_roster_decision.json",
+      "ncm_platform/workflow/evidence/P2/p2_qualification_manifest.json"
+    ],
+    "write_paths": [
+      "ncm_platform/benchmarks/eval_p2_*.jsonl",
+      "ncm_platform/benchmarks/run_p2_*.py",
+      "ncm_platform/benchmarks/stress_concurrent_runtime.py",
+      "ncm_platform/benchmarks/run_local_validation.py",
+      "ncm_platform/runtime/engine/mixture_orchestrator.py",
+      "ncm_platform/tests/test_p2_*.py",
+      "ncm_platform/workflow/evidence/P2/**"
+    ],
+    "out_of_scope_files": [],
+    "protected_paths_untouched": {
+      "ncm_platform/workflow/handoffs/inbox/**": true,
+      "ncm_platform/workflow/inbox/**": "path does not exist in the repository; the workflow handoff inbox lives at ncm_platform/workflow/handoffs/inbox/**, which is untouched (zero diff and zero working-tree edits)",
+      "ncm_platform/docs/engineering_cycle/**": true,
+      "ncm_platform/workflow/evidence/P0/**": true,
+      "ncm_platform/workflow/evidence/P1/**": true,
+      "ncm_platform/tests/test_workflow_p1_controls.py": true
+    },
+    "working_tree_status": "git status --short shows exactly one entry: '?? ncm_platform/workflow/evidence/P2/qa_report.json'; this is an untracked independent ncm-qaqc output (role qa_qc_lead, model mistral/mistral-large-4) located inside the write path ncm_platform/workflow/evidence/P2/**, authored outside the delivery commit as required by EC-03.",
+    "manifest_file_hash_verification": "All 10 per-file canonical LF Git-blob SHA-256 entries in p2_qualification_manifest.json were recomputed with git show and matched 10/10.",
+    "line_ending_note": "Working-tree files carry CRLF purely from the Windows checkout smudge; all HEAD blobs are LF-only and disk content equals blob content after CRLF->LF normalization (verified for test_workflow_p1_controls.py), consistent with the declared canonical_lf_git_blob hash basis."
+  },
+  "sysml_traceability": {
+    "sequencing": {
+      "P1-acceptance-001": "kind phase_acceptance, issued_by Architect, issued_at 2026-12-10T00:32:46Z, committed 3ffab46 at 2026-12-09T19:32:46-05:00",
+      "P2-start-001": "kind phase_start, issued_by Architect, issued_at 2026-12-10T01:00:14Z, committed 7bc5fed at 2026-12-09T20:00:15-05:00, preceding_acceptance_id P1-acceptance-001, attempt 1, rework_id null",
+      "order_correct": true
+    },
+    "schema_conformance": "P1-acceptance-001.json and P2-start-001.json both validate against ncm_platform/docs/engineering_cycle/handoff.schema.json with jsonschema 4.26.0 (Draft-compliant full validation, zero errors).",
+    "phase_inventory_conformance": "phase_inventory.json P2 entry: id P2, predecessor P1, requirements [EC-03, EC-04], checks [VC-03, VC-04]; matches the start event requirement_ids and verification_ids exactly.",
+    "integrity_hashes": {
+      "model_sha256_expected": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+      "model_sha256_computed_lf_blob": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+      "model_blob_matches_events": "Identical model_sha256 recorded in P1-acceptance-001, P2-start-001 and P2 evidence (acknowledgment, manifest, decision, qa_report); blob is LF-only, 7481 bytes, matching acknowledgment model_blob_bytes.",
+      "p2_start_001_lf_sha256_exact": "9d07c6d6e938fec4665e956906625eaa75594dca4d36d104e9c4ede2615ab709",
+      "p2_start_001_hash_consistency": "Computed canonical LF blob SHA-256 matches event_blob_sha256 in P2 acknowledgment.json, p2_qualification_manifest.json, p2_architecture_and_roster_decision.json and qa_report.json; the task-order prefix '9d076d6...' resolves to this exact recorded value."
+    },
+    "requirement_traceability": {
+      "EC-03": "requirement <'EC-03'> IndependentReview in EngineeringCycle.sysml (QA/QC and workflow audit submit separate evidence before Architect acceptance); verified by VC-03 CheckSeparation with objective verify IndependentReview.",
+      "EC-04": "requirement <'EC-04'> ArchitectQualification in EngineeringCycle.sysml (Architect and roster promotion shall pass blind capability, workflow and resource gates); verified by VC-04 CheckBlindBenchmarks with objective verify ArchitectQualification.",
+      "benchmark_protocol_link": "architect_qualification.verdict cites protocol_reference ncm_platform/docs/engineering_cycle/benchmark_protocol.md line 44; line 44 was read firsthand and states the blind-run promotion gates (100% controller-policy conformance, >=95% first-pass schema validity, ...), and the start-001 deliverables require the 6 protocol families sourced from benchmark_protocol.md. Protocol IDs EC-03/VC-03/EC-04/VC-04 are not repeated verbatim in the protocol document; traceability flows sysml requirement -> verification objective -> protocol methodology cited by event_id in the decision evidence."
+    }
+  },
+  "role_separation_audit": {
+    "four_roles_strict": true,
+    "architect": "Issued P2-start-001 (issued_by Architect); sole issuer of handoff events; no Architect-authored evidence inside delivery commit.",
+    "ncm_delivery": "acknowledgment.json and decision generated_by declare role delivery, agent ncm-delivery, model alibaba-token-plan/deepseek-v4.1-flash; acknowledgment notes state delivery writes only P2 evidence and does not emit qa_report.json, audit_report.json, phase_acceptance or phase_rework.",
+    "ncm_qaqc": "qa_report.json is untracked (independent of the delivery commit), role qa_qc_lead, agent ncm-qaqc, model mistral/mistral-large-4, verdict PASS_WITH_FINDINGS.",
+    "ncm_auditor": "This report is authored independently by ncm-auditor, model alibaba-token-plan/qwen3.8-flash.",
+    "no_premature_closure": "Full handoff ledger contains exactly 5 events (P0 start/acceptance, P1 start/acceptance, P2 start); no P2 phase_acceptance or phase_rework event exists at audit time.",
+    "ec03_satisfied": "Separate QA/QC evidence and this separate audit evidence both exist before any Architect acceptance decision for P2."
+  },
+  "findings": [
+    {
+      "id": "AUD-P2-01",
+      "severity": "low",
+      "blocking": false,
+      "status": "open",
+      "corroborates": "QA-P2-02",
+      "description": "Frozen-manifest provenance labeling gap independently confirmed: protected raw blind120 artifact (sha256 6f388a861a6ee123f0932b2cba89ed44880929193c5c336aacc3b01c60de8ae3, recomputed and matched) records server_config ctx_size 36864 / parallel 2, while decision frozen_manifests.server and the README header record ctx_size 16384 / parallel 1. Raw protected artifacts remain authoritative and metrics corroborate; recommend restating the true serving config in a future revision of the frozen manifest."
+    },
+    {
+      "id": "AUD-P2-02",
+      "severity": "low",
+      "blocking": false,
+      "status": "open",
+      "corroborates": "QA-P2-01",
+      "description": "OPEN-P2-P1-INBOX-COUNT-TEST drift independently confirmed firsthand: ncm_platform/tests/test_workflow_p1_controls.py line 698 is exactly 'assert summary[\"processed\"] == 3'; the P2 start event adds a fifth inbox event so the readonly dry-run reconciliation now observes 5. The file is outside P2 write_paths, was untouched across 7bc5fed..db898e2, and the drift is honestly disclosed in the manifest related_checks, README and decision open_items. Fix belongs to a future phase that owns the file."
+    }
+  ],
+  "blocking_findings": [],
+  "open_findings": [
+    "OPEN-P0-CONTAINMENT (carried forward, blocking only before shared hosting)",
+    "OPEN-P2-SUPERVISED-ARCHITECT (blocking_for_autonomous_architect; supervised fallback in effect and disclosed)",
+    "OPEN-P2-AUTO-ROUTER (blocking_for_auto_router_promotion; auto-router 0/12 vs oracle 10/12, remediation targeted for P3)",
+    "OPEN-P2-P1-INBOX-COUNT-TEST (non-blocking test drift; see AUD-P2-02)",
+    "QA-P2-01 (low, non-blocking; see AUD-P2-02)",
+    "QA-P2-02 (low, non-blocking; see AUD-P2-01)",
+    "sysmlv2tool_available: false (no OMG SysML v2 tool execution claimed; pure-Python stdlib trace checks only)"
+  ],
+  "write_scope_compliance": true
+}
