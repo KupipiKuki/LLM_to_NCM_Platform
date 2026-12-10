@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from runtime.engine.inference import NCMInferenceEngine, WindowExceededError
 from runtime.engine.verifiers import (
+    VALID_NCM_27_EXPERTS,
     _extract_json_block,
     verify_python_candidate,
     verify_task_planner_candidate,
@@ -362,6 +363,51 @@ def _comment_lines(text: str, expert: str) -> str:
     return "\n".join(f"# {ln}" for ln in lines)
 
 
+_SINGLE_FN_DEF_RE = re.compile(r"\bdef\s+[a-zA-Z_]\w*\s*\([^()\n]*\)")
+_MULTI_STEP_OR_NON_SINGLE_FN_RE = re.compile(
+    r"(?:\bthen\b|\bfastapi\b|\bendpoint\b|\bpydantic\b|\bbasemodel\b|\bpytest\b|\bunit\s+test|\bcode\s+review\b|"
+    r"\baudit\b|\bsql\b|\bdocker\b|\byaml\b|\btypescript\b|\bjavascript\b|\bhtml\b|"
+    r"\b(?:get|post|put|patch|delete)\s+/|\band\s+(?:write|add|build|run|test|review)\b)",
+    re.IGNORECASE,
+)
+
+
+def _is_single_function_goal(goal: str) -> bool:
+    """Return True when *goal* specifies a single Python function rather than a multi-step DAG."""
+    text = goal or ""
+    if not _SINGLE_FN_DEF_RE.search(text):
+        return False
+    return not bool(_MULTI_STEP_OR_NON_SINGLE_FN_RE.search(text))
+
+
+def _route_single_function_expert(goal: str, available_experts: Optional[set[str]] = None) -> str:
+    """Deterministically select the specialist best suited for a single-function Python goal."""
+    text = goal or ""
+    low = text.lower()
+    avail = available_experts or set()
+
+    def _pick_available(cand: str) -> str:
+        if not avail or cand in avail:
+            return cand
+        if "core" in avail:
+            return "core"
+        return next(iter(avail))
+
+    if any(k in low for k in ("regex", "re.", "non-alphanumeric", "pattern", "slugify")):
+        return _pick_available("regex_parsing")
+    if any(k in low for k in ("key=value", "';'-separated", ";-separated", "parse_kv", "xml.etree", "csv.dictreader", "structured_data_extract")):
+        return _pick_available("structured_data_extract")
+    if any(k in low for k in ("pandas", "dataframe", "summarize_rows")) or (
+        "rows" in low and any(k in low for k in ("mean", "total", "count"))
+    ):
+        return _pick_available("data")
+    if any(k in low for k in ("numpy", "scipy", "sympy", "matrix", "linalg")):
+        return _pick_available("scimath")
+
+    routed = NCMInferenceEngine.route_expert(text, available_experts=avail or None)
+    return _pick_available(routed if routed else "core")
+
+
 class MixtureOfSpecialistsOrchestrator:
     """Autonomous multi-specialist DAG planner and executor built atop `NCMInferenceEngine`."""
 
@@ -436,18 +482,51 @@ class MixtureOfSpecialistsOrchestrator:
         num_candidates: int = 4,
         temperature: float = 0.1,
     ) -> Tuple[List[Dict[str, Any]], str, bool, Optional[str]]:
+        avail = self._available_experts()
+        valid_set = (avail | VALID_NCM_27_EXPERTS) if avail else None
+
         if override_steps is not None:
             raw = json.dumps({"steps": override_steps})
-            ver = verify_task_planner_candidate(raw)
+            ver = verify_task_planner_candidate(raw, valid_experts=valid_set)
             return list(override_steps), raw, bool(ver.ast_valid and ver.tests_passed), ver.error
 
-        avail = self._available_experts()
         if avail and "task_planner_router" not in avail:
-            routed = NCMInferenceEngine.route_expert(goal, available_experts=avail)
+            routed = (
+                _route_single_function_expert(goal, available_experts=avail)
+                if _is_single_function_goal(goal)
+                else NCMInferenceEngine.route_expert(goal, available_experts=avail)
+            )
             fallback_steps = [
                 {"id": "s1", "expert": routed, "depends_on": [], "subtask": goal.strip()}
             ]
             return fallback_steps, json.dumps({"steps": fallback_steps}), True, None
+
+        if _is_single_function_goal(goal):
+            routed = _route_single_function_expert(goal, available_experts=avail)
+            single_steps = [
+                {"id": "s1", "expert": routed, "depends_on": [], "subtask": goal.strip()}
+            ]
+            return (
+                single_steps,
+                json.dumps({"steps": single_steps, "routing_mode": "single_function_deterministic"}),
+                True,
+                None,
+            )
+
+        def _deterministic_fallback(reason: str, raw_out: str) -> Tuple[List[Dict[str, Any]], str, bool, Optional[str]]:
+            routed = NCMInferenceEngine.route_expert(goal, available_experts=avail or None)
+            if avail and routed not in avail:
+                routed = "core" if "core" in avail else next(iter(avail))
+            fallback_steps = [
+                {"id": "s1", "expert": routed, "depends_on": [], "subtask": goal.strip()}
+            ]
+            payload = {
+                "steps": fallback_steps,
+                "routing_mode": "deterministic_fallback",
+                "fallback_reason": reason,
+                "planner_raw": raw_out,
+            }
+            return fallback_steps, json.dumps(payload), True, None
 
         planner_header = f"# Plan DAG: {' '.join((goal or '').splitlines()).strip()}"
         try:
@@ -462,21 +541,21 @@ class MixtureOfSpecialistsOrchestrator:
                 enable_branching=False,
             )
         except Exception as exc:
-            return [], "", False, f"Planner inference failed: {exc}"
+            return _deterministic_fallback(f"Planner inference failed: {exc}", "")
 
         raw_code = res.code or ""
-        ver = verify_task_planner_candidate(raw_code)
+        ver = verify_task_planner_candidate(raw_code, valid_experts=valid_set)
         raw_json = _extract_json_block(raw_code, r"(?:^|\n)\s*#\s*(?:Plan DAG|Task Plan)\s*:\s*\n?")
         if not raw_json:
-            return [], raw_code, False, ver.error or "Missing JSON Plan DAG object"
+            return _deterministic_fallback(ver.error or "Missing JSON Plan DAG object", raw_code)
         try:
             obj = json.loads(raw_json)
             steps = obj.get("steps") if isinstance(obj, dict) else None
         except json.JSONDecodeError as exc:
-            return [], raw_code, False, f"Invalid JSON Plan DAG: {exc}"
+            return _deterministic_fallback(f"Invalid JSON Plan DAG: {exc}", raw_code)
 
         if not (ver.ast_valid and ver.tests_passed) or not isinstance(steps, list):
-            return [], raw_code, False, ver.error or "Task plan validation failed"
+            return _deterministic_fallback(ver.error or "Task plan validation failed", raw_code)
         return steps, raw_code, True, None
 
     def build_step_prompt(

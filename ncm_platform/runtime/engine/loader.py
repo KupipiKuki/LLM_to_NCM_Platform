@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 import threading
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 import torch
 from tokenizers import Tokenizer
@@ -621,6 +621,50 @@ class NCMModelRegistry:
                     self.raw_registry = prev_raw
                     self.missing_experts = prev_missing
                     raise
+
+    def canonical_registry_sha256(self) -> Optional[str]:
+        """Returns the LF-normalized SHA-256 of the active registry file, if present."""
+        if not self.registry_path.exists():
+            return None
+        normalized = self.registry_path.read_bytes().replace(b"\r\n", b"\n")
+        return hashlib.sha256(normalized).hexdigest()
+
+    def reload_from_path(
+        self, new_registry_path: str, skip_missing_experts: bool = False
+    ) -> Dict[str, Any]:
+        """Atomically loads a staged or rollback registry manifest path; restores previous state on error."""
+        with self._reload_lock:
+            target = Path(new_registry_path).resolve()
+            if not target.exists():
+                raise FileNotFoundError(f"Registry path not found: {target}")
+            with open(target, "r", encoding="utf-8") as f:
+                json.load(f)
+
+            prev_registry_path = self.registry_path
+            prev_root_dir = self.root_dir
+            prev_package_root = self.package_root
+            prev_raw = self.raw_registry
+            try:
+                self.registry_path = target
+                self.root_dir = target.parent
+                if target.parent.name == "config":
+                    self.package_root = target.parent.parent
+                elif (prev_package_root / "checkpoints").exists():
+                    self.package_root = prev_package_root
+                self.load_all(skip_missing_experts=skip_missing_experts)
+            except Exception:
+                self.registry_path = prev_registry_path
+                self.root_dir = prev_root_dir
+                self.package_root = prev_package_root
+                self.raw_registry = prev_raw
+                raise
+
+            return {
+                "registry_path": str(self.registry_path),
+                "registry_sha256": self.canonical_registry_sha256(),
+                "loaded_experts": list(self.experts.keys()),
+                "memory_gib": round(self.get_memory_footprint_gb(), 4),
+            }
 
     @staticmethod
     def _compute_footprint_gb(

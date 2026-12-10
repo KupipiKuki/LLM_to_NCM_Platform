@@ -1682,8 +1682,10 @@ def verify_task_planner_candidate(
     code: str,
     unit_tests: Optional[List[str]] = None,
     timeout_sec: float = 2.0,
+    valid_experts: Optional[Set[str]] = None,
 ) -> VerificationResult:
     """Validates Mixture-of-Specialists JSON task DAG plans (schema, expert roster, and acyclicity)."""
+    allowed_experts = valid_experts if valid_experts is not None else VALID_NCM_27_EXPERTS
     raw_json = _extract_json_block(code or "", r"(?:^|\n)\s*#\s*(?:Plan DAG|Task Plan)\s*:\s*\n?")
     if not raw_json:
         return VerificationResult(False, False, "Missing JSON Plan DAG object")
@@ -1706,7 +1708,7 @@ def verify_task_planner_candidate(
         subtask = st.get("subtask")
         if not isinstance(sid, str) or not sid.strip() or sid in step_by_id:
             return VerificationResult(True, False, f"Invalid or duplicate step id: {sid!r}")
-        if not isinstance(exp, str) or exp not in VALID_NCM_27_EXPERTS:
+        if not isinstance(exp, str) or exp not in allowed_experts:
             return VerificationResult(True, False, f"Unknown NCM expert in plan: {exp!r}")
         if not isinstance(deps, list) or not all(isinstance(d, str) for d in deps):
             return VerificationResult(True, False, f"Invalid depends_on for step {sid!r}")
