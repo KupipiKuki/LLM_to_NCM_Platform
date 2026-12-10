@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4A",
+  "phase_name": "Pilot Increment 1",
+  "event_id": "P4A-start-001",
+  "event_commit_sha": "a950cbfd74f9c6d1de8b5cb8eede17d72ad20b80",
+  "event_blob_sha256": "34cb9f99d4deed0952538c8fbc3404c55120a5dc233bfe1ea2c9295bba8770c1",
+  "event_blob_bytes": 3546,
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "delivery_branch": "codex/ncm-p4a-delivery",
+  "authoring_role": "ncm-delivery",
+  "authoring_model": "alibaba-token-plan/deepseek-v4.1-flash",
+  "generated_at": "2026-12-10T23:30:48Z",
+  "hash_basis": "canonical_lf_blob",
+  "hash_basis_note": "sha256 is computed over raw file bytes with CRLF normalized to LF; bytes is the length of that LF-normalized blob. Every file was written UTF-8 with LF line endings and a trailing newline.",
+  "write_paths": [
+    "ncm_platform/pilot/**",
+    "ncm_platform/benchmarks/eval_p4a_*.jsonl",
+    "ncm_platform/benchmarks/run_p4a_*.py",
+    "ncm_platform/tests/test_p4a_*.py",
+    "ncm_platform/workflow/evidence/P4A/**"
+  ],
+  "file_count": 8,
+  "files": [
+    {
+      "path": "ncm_platform/pilot/__init__.py",
+      "sha256": "05accb2d847ace7d2069d6cdfc2ca142af2f91da3cccd6ca89676bcce2057b94",
+      "bytes": 1409,
+      "role": "pilot_package_exports"
+    },
+    {
+      "path": "ncm_platform/pilot/contracts.py",
+      "sha256": "53baabc157847cd76c4d07c2fab9ba8dbdd9adff25396be753b704e706e2b30e",
+      "bytes": 8274,
+      "role": "stdlib_request_response_contracts"
+    },
+    {
+      "path": "ncm_platform/pilot/service.py",
+      "sha256": "324da06e8290b28454191460ed0fe1d38705e9ccf5e209a72eca719aa829449d",
+      "bytes": 15254,
+      "role": "deterministic_handlers_and_lazy_fastapi_app"
+    },
+    {
+      "path": "ncm_platform/benchmarks/eval_p4a_pilot_blind_18.jsonl",
+      "sha256": "12d56b65bed923305a2f16c6e7d6f2723ac43d110f4317bec9bbe413505a5119",
+      "bytes": 26321,
+      "role": "disjoint_18_case_blind_suite"
+    },
+    {
+      "path": "ncm_platform/benchmarks/run_p4a_pilot_increment.py",
+      "sha256": "6b0ab2e4de805326f6f423e2558fee8ed0e175e1534f88fc8b31e0d20c933c81",
+      "bytes": 31878,
+      "role": "mock_and_live_gpu_evaluation_harness"
+    },
+    {
+      "path": "ncm_platform/tests/test_p4a_pilot_increment.py",
+      "sha256": "c46e80198e6eb988163699e464f758b6e671a9d598749ea3b7557fc6e7cc0f16",
+      "bytes": 7148,
+      "role": "offline_p4a_tests"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P4A/p4a_pilot_increment_report.json",
+      "sha256": "17905642c7f34aea4cbc1d7e46cef67a45243189710a67843f37b7928f54b9ef",
+      "bytes": 15365,
+      "role": "sanitized_p4a_engineering_and_benchmark_report"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P4A/p4a_pilot_decision.json",
+      "sha256": "62678bf6f16d88031e9c74204788aea2960ff81a1b77431e5562929f96eb9e7b",
+      "bytes": 8551,
+      "role": "p4a_gate_and_p4b_readiness_decision"
+    }
+  ],
+  "files_excluded_from_self_hash": [
+    "ncm_platform/workflow/evidence/P4A/p4a_pilot_manifest.json"
+  ],
+  "self_exclusion_note": "This manifest cannot contain its own digest. All other P4A delivery files are listed and hashed after the report and decision were finalized.",
+  "protected_live_artifact": {
+    "path": "ncm_platform/benchmarks/results/p4a_pilot_increment_live.json",
+    "location": "runtime worktree (2.5gb-model); gitignored and not copied into the delivery repository",
+    "lf_sha256": "39c7efedb47d3a781ab1e9eec0fae9f34ec492269a1b68a0aff6f08e80f878fa",
+    "lf_bytes": 23642,
+    "mode": "live",
+    "generated_at": "2026-12-10T23:26:26Z"
+  },
+  "write_path_conformance": "All eight deliverables map to P4A-start-001 payload.write_paths; no source file outside those globs was modified and no handoff inbox event was created, edited or deleted."
+}

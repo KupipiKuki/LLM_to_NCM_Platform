@@ -1,0 +1,384 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4A",
+  "phase_name": "Pilot Increment 1",
+  "event_id": "P4A-start-001",
+  "generated_at": "2026-12-10T23:30:48Z",
+  "handoff": {
+    "path": "ncm_platform/workflow/handoffs/inbox/P4A/start-001.json",
+    "event_commit_sha": "a950cbfd74f9c6d1de8b5cb8eede17d72ad20b80",
+    "event_blob_sha256": "34cb9f99d4deed0952538c8fbc3404c55120a5dc233bfe1ea2c9295bba8770c1",
+    "event_blob_bytes": 3546,
+    "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+    "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+    "requirement_ids": [
+      "EC-01",
+      "EC-02",
+      "EC-03",
+      "EC-07"
+    ],
+    "verification_ids": [
+      "VC-01",
+      "VC-02",
+      "VC-03",
+      "VC-07"
+    ],
+    "hash_basis": "SHA-256 over exact LF-normalized file bytes (CRLF -> LF)"
+  },
+  "delivery": {
+    "branch": "codex/ncm-p4a-delivery",
+    "authoring_role": "ncm-delivery",
+    "authoring_model": "alibaba-token-plan/deepseek-v4.1-flash",
+    "write_paths": [
+      "ncm_platform/pilot/**",
+      "ncm_platform/benchmarks/eval_p4a_*.jsonl",
+      "ncm_platform/benchmarks/run_p4a_*.py",
+      "ncm_platform/tests/test_p4a_*.py",
+      "ncm_platform/workflow/evidence/P4A/**"
+    ],
+    "engineering_files": [
+      {
+        "path": "ncm_platform/pilot/__init__.py",
+        "role": "Package exports; contract version, handlers, canonical LF hashing and lazy FastAPI factory"
+      },
+      {
+        "path": "ncm_platform/pilot/contracts.py",
+        "role": "Frozen stdlib-only request/response dataclasses and strict SHA-256 validation"
+      },
+      {
+        "path": "ncm_platform/pilot/service.py",
+        "role": "Deterministic handlers, repo-root containment resolver, reuse of workflow/training modules, lazy create_pilot_app"
+      },
+      {
+        "path": "ncm_platform/benchmarks/eval_p4a_pilot_blind_18.jsonl",
+        "role": "Disjoint 18-case blind suite (3 families x 6 cases)"
+      },
+      {
+        "path": "ncm_platform/benchmarks/run_p4a_pilot_increment.py",
+        "role": "P4A mock-mode and live GPU comparison harness with disjointness, service-contract and replay checks"
+      },
+      {
+        "path": "ncm_platform/tests/test_p4a_pilot_increment.py",
+        "role": "Seven offline tests covering contracts, handlers, containment, trace parity, blind suite and mock harness"
+      }
+    ]
+  },
+  "engineering": {
+    "contract_version": "p4a-pilot/1.0.0",
+    "package_version": "0.1.0",
+    "service_name": "ncm-pilot-telemetry-gate",
+    "endpoints": [
+      "GET /v1/pilot/health",
+      "POST /v1/pilot/evaluate-gate",
+      "POST /v1/pilot/verify-artifacts",
+      "POST /v1/pilot/trace"
+    ],
+    "design": {
+      "pure_python_first": true,
+      "contracts_stdlib_only": true,
+      "frozen_dataclasses": true,
+      "fastapi_lazy_factory": "create_pilot_app() imports FastAPI inside the factory and raises a clear ImportError when FastAPI is absent",
+      "handler_reuse": [
+        "workflow.schema_validator (schema, path and phase-inventory validation)",
+        "workflow.sysml_trace (SysML v2 coverage and optional external tool probe)",
+        "training.specialist_factory.canonical_lf_sha256 (CRLF->LF SHA-256)"
+      ],
+      "request_validation_highlights": [
+        "GateEvaluateRequest requires exactly one of event_path or event",
+        "ArtifactEntrySpec requires a lowercase 64-character SHA-256 hex digest and rejects bool/negative byte counts",
+        "VerifyArtifactsRequest requires a non-empty artifact list"
+      ]
+    },
+    "containment": {
+      "resolver": "_resolve_contained_path",
+      "rules": [
+        "rejects empty paths",
+        "rejects literal '..' traversal segments",
+        "resolves absolute and relative candidates then requires resolution inside repo_root",
+        "raises ValueError when a path escapes repo_root"
+      ],
+      "verified_by": [
+        "ncm_platform/tests/test_p4a_pilot_increment.py::test_handle_verify_artifacts_lf_and_containment",
+        "live artifact verification of the immutable registry returned all_ok=true"
+      ]
+    },
+    "fastapi_error_mapping": {
+      "FileNotFoundError": 404,
+      "ValueError": 400
+    }
+  },
+  "offline_test_parity": {
+    "policy": "PYTHONDONTWRITEBYTECODE=1 with pytest cache provider disabled; no __pycache__ or .pytest_cache left in ncm_platform/",
+    "system_python": {
+      "version": "3.14.6",
+      "command_scope": [
+        "ncm_platform/tests/test_workflow_p1_controls.py",
+        "ncm_platform/tests/test_p2_qualification_harness.py",
+        "ncm_platform/tests/test_p3_specialist_factory.py",
+        "ncm_platform/tests/test_p4a_pilot_increment.py"
+      ],
+      "passed": 64,
+      "failed": 0,
+      "skipped": 0,
+      "duration_s": 79.48
+    },
+    "venv_python": {
+      "version": "3.12.14",
+      "venv": "ncm_platform/.venv of the runtime worktree",
+      "command_scope": [
+        "ncm_platform/tests/test_workflow_p1_controls.py",
+        "ncm_platform/tests/test_p2_qualification_harness.py",
+        "ncm_platform/tests/test_p3_specialist_factory.py",
+        "ncm_platform/tests/test_p4a_pilot_increment.py",
+        "ncm_platform/tests/test_mixture_orchestrator.py"
+      ],
+      "passed": 71,
+      "failed": 0,
+      "skipped": 0,
+      "duration_s": 72.92
+    },
+    "parity_result": "Both interpreters pass 100% with zero failures and zero skips; the .venv run adds the mixture-orchestrator suite (7 tests) on top of the same four files."
+  },
+  "mock_mode_check": {
+    "command": "python ncm_platform/benchmarks/run_p4a_pilot_increment.py --mock-mode --out <temporary path outside the repository>",
+    "seed": 401,
+    "mode": "mock",
+    "zero_pollution": true,
+    "note": "Mock-mode numbers are deterministic synthetic placeholders used only to exercise harness plumbing and workspace hygiene. They are not capability evidence and are excluded from the live comparison below."
+  },
+  "live_gpu_benchmark": {
+    "source_artifact": {
+      "path": "ncm_platform/benchmarks/results/p4a_pilot_increment_live.json",
+      "location": "runtime worktree (2.5gb-model); gitignored and not copied into the delivery repository",
+      "lf_sha256": "39c7efedb47d3a781ab1e9eec0fae9f34ec492269a1b68a0aff6f08e80f878fa",
+      "lf_bytes": 23642,
+      "mode": "live",
+      "generated_at": "2026-12-10T23:26:26Z",
+      "seed": 401
+    },
+    "serving_config": {
+      "architect_model": "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M",
+      "architect_gguf_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+      "ctx_size": 16384,
+      "cache_type_k": "q8_0",
+      "cache_type_v": "q8_0",
+      "parallel": 1,
+      "sequential_gpu_isolation": true
+    },
+    "ncm_runtime": {
+      "retained_registry": "ncm_platform/config/registry_v32_15b_27experts.json",
+      "retained_registry_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "registry_matches_retained_immutable": true,
+      "loaded_experts_count": 27,
+      "gpu_peak_used_gib": 2.447,
+      "gpu_delta_used_gib": 2.447,
+      "within_2_5_gib_cap": true,
+      "isolated_knowledge_db": "ncm_platform/checkpoints/staged_p4a/p4a_isolated_knowledge.db (isolated runtime workspace outside the delivery repository)"
+    },
+    "vram_telemetry_mib": {
+      "gpu_total_mib": 16303,
+      "baseline_idle_used_mib": 0,
+      "architect_peak_used_mib": 4009,
+      "post_architect_idle_used_mib": 0,
+      "ncm_loaded_used_mib": 2380,
+      "ncm_peak_used_mib": 2506,
+      "final_idle_used_mib": 0,
+      "sequential_isolation_observed": true,
+      "note": "Architect and NCM never co-reside; GPU returns to 0 MiB used between stages and after teardown. NCM peak 2506 MiB equals 2.447 GiB and stays within the 2.5 GiB cap."
+    },
+    "blind_18_overall": {
+      "total_cases": 18,
+      "architect_only": {
+        "passed": 9,
+        "pass_pct": 50.0
+      },
+      "ncm_three_group_plus_retrieval_sme_check": {
+        "passed": 6,
+        "pass_pct": 33.33
+      },
+      "paired_success_delta_pp": {
+        "mean": -16.67,
+        "ci_low": -44.44,
+        "ci_high": 0.0,
+        "n": 18,
+        "families": [
+          "pilot_api_contract",
+          "pilot_baseline_sme_check",
+          "pilot_hardened_routing"
+        ]
+      }
+    },
+    "synthesis_and_routing_12": {
+      "total_cases": 12,
+      "architect_only": {
+        "passed": 8,
+        "pass_pct": 66.67
+      },
+      "three_group": {
+        "passed": 5,
+        "pass_pct": 41.67
+      },
+      "oracle_routed": {
+        "passed": 5,
+        "pass_pct": 41.67
+      },
+      "auto_router": {
+        "passed": 3,
+        "pass_pct": 25.0
+      },
+      "failure_attribution": {
+        "routing_errors": 2,
+        "execution_errors": 7
+      },
+      "performance": {
+        "architect_mean_effort_s": 41.817,
+        "three_group_mean_effort_s": 74.598,
+        "paired_effort_delta_s": {
+          "mean": 32.7813,
+          "ci_low": 3.3662,
+          "ci_high": 71.3921,
+          "n": 12
+        }
+      }
+    },
+    "baseline_sme_6": {
+      "architect_only": {
+        "passed": 1,
+        "overall_pass_pct": 16.67,
+        "raw_ast_valid_pct": 100.0,
+        "defect_total": 4,
+        "defect_caught": 0,
+        "defect_detection_recall_pct": 0.0,
+        "clean_controls_total": 2,
+        "clean_false_positives": 1,
+        "false_positive_rate_pct": 50.0,
+        "p50_latency_ms": 1625.44
+      },
+      "unit_test_synth_baseline": {
+        "passed": 1,
+        "overall_pass_pct": 16.67,
+        "raw_ast_valid_pct": 66.67,
+        "defect_total": 4,
+        "defect_caught": 0,
+        "defect_detection_recall_pct": 0.0,
+        "clean_controls_total": 2,
+        "clean_false_positives": 1,
+        "false_positive_rate_pct": 50.0,
+        "p50_latency_ms": 4618.35
+      },
+      "retrieval_sme_check": {
+        "passed": 1,
+        "overall_pass_pct": 16.67,
+        "raw_ast_valid_pct": 33.33,
+        "defect_total": 4,
+        "defect_caught": 0,
+        "defect_detection_recall_pct": 0.0,
+        "clean_controls_total": 2,
+        "clean_false_positives": 0,
+        "false_positive_rate_pct": 0.0,
+        "p50_latency_ms": 3688.69
+      }
+    },
+    "pilot_service_contracts": {
+      "pure_python_health_ok": true,
+      "fastapi_http_verified": true,
+      "trace_ok": true,
+      "trace_coverage_pct": 100.0,
+      "p4a_gate_valid": true,
+      "artifact_verify_ok": true,
+      "registry_matches_retained_immutable": true
+    }
+  },
+  "disjointness": {
+    "blind_suite": "ncm_platform/benchmarks/eval_p4a_pilot_blind_18.jsonl",
+    "scanned_prior_suites": [
+      "eval_domains_pool_a_b.jsonl",
+      "eval_logic_reasoner.jsonl",
+      "eval_p2_architect_blind_120.jsonl",
+      "eval_p2_architect_dev_24.jsonl",
+      "eval_p3_sme_blind_36.jsonl",
+      "eval_specialists_v25.jsonl",
+      "eval_v26_new_specialists_60.jsonl",
+      "eval_v32_wave2_70.jsonl",
+      "eval_v33_blinded_dag_suite.jsonl"
+    ],
+    "scanned_suite_count": 9,
+    "total_cases": 18,
+    "unique_ids": 18,
+    "unique_fn_names": 18,
+    "family_distribution": {
+      "pilot_api_contract": 6,
+      "pilot_hardened_routing": 6,
+      "pilot_baseline_sme_check": 6
+    },
+    "id_overlap": [],
+    "fn_name_overlap": [],
+    "disjoint_ok": true
+  },
+  "zero_pollution": {
+    "live_run": true,
+    "mock_run": true,
+    "method": "Byte-length plus canonical LF SHA-256 fingerprint of every file under ncm_platform/ before and after the run, excluding __pycache__ and .pytest_cache",
+    "before_equals_after": true,
+    "observed": "No repository file, cache directory or runtime state was created or modified by either run; delivery-side pytest invocations also left no __pycache__ or .pytest_cache under ncm_platform/."
+  },
+  "replay_disposition": {
+    "staged_only": true,
+    "auto_reload_blocked": true,
+    "live_registry_immutable": true,
+    "retained_registry": "registry_v32_15b_27experts.json",
+    "retained_registry_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+    "statement": "No candidate was promoted, no auto-reload path was enabled, and the live 27-expert registry remained byte-identical to the retained immutable blob throughout the run."
+  },
+  "sanitization": {
+    "applied": true,
+    "rules": [
+      "No machine-absolute paths (drive letters, user profile directories or worktree roots) are published",
+      "All repository paths are repo-relative POSIX paths",
+      "Raw per-case Python tracebacks from the live JSON were excluded; only aggregate metrics and sanitized descriptors are copied",
+      "The gitignored live result remains in the runtime worktree; evidence records only its LF SHA-256, LF byte count and aggregate numbers"
+    ]
+  },
+  "findings": [
+    {
+      "id": "P4A-F1",
+      "severity": "high",
+      "statement": "On the un-adapted 18-case pilot blind suite NCM three_group + retrieval_sme_check underperforms the 4B Architect: 6/18 (33.33%) versus 9/18 (50.0%), paired delta -16.67pp with 95% CI [-44.44, 0.0]."
+    },
+    {
+      "id": "P4A-F2",
+      "severity": "high",
+      "statement": "The synthesis gap is execution-dominated, not only routing: 7 execution errors versus 2 routing errors, and oracle routing also tops out at 5/12 (41.67%), so correctly choosing experts does not close the capability gap on these specs."
+    },
+    {
+      "id": "P4A-F3",
+      "severity": "medium",
+      "statement": "auto_router scores 3/12 (25.0%) against an oracle ceiling of 5/12 (41.67%) on this distribution, a clear regress from the P3 suite result; the pilot specs are new and un-adapted, so this is a distribution-shift signal rather than a contradiction of prior measurements."
+    },
+    {
+      "id": "P4A-F4",
+      "severity": "medium",
+      "statement": "Retrieval-backed SME check eliminates clean-control false positives (50.0% -> 0.0%) but does not improve pass rate or defect recall (1/6, 0.0%) and lowers raw AST validity from 66.67% (unit_test_synth baseline) to 33.33%, indicating the retrieval prompt harms syntactic validity."
+    },
+    {
+      "id": "P4A-F5",
+      "severity": "medium",
+      "statement": "NCM is slower on synthesis cases: mean effort 74.598s versus 41.817s for architect_only, paired delta +32.7813s (95% CI [3.3662, 71.3921])."
+    },
+    {
+      "id": "P4A-F6",
+      "severity": "low",
+      "statement": "The blind suite is spec-level function synthesis, not full repository engineering tasks; external validity for real NCM delivery work is limited and should be expanded in P4B."
+    }
+  ],
+  "conclusion": {
+    "contracts_and_containment": "verified",
+    "offline_parity": "verified (64 passed System Python 3.14.6; 71 passed .venv Python 3.12.14; zero failed, zero skipped)",
+    "live_run": "executed on the RTX 5080 with sequential_gpu_isolation=true and immutable retained registry",
+    "empirical_delta": "negative on overall pilot-suite pass rate; positive only on SME clean-control false positives",
+    "replay": "staged-only, auto-reload blocked, registry immutable",
+    "gate_recommendation": "pass_with_findings for Architect review; P4B scope is ready to be reviewed with the empirical delta disclosed",
+    "decision_file": "ncm_platform/workflow/evidence/P4A/p4a_pilot_decision.json"
+  }
+}

@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4A",
+  "event_id": "P4A-start-001",
+  "decision_type": "phase_gate_and_p4b_readiness",
+  "generated_at": "2026-12-10T23:30:48Z",
+  "authoring_role": "ncm-delivery",
+  "authoring_model": "alibaba-token-plan/deepseek-v4.1-flash",
+  "handoff": {
+    "event_commit_sha": "a950cbfd74f9c6d1de8b5cb8eede17d72ad20b80",
+    "event_blob_sha256": "34cb9f99d4deed0952538c8fbc3404c55120a5dc233bfe1ea2c9295bba8770c1",
+    "event_blob_bytes": 3546,
+    "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+    "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c"
+  },
+  "gate": {
+    "id": "P4A-GATE",
+    "verdict": "pass_with_findings",
+    "recommended_for": "Architect acceptance review",
+    "basis": [
+      "Pilot Telemetry & Release-Gate service contracts implemented and exercised on all four endpoints",
+      "Pure-Python handlers and lazy FastAPI wrapper both verified against the live repository",
+      "Path containment, LF digest verification and schema/inventory gate evaluation verified",
+      "100 percent offline parity across System Python 3.14.6 and .venv Python 3.12.14 with zero failures and zero skips",
+      "Live GPU comparison executed with sequential isolation, immutable retained registry and zero workspace pollution",
+      "Empirical pass-rate delta disclosed without inflation, including the NCM shortfall and the SME false-positive improvement",
+      "Staged-only replay disposition enforced, auto-reload blocked and registry immutability proven"
+    ],
+    "checks": {
+      "contract_deliverables_met": true,
+      "containment_verified": true,
+      "offline_parity_verified": true,
+      "live_run_executed": true,
+      "zero_pollution_verified": true,
+      "immutable_registry_verified": true,
+      "disjoint_blind_suite_verified": true,
+      "replay_disposition_enforced": true,
+      "empirical_delta_disclosed": true
+    }
+  },
+  "verified_facts": {
+    "pilot_service": {
+      "contract_version": "p4a-pilot/1.0.0",
+      "endpoints": [
+        "GET /v1/pilot/health",
+        "POST /v1/pilot/evaluate-gate",
+        "POST /v1/pilot/verify-artifacts",
+        "POST /v1/pilot/trace"
+      ],
+      "pure_python_health_ok": true,
+      "fastapi_http_verified": true,
+      "trace_ok": true,
+      "trace_coverage_pct": 100.0,
+      "p4a_gate_valid": true,
+      "artifact_verify_ok": true
+    },
+    "offline_parity": {
+      "system_python_3_14_6": {
+        "passed": 64,
+        "failed": 0,
+        "skipped": 0
+      },
+      "venv_python_3_12_14": {
+        "passed": 71,
+        "failed": 0,
+        "skipped": 0
+      }
+    },
+    "blind_suite": {
+      "path": "ncm_platform/benchmarks/eval_p4a_pilot_blind_18.jsonl",
+      "total_cases": 18,
+      "families": {
+        "pilot_api_contract": 6,
+        "pilot_hardened_routing": 6,
+        "pilot_baseline_sme_check": 6
+      },
+      "disjoint_from_prior_suites": true,
+      "scanned_prior_suite_count": 9,
+      "id_overlap": [],
+      "fn_name_overlap": []
+    },
+    "live_gpu": {
+      "source_artifact": "ncm_platform/benchmarks/results/p4a_pilot_increment_live.json (runtime worktree; gitignored)",
+      "source_lf_sha256": "39c7efedb47d3a781ab1e9eec0fae9f34ec492269a1b68a0aff6f08e80f878fa",
+      "source_lf_bytes": 23642,
+      "generated_at": "2026-12-10T23:26:26Z",
+      "architect_model": "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M",
+      "ctx_size": 16384,
+      "cache_type_k": "q8_0",
+      "cache_type_v": "q8_0",
+      "parallel": 1,
+      "sequential_gpu_isolation": true,
+      "architect_peak_used_mib": 4009,
+      "ncm_peak_used_mib": 2506,
+      "ncm_peak_used_gib": 2.447,
+      "within_2_5_gib_cap": true,
+      "idle_used_mib": {
+        "before": 0,
+        "between": 0,
+        "after": 0
+      }
+    },
+    "retained_registry": {
+      "path": "ncm_platform/config/registry_v32_15b_27experts.json",
+      "lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "loaded_experts_count": 27,
+      "live_registry_immutable": true
+    },
+    "workspace_hygiene": {
+      "zero_pollution": true,
+      "staged_only": true,
+      "auto_reload_blocked": true
+    }
+  },
+  "empirical_delta": {
+    "headline": "NCM three_group + retrieval_sme_check underperforms the 4B Architect on the un-adapted 18-case pilot blind suite while eliminating SME clean-control false positives.",
+    "overall_18": {
+      "architect_only": "9/18 (50.0%)",
+      "ncm_three_group_plus_retrieval_sme_check": "6/18 (33.33%)",
+      "paired_delta_pp": -16.67,
+      "paired_95pct_ci_pp": [
+        -44.44,
+        0.0
+      ]
+    },
+    "synthesis_and_routing_12": {
+      "architect_only": "8/12 (66.67%)",
+      "three_group": "5/12 (41.67%)",
+      "oracle_routed": "5/12 (41.67%)",
+      "auto_router": "3/12 (25.0%)",
+      "routing_errors": 2,
+      "execution_errors": 7,
+      "interpretation": "The gap is primarily execution-limited: even oracle expert selection reaches only 5/12, so routing remediation alone cannot close it on these specs."
+    },
+    "baseline_sme_6": {
+      "architect_only": "1/6 (16.67%), false_positive_rate 50.0%",
+      "unit_test_synth_baseline": "1/6 (16.67%), false_positive_rate 50.0%, raw_ast_valid 66.67%",
+      "retrieval_sme_check": "1/6 (16.67%), false_positive_rate 0.0%, raw_ast_valid 33.33%",
+      "interpretation": "Retrieval eliminates clean-control false positives (50.0% -> 0.0%) but does not improve pass rate or defect recall and reduces raw AST validity."
+    },
+    "performance": {
+      "architect_mean_effort_s": 41.817,
+      "three_group_mean_effort_s": 74.598,
+      "paired_effort_delta_s": {
+        "mean": 32.7813,
+        "ci_low": 3.3662,
+        "ci_high": 71.3921
+      }
+    },
+    "statistical_note": "The paired 95% CI for success delta includes zero, so the overall shortfall is directionally negative but not statistically decisive at n=18; the execution-error concentration and oracle ceiling are the stronger signals."
+  },
+  "p4b_readiness": {
+    "status": "ready_for_architect_review",
+    "scope_recommendations": [
+      "Adapt the 27-expert mixture and routing policy to spec-level pilot tasks before claiming parity with the 4B Architect; target the 7 execution errors and 2 routing errors explicitly.",
+      "Remediate the retrieval-backed SME prompt so it preserves AST validity; keep the false-positive elimination but restore unit_test_synth-level syntactic output.",
+      "Expand the blind suite beyond spec-level function synthesis toward full repository pilot tasks to raise external validity.",
+      "Retain the immutable 27-expert registry and staged-only replay discipline; do not promote candidates from this increment.",
+      "Carry forward the pilot service contract surface as the P4B telemetry and release-gate interface."
+    ],
+    "blocking_items_for_p4b": [],
+    "non_blocking_findings": [
+      "P4A-F1 overall empirical shortfall on un-adapted specs",
+      "P4A-F2 execution-dominated synthesis gap and 5/12 oracle ceiling",
+      "P4A-F3 auto_router 25.0% versus 41.67% oracle on this distribution",
+      "P4A-F4 retrieval SME AST-validity regression despite false-positive elimination",
+      "P4A-F5 NCM synthesis latency delta +32.7813s",
+      "P4A-F6 limited external validity of spec-level blind suite"
+    ],
+    "conditions": "Architect acceptance remains an Architect decision; this record supplies evidence and recommendations only."
+  },
+  "containment_and_safety": {
+    "path_traversal_rejected": true,
+    "repo_root_containment_enforced": true,
+    "lf_normalized_artifact_verification": true,
+    "immutable_registry_byte_identical": true,
+    "no_candidate_promotion": true,
+    "no_auto_reload": true,
+    "no_source_code_or_protected_path_mutation": true,
+    "no_acceptance_or_rework_event_authored": true
+  },
+  "explicit_non_claims": [
+    "This record does not assert P4A acceptance; acceptance is reserved for the Architect.",
+    "NCM is not claimed to outperform the 4B Architect on the pilot blind suite; the measured point estimate is negative.",
+    "Mock-mode results are synthetic harness checks and are not capability evidence.",
+    "No candidate model or routing policy was promoted, reloaded or written to the live registry."
+  ],
+  "next_owner": "Architect",
+  "evidence": {
+    "report": "ncm_platform/workflow/evidence/P4A/p4a_pilot_increment_report.json",
+    "manifest": "ncm_platform/workflow/evidence/P4A/p4a_pilot_manifest.json"
+  }
+}
