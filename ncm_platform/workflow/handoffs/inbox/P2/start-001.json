@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P2-start-001",
+  "kind": "phase_start",
+  "phase_id": "P2",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-10T01:00:14Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-03",
+    "EC-04"
+  ],
+  "verification_ids": [
+    "VC-03",
+    "VC-04"
+  ],
+  "payload": {
+    "summary": "Begin P2 Architect and specialist-roster qualification. Sync verified Gate #2 stress and orchestrator fixes from 2.5gb-model, complete 1,000-request Gate #2 stress runs across compact-14, expanded-20, and preview-27 rosters, build disjoint 24-case dev and 120-case blind Architect suites (6 families), qualify all 5 downloaded local llama.cpp candidates (Qwen2.5-Coder-1.5B-Instruct, Qwen3.5-2B, gemma-4-E2B-it, Qwen3.5-4B, Qwen3-4B-Instruct-2507) with 3-repeat blind runs and 4K/8K/16K NCM co-residency telemetry, run specialist-group ablations (Architect-only vs 3-group vs 4-group, auto vs oracle routing), and publish frozen P2 evidence and roster decision.",
+    "attempt": 1,
+    "preceding_acceptance_id": "P1-acceptance-001",
+    "rework_id": null,
+    "read_paths": [
+      "ncm_platform/docs/engineering_cycle/**",
+      "ncm_platform/workflow/**",
+      "ncm_platform/benchmarks/**",
+      "ncm_platform/config/**",
+      "ncm_platform/runtime/**",
+      "ncm_platform/qaqc/**",
+      "ncm_platform/tests/**"
+    ],
+    "write_paths": [
+      "ncm_platform/benchmarks/eval_p2_*.jsonl",
+      "ncm_platform/benchmarks/run_p2_*.py",
+      "ncm_platform/benchmarks/stress_concurrent_runtime.py",
+      "ncm_platform/benchmarks/run_local_validation.py",
+      "ncm_platform/runtime/engine/mixture_orchestrator.py",
+      "ncm_platform/tests/test_p2_*.py",
+      "ncm_platform/workflow/evidence/P2/**"
+    ],
+    "deliverables": [
+      "Sync verified Gate #2 stress and orchestrator remediation (executed_expert telemetry, strict plan/outcome checks) onto codex/ncm-engineering-cycle and produce complete 1,000-request Gate #2 stress reports across compact-14, expanded-20, and preview-27 rosters alongside matched Gate #3 evidence.",
+      "Author disjoint 24-case development (eval_p2_architect_dev_24.jsonl) and 120-case blind (eval_p2_architect_blind_120.jsonl) Architect suites covering all 6 families from benchmark_protocol.md (requirement_decomposition, sysml_edits, routing_and_tool_contracts, phase_governance, evidence_based_review, repository_delivery) with deterministic grading and zero case leakage.",
+      "Implement ncm_platform/benchmarks/run_p2_architect_qualification.py and run_p2_cluster_ablation.py with exact GGUF SHA-256 provenance, bounded 1-step schema repair (raw vs repaired scoring), 3-repeat blind evaluation, paired family-bootstrap CIs, nvidia-smi GPU occupancy & p50/p95 telemetry across 4K/8K/16K contexts co-resident with NCM, and Architect-only vs 3-group vs 4-group + auto-vs-oracle routing ablations, plus offline unit tests in ncm_platform/tests/test_p2_qualification_harness.py.",
+      "Execute all live local GPU benchmarks (5-model dev smoke, top-2 x 120-case x 3-seed blind runs, co-residency, cluster ablations, and missing Gate #2 stress rosters) and publish sanitized, checksummed P2 evidence, frozen prompt/runtime manifests, and qualification decision under ncm_platform/workflow/evidence/P2/."
+    ]
+  }
+}
