@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P4A-start-001",
+  "kind": "phase_start",
+  "phase_id": "P4A",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-10T23:10:47Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-01",
+    "EC-02",
+    "EC-03",
+    "EC-07"
+  ],
+  "verification_ids": [
+    "VC-01",
+    "VC-02",
+    "VC-03",
+    "VC-07"
+  ],
+  "payload": {
+    "summary": "Begin P4A Pilot Increment 1 (Core API contract + hardened routing + baseline SME check). Implement ncm_platform/pilot/ (Telemetry & Release-Gate Ledger Service contracts, deterministic pure-Python handlers, and FastAPI app wrapper wrapping workflow gate evaluation, artifact verification, and SysML trace), author a disjoint 18-case blind suite (eval_p4a_pilot_blind_18.jsonl) and comparison harness (run_p4a_pilot_increment.py), verify 100% offline pass across System Python 3.14.6 and .venv 3.12.14, execute live GPU comparison between architect_only (Qwen3-4B-Instruct-2507-GGUF:Q4_K_M) and NCM three_group with remediated auto_router on immutable registry_v32_15b_27experts.json with zero_pollution and staged-only replay disposition, and collect independent P4A delivery, QA/QC, and audit evidence.",
+    "attempt": 1,
+    "preceding_acceptance_id": "P3-acceptance-001",
+    "rework_id": null,
+    "read_paths": [
+      "ncm_platform/docs/engineering_cycle/**",
+      "ncm_platform/workflow/**",
+      "ncm_platform/config/**",
+      "ncm_platform/runtime/**",
+      "ncm_platform/training/**",
+      "ncm_platform/benchmarks/**",
+      "ncm_platform/tests/**"
+    ],
+    "write_paths": [
+      "ncm_platform/pilot/**",
+      "ncm_platform/benchmarks/eval_p4a_*.jsonl",
+      "ncm_platform/benchmarks/run_p4a_*.py",
+      "ncm_platform/tests/test_p4a_*.py",
+      "ncm_platform/workflow/evidence/P4A/**"
+    ],
+    "deliverables": [
+      "Implement ncm_platform/pilot/ (__init__.py, contracts.py, service.py): deterministic Telemetry & Release-Gate Ledger Service with /v1/pilot/health, /v1/pilot/evaluate-gate, /v1/pilot/verify-artifacts, and /v1/pilot/trace handlers reusing workflow.schema_validator, workflow.sysml_trace, and sha256 canonicalization, plus lazy FastAPI app factory create_pilot_app().",
+      "Author disjoint 18-case blind evaluation suite (benchmarks/eval_p4a_pilot_blind_18.jsonl across pilot_api_contract, pilot_hardened_routing, pilot_baseline_sme_check with zero overlap against P2/P3/v32 suites), P4A increment harness (benchmarks/run_p4a_pilot_increment.py supporting --mock-mode and live GPU), and offline tests (tests/test_p4a_pilot_increment.py) passing 100% across System Python 3.14.6 and .venv Python 3.12.14 with zero skipped tests.",
+      "Execute live GPU P4A increment comparison on RTX 5080 between architect_only (unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M) and NCM three_group with remediated auto_router + unit_test_synth + retrieval-backed SME check on retained immutable registry_v32_15b_27experts.json (sha256 f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac), proving zero_pollution and explicit staged-only replay disposition.",
+      "Publish sanitized P4A evidence under ncm_platform/workflow/evidence/P4A/ via ncm-delivery and collect independent QA/QC (ncm-qaqc, alibaba-token-plan/glm-5.4) and Audit (ncm-auditor, alibaba-token-plan/qwen3.8-flash) reports committed and pushed before Architect acceptance."
+    ]
+  }
+}
