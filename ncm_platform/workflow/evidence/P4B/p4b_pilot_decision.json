@@ -1,0 +1,255 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4B",
+  "phase_name": "Pilot Increment 2",
+  "event_id": "P4B-start-002",
+  "attempt": 2,
+  "decision_type": "phase_gate_and_p4b_acceptance_readiness",
+  "generated_at": "2026-12-11T01:12:00Z",
+  "authoring_role": "ncm-delivery",
+  "authoring_model": "alibaba-token-plan/deepseek-v4.1-flash",
+  "handoff": {
+    "preceding_acceptance_id": "P4A-acceptance-001",
+    "preceding_acceptance_commit_sha": "cf86db08ea3801ebd889c89dfcc10c79bb58cc87",
+    "preceding_acceptance_blob_sha256": "df4f4e5098066d3c4f98517d6b2fb5f88679ce3b6b68f9622c6b81517b7a6f05",
+    "attempt_2_start_event_id": "P4B-start-002",
+    "attempt_2_start_commit_sha": "51cdb437323e4a44458f09410e9023462d37709e",
+    "attempt_2_start_blob_sha256": "272680fa30fc22061fcf427a79f291adc5bb91ec250e2472034d6c8874ba69c6",
+    "rework_event_id": "P4B-rework-001",
+    "rework_commit_sha": "6986f7c01fd18330839e8d2b85326954e76b6182",
+    "rework_blob_sha256": "d80e2e1115a640d164d5743a645398615d980fc889031cec00cb12bdc4f00c8e",
+    "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+    "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c"
+  },
+  "gate": {
+    "id": "P4B-GATE",
+    "verdict": "pass_with_findings",
+    "recommended_for": "Architect acceptance review",
+    "acceptance_claimed": false,
+    "basis": [
+      "Pilot Increment 2 CLI and data-pipeline modules implemented (pilot/pipeline.py, pilot/cli.py) and exercised through seven subcommands",
+      "AUD-P4A-01 closed: contracts.py uses re.compile(r\"\\A[0-9a-f]{64}\\Z\") with .fullmatch(), rejecting trailing newline variants",
+      "REWORK-P4B-01 closed: ingest_telemetry_jsonl rejects staged_only=false and auto_reload=true under require_staged_only=True, and the CLI exits with code 2",
+      "Deliberate rework cycle completed with a cold workflow.monitor restart proving the durable cursor stayed at 6986f7c before P4B-start-002 advanced it once",
+      "Disjoint 18-case blind suite verified against 10 prior suites (id_overlap and fn_name_overlap empty)",
+      "100 percent offline parity across System Python 3.14.6 (69 passed) and .venv Python 3.12.14 (76 passed) with zero failures and zero skips",
+      "Live GPU comparison executed with sequential isolation, immutable retained registry and zero workspace pollution",
+      "Live /v1/ncm/reload rollback to registry_v32_15b_27experts.json verified with 27/27 expert parity and post-rollback generate success",
+      "Empirical deltas disclosed without smoothing, including the NCM shortfall, the partial P4A-F4 effect and the reload-transient VRAM cap overrun",
+      "Closeout readiness verifies SysML trace coverage and acceptance of prior phases P0..P4A"
+    ],
+    "checks": {
+      "contract_deliverables_met": true,
+      "aud_p4a_01_closed": true,
+      "rework_p4b_01_closed": true,
+      "rework_and_cold_monitor_restart_completed": true,
+      "offline_parity_verified": true,
+      "disjoint_blind_suite_verified": true,
+      "live_run_executed": true,
+      "rollback_verified": true,
+      "zero_pollution_verified": true,
+      "replay_disposition_enforced": true,
+      "immutable_registry_verified": true,
+      "closeout_readiness_verified": true,
+      "empirical_delta_disclosed": true,
+      "vram_overrun_disclosed_without_suppression": true
+    }
+  },
+  "verified_facts": {
+    "pilot_cli_and_pipeline": {
+      "contract_version": "p4a-pilot/1.0.0",
+      "cli_subcommands": [
+        "health",
+        "evaluate-gate",
+        "verify-artifacts",
+        "trace",
+        "ingest-telemetry",
+        "bundle-manifest",
+        "closeout-check"
+      ],
+      "aud_p4a_01": {
+        "file": "ncm_platform/pilot/contracts.py",
+        "regex": "\\A[0-9a-f]{64}\\Z",
+        "uses_fullmatch": true,
+        "trailing_newline_rejected": true
+      },
+      "rework_p4b_01": {
+        "files": [
+          "ncm_platform/pilot/pipeline.py",
+          "ncm_platform/pilot/cli.py"
+        ],
+        "rejects_staged_only_false": true,
+        "rejects_auto_reload_true": true,
+        "cli_bad_telemetry_exit_code": 2,
+        "cli_good_telemetry_exit_code": 0
+      }
+    },
+    "offline_parity": {
+      "system_python_3_14_6": {
+        "passed": 69,
+        "failed": 0,
+        "skipped": 0
+      },
+      "venv_python_3_12_14": {
+        "passed": 76,
+        "failed": 0,
+        "skipped": 0
+      },
+      "delivery_side_observed": "python -B -m pytest ncm_platform/tests/test_p4b_pilot_increment.py -p no:cacheprovider : 5 passed in 2.13s on System Python 3.14.6"
+    },
+    "blind_suite": {
+      "path": "ncm_platform/benchmarks/eval_p4b_pilot_blind_18.jsonl",
+      "total_cases": 18,
+      "families": {
+        "pilot_cli_pipeline": 6,
+        "pilot_rework_and_rollback": 6,
+        "pilot_sme_ast_safe": 6
+      },
+      "disjoint_from_prior_suites": true,
+      "scanned_prior_suite_count": 10,
+      "id_overlap": [],
+      "fn_name_overlap": []
+    },
+    "live_gpu": {
+      "source_artifact": "ncm_platform/benchmarks/results/p4b_pilot_increment_live.json (runtime worktree; gitignored)",
+      "source_lf_sha256": "78e4750f40d98cb5987b1c1870c288b5e7ba599d26df6cbba1f1f70d97b091fa",
+      "source_lf_bytes": 24680,
+      "generated_at": "2026-12-11T01:04:33Z",
+      "seed": 402,
+      "architect_model": "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M",
+      "ctx_size": 16384,
+      "cache_type_k": "q8_0",
+      "cache_type_v": "q8_0",
+      "parallel": 1,
+      "sequential_gpu_isolation": true,
+      "baseline_idle_used_mib": 348,
+      "architect_peak_used_mib": 4359,
+      "ncm_loaded_used_mib": 2696,
+      "ncm_loaded_delta_gib": 2.293,
+      "ncm_peak_used_mib": 5366,
+      "ncm_peak_delta_gib": 4.9,
+      "within_2_5_gib_cap_on_loaded": true,
+      "within_2_5_gib_cap_on_reload_peak": false,
+      "final_idle_used_mib": 317
+    },
+    "retained_registry": {
+      "path": "ncm_platform/config/registry_v32_15b_27experts.json",
+      "lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "loaded_experts_count": 27,
+      "live_registry_immutable": true
+    },
+    "workspace_hygiene": {
+      "zero_pollution": true,
+      "staged_only": true,
+      "auto_reload_blocked": true
+    },
+    "closeout_readiness": {
+      "ready_for_final_acceptance": true,
+      "trace_ok": true,
+      "trace_coverage_pct": 100.0,
+      "prior_phases_accepted": {
+        "P0": true,
+        "P1": true,
+        "P2": true,
+        "P3": true,
+        "P4A": true
+      },
+      "all_prior_accepted": true
+    }
+  },
+  "empirical_delta": {
+    "headline": "NCM three_group + SME underperforms the 4B Architect on the disjoint 18-case pilot blind suite while the compact P4A-F4 SME framing partially improves AST validity and defect recall but raises clean false positives to 100 percent.",
+    "overall_18": {
+      "architect_only": "12/18 (66.67%)",
+      "ncm_three_group_plus_sme": "3/18 (16.67%)",
+      "paired_delta_pp": -50.0,
+      "paired_95pct_ci_pp": [
+        -77.78,
+        -22.22
+      ]
+    },
+    "synthesis_and_routing_12": {
+      "architect_only": "9/12 (75.0%)",
+      "three_group": "2/12 (16.67%)",
+      "oracle_routed": "2/12 (16.67%)",
+      "auto_router": "1/12 (8.33%)",
+      "routing_errors": 1,
+      "execution_errors": 10,
+      "interpretation": "The gap is execution-limited: even oracle expert selection reaches only 2/12, so routing remediation alone cannot close it on these specs."
+    },
+    "baseline_sme_6": {
+      "architect_only": "3/6 (50.0%), false_positive_rate 0.0%, raw_ast_valid 100.0%",
+      "unit_test_synth_baseline": "1/6 (16.67%), false_positive_rate 50.0%, raw_ast_valid 33.33%, defect recall 0.0% (0/4)",
+      "ast_safe_retrieval_sme": "1/6 (16.67%), false_positive_rate 100.0%, raw_ast_valid 50.0%, defect recall 25.0% (1/4)",
+      "interpretation": "The compact '# Hint: ...' framing (P4A-F4) raises AST validity and defect recall versus the un-hinted unit_test_synth baseline but doubles clean-control false positives and does not lift the absolute pass rate."
+    },
+    "performance": {
+      "architect_mean_effort_s": 31.551,
+      "three_group_mean_effort_s": 106.307,
+      "paired_effort_delta_s": {
+        "mean": 74.7554,
+        "ci_low": 37.882,
+        "ci_high": 106.9003
+      }
+    },
+    "vram": {
+      "steady_state_within_cap": true,
+      "reload_peak_within_cap": false,
+      "reload_peak_delta_gib": 4.9,
+      "note": "The 2.5 GiB cap holds for steady-state serving (2.293 GiB delta) but not for reload-transient hot-swap (4.900 GiB delta); this is disclosed as an operational closeout finding, not suppressed."
+    }
+  },
+  "rollback_and_replay": {
+    "staged_reload_sha256": "2f6d29a6b5c0fd1e93c08ba5e001832a8a863d6820646f3d31999100d0706499",
+    "rollback_registry_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+    "experts_parity": true,
+    "experts_parity_count": "27/27",
+    "post_rollback_generate_ast_valid": true,
+    "post_rollback_generate_tests_passed": true,
+    "rollback_ok": true,
+    "staged_only": true,
+    "auto_reload_blocked": true,
+    "live_registry_immutable": true
+  },
+  "containment_and_safety": {
+    "path_traversal_rejected": true,
+    "repo_root_containment_enforced": true,
+    "lf_normalized_artifact_verification": true,
+    "immutable_registry_byte_identical": true,
+    "no_candidate_promotion": true,
+    "no_auto_reload": true,
+    "no_source_code_or_protected_path_mutation": true,
+    "no_acceptance_or_rework_event_authored": true,
+    "no_absolute_paths_published": true
+  },
+  "explicit_non_claims": [
+    "This record does not assert P4B acceptance; acceptance is reserved for the Architect and acceptance_claimed is false.",
+    "NCM is not claimed to outperform the 4B Architect on the pilot blind suite; the measured point estimate is -50.0 pp.",
+    "Mock-mode results are synthetic harness checks and are not capability evidence.",
+    "No candidate model or routing policy was promoted, reloaded or written to the live registry.",
+    "The reload-transient VRAM overrun (4.900 GiB delta) is a limitation, not a passing result; it is disclosed without smoothing."
+  ],
+  "p4b_closeout_readiness": {
+    "status": "ready_for_architect_acceptance_review",
+    "ready_for_final_acceptance": true,
+    "blocking_items_for_acceptance": [],
+    "acceptance_owner": "Architect",
+    "carry_forward_findings": [
+      "P4B-F1 NCM blind-suite shortfall (3/18 vs 12/18, -50.0 pp)",
+      "P4B-F2 execution-dominated synthesis gap and 2/12 oracle ceiling",
+      "P4B-F3 NCM synthesis latency delta +74.7554s",
+      "P4B-F4 partial P4A-F4 SME improvement offset by 100% clean false positives",
+      "P4B-F5 reload-transient VRAM peak 4.900 GiB delta above the 2.5 GiB cap",
+      "P4B-F6 limited external validity of the spec-level blind suite"
+    ],
+    "conditions": "Architect acceptance remains an Architect decision; this record supplies evidence, readiness assessment and recommendations only."
+  },
+  "next_owner": "Architect",
+  "evidence": {
+    "report": "ncm_platform/workflow/evidence/P4B/p4b_pilot_increment_report.json",
+    "closeout_readiness": "ncm_platform/workflow/evidence/P4B/p4b_closeout_readiness.json",
+    "manifest": "ncm_platform/workflow/evidence/P4B/p4b_pilot_manifest.json",
+    "attempt_1_candidate": "ncm_platform/workflow/evidence/P4B/p4b_attempt1_candidate.json"
+  }
+}

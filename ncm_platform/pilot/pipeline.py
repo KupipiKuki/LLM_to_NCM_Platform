@@ -71,10 +71,29 @@ def ingest_telemetry_jsonl(
             continue
 
         rec = dict(parsed)
+        if require_staged_only:
+            reasons: List[str] = []
+            if rec.get("staged_only") is not True:
+                reasons.append("staged_only_not_true")
+            if rec.get("auto_reload") is True:
+                reasons.append("auto_reload_must_be_false")
+            if reasons:
+                staged_only_violations.append(
+                    {
+                        "line": line_no,
+                        "event_id": rec.get("event_id"),
+                        "reasons": reasons,
+                    }
+                )
+                continue
         records.append(rec)
 
     return {
-        "ok": len(records) > 0 and len(staged_only_violations) == 0,
+        "ok": (
+            len(records) > 0
+            and len(quarantined) == 0
+            and len(staged_only_violations) == 0
+        ),
         "require_staged_only": bool(require_staged_only),
         "valid_count": len(records),
         "skipped_count": len(quarantined),
