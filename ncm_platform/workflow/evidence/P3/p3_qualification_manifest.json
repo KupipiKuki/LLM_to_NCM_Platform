@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P3",
+  "event_id": "P3-start-001",
+  "event_commit_sha": "d111bd6ef683804274ed5547ff62c3eeb8ce810b",
+  "event_blob_sha256": "166dc17e8183f0175812deaecb9bcd559bd8cfdf9554ed1a0884974d45b49685",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "delivery_branch": "codex/ncm-p3-delivery",
+  "source_branch": "codex/ncm-engineering-cycle",
+  "generated_at": "2026-12-10T11:28:07Z",
+  "hash_basis": "canonical_lf_git_blob",
+  "hash_basis_note": "sha256 is computed over raw file bytes with CRLF normalized to LF; bytes is the length of that LF-normalized blob. Evidence files were written UTF-8 with newline=\"\\n\".",
+  "files": [
+    {
+      "path": "ncm_platform/training/specialist_factory.py",
+      "sha256": "bb8ba74b8be426e42e6484828802bb097829ce8d26fa5e3ffe9ebc117c27f9c5",
+      "bytes": 32186,
+      "role": "specialist_factory_and_registry_lifecycle"
+    },
+    {
+      "path": "ncm_platform/training/run_continual_replay.py",
+      "sha256": "695d843ba43881fa675e28b601bd06e9a6b8c4c2184f52bcba9bd93604f2beff",
+      "bytes": 6331,
+      "role": "staged_continual_replay"
+    },
+    {
+      "path": "ncm_platform/runtime/engine/mixture_orchestrator.py",
+      "sha256": "29ad3b223e2490a3590abd6c71da6f1b7f4d722d998aaef551ca62ce971f7d0b",
+      "bytes": 42005,
+      "role": "auto_router_remediation"
+    },
+    {
+      "path": "ncm_platform/runtime/engine/verifiers.py",
+      "sha256": "bc10787ee11be94d27ed9c2f5824ce1041a408899bbe761f993bf39efa8692d7",
+      "bytes": 79529,
+      "role": "dynamic_valid_experts_verification"
+    },
+    {
+      "path": "ncm_platform/runtime/engine/loader.py",
+      "sha256": "5f34468e848d9de91901a9a1d70e69f65ce194eaf1298cbea81fed2216710036",
+      "bytes": 34185,
+      "role": "atomic_registry_reload_rollback"
+    },
+    {
+      "path": "ncm_platform/runtime/server/api.py",
+      "sha256": "21f6eeb569e4a5132bde463ace1b934cbaa14963e8363d5685c410dc06892e02",
+      "bytes": 21498,
+      "role": "registry_reload_endpoint"
+    },
+    {
+      "path": "ncm_platform/benchmarks/eval_p3_sme_blind_36.jsonl",
+      "sha256": "dc26b0b120e3c6200a8c72784b69db385a4c08d40a6e48705a245b0962b613fc",
+      "bytes": 19950,
+      "role": "blind_sme_suite_36"
+    },
+    {
+      "path": "ncm_platform/benchmarks/run_p3_specialist_qualification.py",
+      "sha256": "e2145bf16aebb582500a5837f51e90f92438eafdf112cf59bce84e91e25d720f",
+      "bytes": 53699,
+      "role": "p3_qualification_and_rollback_harness"
+    },
+    {
+      "path": "ncm_platform/tests/test_p3_specialist_factory.py",
+      "sha256": "ec1117940a5a74341292ce61d19f466c99a35b04135129ea09bccd86f85a8e67",
+      "bytes": 19542,
+      "role": "p3_offline_unit_tests"
+    },
+    {
+      "path": "ncm_platform/tests/test_workflow_p1_controls.py",
+      "sha256": "5a6b6e1b081f6afcb9be9668d7610ad0a19ee7662a52fe125ad8d1081b0dbdfe",
+      "bytes": 32575,
+      "role": "p2_inbox_count_remediation"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P3/acknowledgment.json",
+      "sha256": "cba041f17a419294c1e0c785a06d4600ee9c6ac44bb520f68e51acfeab1ca063",
+      "bytes": 4884,
+      "role": "event_acknowledgment"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P3/p3_remediation_and_errata.json",
+      "sha256": "286b4d1a06a60cac123931bf39fe41548639ce4fa3e307055df8c86411ec362f",
+      "bytes": 10307,
+      "role": "p2_remediation_and_errata"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P3/p3_specialist_and_remediation_decision.json",
+      "sha256": "949cffd980be35e7d15be5673cebef0adb3e99a3abfeaca2401cb8b32b4296fa",
+      "bytes": 27336,
+      "role": "specialist_and_remediation_decision"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P3/README.md",
+      "sha256": "4113cc9d66de7889fb269be1a1fca1fbe8dbd94cee3851b67419cc2fc9792c07",
+      "bytes": 5255,
+      "role": "phase_readme"
+    }
+  ],
+  "files_excluded_from_self_hash": [
+    "ncm_platform/workflow/evidence/P3/p3_qualification_manifest.json"
+  ],
+  "protected_local_artifacts": [
+    {
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p3_specialist_qualification_live.json",
+      "bytes": 88044,
+      "sha256": "d9505d709e52b2d2875f936aa527d1ba7b0c033a0c6707d73a5656fc25ee674a",
+      "gitignored": true
+    },
+    {
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p3_auto_router_remediation_live.json",
+      "bytes": 5480,
+      "sha256": "1c4456b2dc4de9bf9ea72eb07d6151ef875e769f8f334fc76e2a3f912d24f58d",
+      "gitignored": true
+    },
+    {
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\staged_p3\\corpus\\corpus_manifest.json",
+      "bytes": 3703,
+      "sha256": "50921a0a644c5afb1cf766270c2eb4ca2de05e964a768ba7032717022f949a2c",
+      "gitignored": true
+    }
+  ],
+  "protected_local_artifacts_note": "Raw byte SHA-256 and byte sizes of the protected gitignored live result JSONs and the staged corpus manifest in the 2.5gb-model worktree. They are not copied into or committed to this repository.",
+  "frozen_ncm_registries": [
+    {
+      "label": "preview_27_experts",
+      "path": "ncm_platform/config/registry_v32_15b_27experts.json",
+      "canonical_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "canonical_lf_bytes": 11083
+    }
+  ],
+  "pytest": {
+    "offline": true,
+    "network_used": false,
+    "gpu_workloads_run": false,
+    "system_python": {
+      "interpreter": "Python 3.14.6 (System Python)",
+      "command": "python -m pytest ncm_platform/tests/test_p3_specialist_factory.py ncm_platform/tests/test_workflow_p1_controls.py ncm_platform/tests/test_p2_qualification_harness.py -q -o cache_dir=%TEMP%\\pytest_p3_deliv",
+      "collected": 57,
+      "passed": 57,
+      "failed": 0,
+      "duration_seconds": 30.64
+    },
+    "worktree_venv": {
+      "interpreter": "C:/Git/LLM_to_NCM_Platform-worktrees/2.5gb-model/ncm_platform/.venv/Scripts/python.exe",
+      "python_version": "3.12.14",
+      "command": "python -m pytest ncm_platform/tests/test_p3_specialist_factory.py ncm_platform/tests/test_workflow_p1_controls.py ncm_platform/tests/test_p2_qualification_harness.py ncm_platform/tests/test_mixture_orchestrator.py -q -o cache_dir=%TEMP%\\pytest_p3_deliv",
+      "collected": 64,
+      "passed": 64,
+      "failed": 0,
+      "duration_seconds": 28.88
+    },
+    "focused_p1_p3_remediation": {
+      "command": "python -m pytest ncm_platform/tests/test_p3_specialist_factory.py ncm_platform/tests/test_workflow_p1_controls.py -q -o cache_dir=%TEMP%\\pytest_p3_deliv",
+      "collected": 28,
+      "passed": 28,
+      "failed": 0,
+      "duration_seconds": 26.38
+    }
+  },
+  "notes": [
+    "The manifest excludes itself to avoid circular self-hashing.",
+    "All fourteen delivery and evidence files are hashed as canonical LF blobs; this worktree may check out CRLF for some sources, so the LF-normalized form is authoritative.",
+    "No qa_report.json, audit_report.json, phase_acceptance or phase_rework is emitted by delivery.",
+    "No gitignored benchmark result file, weight or adapter is copied into the repository; only hashes, sizes and sanitized decisions are recorded.",
+    "P2 evidence was not modified by this delivery."
+  ]
+}

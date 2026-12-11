@@ -27,6 +27,7 @@ if str(ROOT_DIR) not in sys.path:
 from data_pipeline.audit_and_revise import audit_python_record, revise_dataset_jsonl
 from data_pipeline.dedup_and_validate import dedup_and_validate_jsonl
 from data_pipeline.ingest_corpora import classify_python_domain, ingest_local_directory
+from tests._test_helpers import load_or_build_test_tokenizer
 from data_pipeline.multilang_auditors import audit_multilang_record
 from data_pipeline.release_spec_indexer import snapshot_installed_library
 from data_pipeline.slicers_multilang import (

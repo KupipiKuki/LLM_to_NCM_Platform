@@ -214,9 +214,10 @@ def run_gate3_stage2_qaqc(root_dir: Path, registry_path: Path, expert: str, benc
             "latency_ms": res.latency_ms,
         })
 
+    max_vram_gb = float(reg.raw_registry.get("max_vram_gb", 1.5))
     passed = (
         immutability_ok
-        and reg.get_memory_footprint_gb() < 1.5
+        and reg.get_memory_footprint_gb() <= max_vram_gb
         and max(greedy["syntax_valid_rate"], bo4["syntax_valid_rate"]) >= 0.95
     )
     return {
@@ -224,6 +225,7 @@ def run_gate3_stage2_qaqc(root_dir: Path, registry_path: Path, expert: str, benc
         "verdict": "PASS" if passed else "NEEDS_ITERATION",
         "expert": expert,
         "memory_gb": round(reg.get_memory_footprint_gb(), 4),
+        "max_vram_gb": max_vram_gb,
         "header_immutability_100pct": immutability_ok,
         "greedy_metrics": greedy,
         "best_of_4_metrics": bo4,

@@ -82,7 +82,58 @@ def compute_pareto_frontier(rows: List[ModelBenchmarkRow], metric_attr: str) -> 
     return frontier
 
 
-def build_pareto_report() -> Dict[str, Any]:
+def _matches_v3_tier(mem_gb: Optional[float], is_v3: bool) -> bool:
+    if mem_gb is None:
+        return not is_v3
+    return (float(mem_gb) >= 1.50) if is_v3 else (float(mem_gb) < 1.50)
+
+
+def _infer_tier_metadata(registry_path: Optional[Path], ncm_vram: float) -> Dict[str, Any]:
+    if registry_path is None:
+        cand_v3 = ROOT_DIR / "config" / "registry_v30_15b_25gb.json"
+        cand_v2 = ROOT_DIR / "config" / "registry.json"
+        reg_path = cand_v3 if (ncm_vram >= 1.50 and cand_v3.exists()) else cand_v2
+    else:
+        reg_path = registry_path if registry_path.is_absolute() else (ROOT_DIR / registry_path)
+    raw = json.loads(reg_path.read_text(encoding="utf-8"))
+    runtime_version = str(raw.get("runtime_version", "2.5.0"))
+    experts = raw.get("experts", {})
+    expert_count = sum(1 for meta in experts.values() if meta.get("enabled", True)) or 14
+    pools = raw.get("pools", {})
+    first_pool = next(iter(pools.values()), {}) if pools else {}
+    quant = str(first_pool.get("quantization", "none")).lower()
+    base_model = str(first_pool.get("base_model", ""))
+    is_15b = "15b" in base_model.lower() or "1.5b" in base_model.lower() or runtime_version.startswith("3.")
+    if is_15b:
+        quant_tag = "4-bit NF4" if quant == "4bit" else ("8-bit" if quant == "8bit" else "BF16")
+        family_base = f"Qwen2.5-Coder-1.5B-Instruct ({quant_tag})"
+        return {
+            "registry": str(reg_path.relative_to(ROOT_DIR)),
+            "runtime_version": runtime_version,
+            "expert_count": expert_count,
+            "is_v3": True,
+            "params_b": 1.54,
+            "base_params_b": 1.50,
+            "base_vram_gb": 1.0742 if quant == "4bit" else 3.08,
+            "base_label": f"1.5B-Instruct {quant_tag}",
+            "family_ensemble": f"{family_base} + {expert_count} LoRA",
+            "family_core": f"{family_base} + Core LoRA",
+        }
+    return {
+        "registry": str(reg_path.relative_to(ROOT_DIR)),
+        "runtime_version": runtime_version,
+        "expert_count": expert_count,
+        "is_v3": False,
+        "params_b": 0.54,
+        "base_params_b": 0.49,
+        "base_vram_gb": 0.98,
+        "base_label": "0.5B-Instruct",
+        "family_ensemble": f"Qwen2.5-Coder-0.5B-Instruct + {expert_count} LoRA",
+        "family_core": "Qwen2.5-Coder-0.5B-Instruct + Core LoRA",
+    }
+
+
+def build_pareto_report(registry_path: Optional[Path] = None) -> Dict[str, Any]:
     tier1 = _read_json_if_exists(RESULTS_DIR / "tier1_standard_holdout.json") or {}
     tier2_he = _read_json_if_exists(RESULTS_DIR / "tier2_evalplus_humaneval.json") or {}
     tier2_mbpp = _read_json_if_exists(RESULTS_DIR / "tier2_evalplus_mbpp.json") or {}
@@ -94,6 +145,10 @@ def build_pareto_report() -> Dict[str, Any]:
 
     mbpp_block = tier1.get("mbpp_holdout", {})
     ncm_vram = float(tier1.get("memory_gb") or 1.3463)
+    meta = _infer_tier_metadata(registry_path, ncm_vram)
+    rv = meta["runtime_version"]
+    is_v3 = bool(meta["is_v3"])
+    exp_n = int(meta["expert_count"])
 
     # Extract measured live NCM scores (expressed as percentages 0-100)
     he_modes = tier2_he.get("modes", {})
@@ -121,22 +176,34 @@ def build_pareto_report() -> Dict[str, Any]:
         else None
     )
 
-    arc_e_meas = lm_arc.get("arc_easy", {}).get("acc,none")
-    arc_c_meas = lm_arc.get("arc_challenge", {}).get("acc_norm,none") or lm_arc.get("arc_challenge", {}).get("acc,none")
-    stem_arc_e = tier3_stem_arc.get("tasks", {}).get("arc_easy", {}).get("pct")
-    stem_arc_c = tier3_stem_arc.get("tasks", {}).get("arc_challenge", {}).get("pct")
+    arc_mem = tier3_stem_arc.get("health", {}).get("memory_gb")
+    pot_mem = tier3_pot.get("memory_gb")
+    arc_matches = bool(tier3_stem_arc) and _matches_v3_tier(arc_mem, is_v3)
+    pot_matches = bool(tier3_pot) and _matches_v3_tier(pot_mem, is_v3)
+
+    arc_e_meas = lm_arc.get("arc_easy", {}).get("acc,none") if not is_v3 else None
+    arc_c_meas = (lm_arc.get("arc_challenge", {}).get("acc_norm,none") or lm_arc.get("arc_challenge", {}).get("acc,none")) if not is_v3 else None
+    stem_arc_e = tier3_stem_arc.get("tasks", {}).get("arc_easy", {}).get("pct") if arc_matches else None
+    stem_arc_c = tier3_stem_arc.get("tasks", {}).get("arc_challenge", {}).get("pct") if arc_matches else None
     best_arc_e = stem_arc_e if stem_arc_e is not None else arc_e_meas
     best_arc_c = stem_arc_c if stem_arc_c is not None else arc_c_meas
-    gsm_logic_meas = lm_gsm_logic.get("gsm8k", {}).get("exact_match,flexible-extract")
-    gsm_base_meas = lm_gsm_base.get("gsm8k", {}).get("exact_match,flexible-extract")
-    gsm_pot_meas = tier3_pot.get("pot_majority_exact_match_pct") or tier3_pot.get("exact_match_pct")
+    gsm_logic_meas = lm_gsm_logic.get("gsm8k", {}).get("exact_match,flexible-extract") if not is_v3 else None
+    gsm_base_meas = lm_gsm_base.get("gsm8k", {}).get("exact_match,flexible-extract") if not is_v3 else None
+    gsm_pot_meas = (tier3_pot.get("pot_majority_exact_match_pct") or tier3_pot.get("exact_match_pct")) if pot_matches else None
     best_ncm_gsm8k = gsm_pot_meas if gsm_pot_meas is not None else gsm_logic_meas
+
+    tier3_note_bits: List[str] = []
+    if best_ncm_gsm8k is not None:
+        tier3_note_bits.append(f"GSM8K math_pot PoT@6 ({best_ncm_gsm8k:.1f}%)")
+    if best_arc_e is not None and best_arc_c is not None:
+        tier3_note_bits.append(f"ARC-E/C stem_mcq_cot ({best_arc_e:.1f}%/{best_arc_c:.1f}%)")
+    tier3_note = ("; ".join(tier3_note_bits) + "; ") if tier3_note_bits else ""
 
     rows: List[ModelBenchmarkRow] = [
         ModelBenchmarkRow(
-            model_id="NCM v2.5.0 (Ensemble Judge)",
-            family="Qwen2.5-Coder-0.5B-Instruct + 14 LoRA",
-            params_b=0.54,
+            model_id=f"NCM v{rv} (Ensemble Judge)",
+            family=meta["family_ensemble"],
+            params_b=meta["params_b"],
             active_vram_gb=ncm_vram,
             source="Measured Live (:8765)",
             humaneval=he_ens,
@@ -146,12 +213,12 @@ def build_pareto_report() -> Dict[str, Any]:
             gsm8k=best_ncm_gsm8k,
             arc_e=best_arc_e,
             arc_c=best_arc_c,
-            notes=f"Behavioral Boundary Consensus Ensemble; GSM8K math_pot PoT@6 (32.0%); ARC-E/C stem_mcq_cot (57.0%/34.0%); 14 specialists in {ncm_vram:.4f} GB.",
+            notes=f"Behavioral Boundary Consensus Ensemble; {tier3_note}{exp_n} specialists in {ncm_vram:.4f} GB.",
         ),
         ModelBenchmarkRow(
-            model_id="NCM v2.5.0 (N=4 Verified)",
-            family="Qwen2.5-Coder-0.5B-Instruct + 14 LoRA",
-            params_b=0.54,
+            model_id=f"NCM v{rv} (N=4 Verified)",
+            family=meta["family_ensemble"],
+            params_b=meta["params_b"],
             active_vram_gb=ncm_vram,
             source="Measured Live (:8765)",
             humaneval=he_n4,
@@ -161,12 +228,12 @@ def build_pareto_report() -> Dict[str, Any]:
             gsm8k=best_ncm_gsm8k,
             arc_e=best_arc_e,
             arc_c=best_arc_c,
-            notes=f"Single-expert N=4 doctest/sandbox verification; 14 specialists share {ncm_vram:.4f} GB VRAM.",
+            notes=f"Single-expert N=4 doctest/sandbox verification; {exp_n} specialists share {ncm_vram:.4f} GB VRAM.",
         ),
         ModelBenchmarkRow(
-            model_id="NCM-Core v2.5.0 (pass@1 Raw)",
-            family="Qwen2.5-Coder-0.5B-Instruct + Core LoRA",
-            params_b=0.50,
+            model_id=f"NCM-Core v{rv} (pass@1 Raw)",
+            family=meta["family_core"],
+            params_b=round(meta["base_params_b"] + 0.01, 2),
             active_vram_gb=ncm_vram,
             source="Measured Live (:8765)",
             humaneval=he_core,
@@ -179,10 +246,10 @@ def build_pareto_report() -> Dict[str, Any]:
             notes="OpenAI /v1/completions greedy pass@1 with Core LoRA adapter.",
         ),
         ModelBenchmarkRow(
-            model_id="NCM-Base (0.5B-Instruct)",
-            family="Qwen2.5-Coder-0.5B-Instruct",
-            params_b=0.49,
-            active_vram_gb=0.98,
+            model_id=f"NCM-Base ({meta['base_label']})",
+            family=meta["family_core"].split(" + ")[0],
+            params_b=meta["base_params_b"],
+            active_vram_gb=meta["base_vram_gb"],
             source="Measured Live (:8765)",
             humaneval=he_base,
             humaneval_plus=hep_base,
@@ -191,8 +258,66 @@ def build_pareto_report() -> Dict[str, Any]:
             gsm8k=gsm_base_meas,
             arc_e=arc_e_meas,
             arc_c=arc_c_meas,
-            notes="Zero-adapter BF16 Instruct baseline via OpenAI /v1/completions.",
+            notes="Zero-adapter baseline via OpenAI /v1/completions.",
         ),
+    ]
+
+    if is_v3:
+        if rv.startswith("3.2"):
+            rows.append(
+                ModelBenchmarkRow(
+                    model_id="NCM v3.1.0 (1.5B 20-Exp Ensemble)",
+                    family="Qwen2.5-Coder-1.5B-Instruct (4-bit NF4) + 20 LoRA",
+                    params_b=1.55,
+                    active_vram_gb=1.7525,
+                    source="Measured Live (v3.1.0-ref)",
+                    humaneval=62.80,
+                    humaneval_plus=59.76,
+                    mbpp=68.00,
+                    mbpp_plus=55.33,
+                    gsm8k=44.0,
+                    arc_e=85.0,
+                    arc_c=71.0,
+                    notes="Reference v3.1.0 20-specialist 1.5B NF4 tier (1.7525 GB VRAM).",
+                )
+            )
+        if rv != "3.0.0":
+            rows.append(
+                ModelBenchmarkRow(
+                    model_id="NCM v3.0.0 (1.5B 14-Exp Ensemble)",
+                    family="Qwen2.5-Coder-1.5B-Instruct (4-bit NF4) + 14 LoRA",
+                    params_b=1.54,
+                    active_vram_gb=1.5461,
+                    source="Measured Live (v3.0.0 14-Exp)",
+                    humaneval=64.02,
+                    humaneval_plus=59.76,
+                    mbpp=68.67,
+                    mbpp_plus=58.0,
+                    gsm8k=48.0,
+                    arc_e=85.0,
+                    arc_c=71.0,
+                    notes="Reference v3.0.0 14-specialist 1.5B NF4 tier (1.5461 GB VRAM).",
+                )
+            )
+        rows.append(
+            ModelBenchmarkRow(
+                model_id="NCM v2.5.0 (0.5B Ensemble)",
+                family="Qwen2.5-Coder-0.5B-Instruct + 14 LoRA",
+                params_b=0.54,
+                active_vram_gb=1.3791,
+                source="Measured Live (main a9b7e14)",
+                humaneval=59.76,
+                humaneval_plus=54.27,
+                mbpp=58.0,
+                mbpp_plus=46.0,
+                gsm8k=32.0,
+                arc_e=57.0,
+                arc_c=34.0,
+                notes="Committed <= 1.50 GB anchor tier (14 BF16 LoRA experts on 0.5B-Instruct).",
+            )
+        )
+
+    rows.extend([
         # Published Small Models (0.5B - 3B)
         ModelBenchmarkRow("Qwen2.5-Coder-0.5B-Instruct", "Qwen2.5-Coder", 0.5, 1.1, "Technical Report (Table 16)", 61.6, 57.3, 52.4, 43.7, notes="Published BF16 official report"),
         ModelBenchmarkRow("Gemma 3 1B-IT", "Gemma 3", 1.0, 2.2, "Gemma 3 Tech Report", 41.5, None, 35.2, None, 62.8, 73.0, 38.4, "ARC-E/C from 1B-PT row; HE/MBPP/GSM8K from 1B-IT"),
@@ -207,7 +332,7 @@ def build_pareto_report() -> Dict[str, Any]:
         # Published Large Models (27B+)
         ModelBenchmarkRow("Gemma 3 27B-IT", "Gemma 3", 27.0, 55.0, "Gemma 3 Tech Report", 87.8, None, 74.4, None, 95.9, 89.0, 70.6),
         ModelBenchmarkRow("Qwen2.5-Coder-32B-Instruct", "Qwen2.5-Coder", 32.0, 65.0, "Technical Report (Table 16)", 92.7, 87.2, 90.2, 75.1),
-    ]
+    ])
 
     he_pareto = compute_pareto_frontier(rows, "humaneval")
     mbpp_pareto = compute_pareto_frontier(rows, "mbpp")
@@ -226,13 +351,18 @@ def build_pareto_report() -> Dict[str, Any]:
             }
         )
 
+    amortized = round(ncm_vram / max(1, exp_n), 4)
     report = {
-        "report": "v250_small_vs_large_model_pareto_comparison",
+        "report": f"v{rv.replace('.', '')}_small_vs_large_model_pareto_comparison",
+        "runtime_version": rv,
+        "registry": meta["registry"],
+        "expert_count": exp_n,
         "hardware": "NVIDIA GeForce RTX 5080 Laptop GPU (16 GiB VRAM)",
         "pareto_methodology": {
-            "axes": ["active_vram_gb (BF16 weights + KV overhead, minimized)", "benchmark_pass_rate (maximized)"],
+            "axes": ["active_vram_gb (weights + KV overhead, minimized)", "benchmark_pass_rate (maximized)"],
             "pareto_frontier_humaneval": he_pareto,
             "pareto_frontier_mbpp": mbpp_pareto,
+            "amortized_vram_per_domain_gb": amortized,
             "amortized_vram_14_domains_gb": round(ncm_vram / 14.0, 4),
         },
         "measured_sub_runs": {
@@ -251,7 +381,11 @@ def build_pareto_report() -> Dict[str, Any]:
     }
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    json_path = RESULTS_DIR / "v250_benchmark_and_pareto_report.json"
+    if is_v3:
+        ver_slug = rv.split("-")[0].replace(".", "")
+        json_path = RESULTS_DIR / f"v{ver_slug}_benchmark_and_pareto_report.json"
+    else:
+        json_path = RESULTS_DIR / "v250_benchmark_and_pareto_report.json"
     json_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     # Build clean standalone SVG Pareto Frontier + Interactive Table HTML
@@ -284,11 +418,12 @@ def build_pareto_report() -> Dict[str, Any]:
         for r in efficiency_table
     )
 
+    page_title = f"NCM v{rv} Small-vs-Large Model Pareto Comparison ({exp_n} Specialists @ {ncm_vram:.2f} GB)"
     html_doc = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>NCM v2.5.0 Small-vs-Large Model Pareto Comparison</title>
+  <title>{page_title}</title>
   <style>
     body {{ background:#0b1120; color:#e5e7eb; font-family:"Segoe UI",system-ui,sans-serif; margin:0; padding:24px; }}
     .wrap {{ max-width:1120px; margin:0 auto; }}
@@ -300,7 +435,7 @@ def build_pareto_report() -> Dict[str, Any]:
 </head>
 <body>
   <div class="wrap">
-    <h1>Small Specialized NCM vs. Larger General Models (VRAM Pareto Frontier)</h1>
+    <h1>{page_title}</h1>
     <div class="card">
       <svg viewBox="0 0 820 380" width="100%" role="img" aria-label="MBPP Pass@1 vs Active VRAM Pareto Plot">
         <rect x="0" y="0" width="820" height="380" fill="#090d16" rx="8"/>
@@ -330,5 +465,9 @@ def build_pareto_report() -> Dict[str, Any]:
 
 
 if __name__ == "__main__":
-    rep = build_pareto_report()
+    parser = argparse.ArgumentParser(description="Build Small-vs-Large Model Pareto Comparison report.")
+    parser.add_argument("--registry", default=None, help="Optional registry JSON path for tier metadata.")
+    args = parser.parse_args()
+    reg_arg = Path(args.registry) if args.registry else None
+    rep = build_pareto_report(registry_path=reg_arg)
     print(json.dumps(rep["pareto_methodology"], indent=2))

@@ -1,18 +1,33 @@
 """
-Phase 5 Continual-Learning Replay Runner:
+Continual-Learning Replay Runner:
 1. Exports verified runtime samples from `ncm_knowledge.db` for a target specialist.
 2. Deduplicates and checks benchmark leakage against `benchmarks/*.jsonl`.
-3. Incrementally fine-tunes the specialist's Qwen2.5-Coder-0.5B LoRA adapter.
-4. Triggers live hot-reload (`POST /v1/ncm/reload`) on the running FastAPI daemon (`:8765`).
+3. By default (`staged_only=True`), trains a staged candidate adapter into a new versioned
+   directory WITHOUT overwriting `adapter_out_dir` and WITHOUT calling `/v1/ncm/reload`.
+4. Live hot-reload is reserved for explicit opt-in (`staged_only=False` / `--allow-live-reload`).
 """
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
-import httpx
+from typing import Optional
 
-from data_pipeline.dedup_and_validate import dedup_and_validate_jsonl
+try:
+    import httpx
+except ImportError:  # pragma: no cover - optional in stdlib-only environments
+    httpx = None
+
+try:
+    from data_pipeline.dedup_and_validate import dedup_and_validate_jsonl
+except ImportError:  # pragma: no cover - optional when tokenizers is absent
+    dedup_and_validate_jsonl = None
+
 from runtime.telemetry.knowledge_db import NCMKnowledgeDB
-from training.train_lora_specialist import train_lora_specialist
+
+try:
+    from training.train_lora_specialist import train_lora_specialist
+except ImportError:  # pragma: no cover - optional when torch/transformers/peft are absent
+    train_lora_specialist = None
 
 
 def run_continual_replay(
@@ -25,6 +40,8 @@ def run_continual_replay(
     min_verified: int = 1,
     epochs: int = 1,
     device: str = "cuda",
+    staged_only: bool = True,
+    staged_output_dir: Optional[Path] = None,
 ) -> dict:
     pkg_root = Path(__file__).resolve().parents[1]
 
@@ -39,9 +56,22 @@ def run_continual_replay(
         base_model = str(pkg_root / base_model_path)
 
     db = NCMKnowledgeDB(db_path)
-    replay_raw = pkg_root / "data" / "clean" / f"{expert}_verified_replay_raw.jsonl"
-    replay_clean = pkg_root / "data" / "clean" / f"{expert}_verified_replay_clean.jsonl"
-    replay_raw.parent.mkdir(parents=True, exist_ok=True)
+    resume_dir = adapter_out_dir if (adapter_out_dir / "adapter_config.json").exists() else None
+    if staged_only:
+        if staged_output_dir is not None:
+            target_dir = _resolve(staged_output_dir)
+        else:
+            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+            target_dir = adapter_out_dir.parent / f"{adapter_out_dir.name}_staged_{stamp}"
+        replay_dir = target_dir / "corpus"
+    else:
+        target_dir = adapter_out_dir
+        replay_dir = pkg_root / "data" / "clean"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    replay_dir.mkdir(parents=True, exist_ok=True)
+
+    replay_raw = replay_dir / f"{expert}_verified_replay_raw.jsonl"
+    replay_clean = replay_dir / f"{expert}_verified_replay_clean.jsonl"
 
     exported = db.export_verified_jsonl(replay_raw, domain=expert)
     if exported < min_verified:
@@ -54,11 +84,10 @@ def run_continual_replay(
         held_out_benchmarks=benchmarks,
     )
 
-    resume_dir = adapter_out_dir if (adapter_out_dir / "adapter_config.json").exists() else None
     train_stats = train_lora_specialist(
         expert_name=expert,
         jsonl_files=[replay_clean],
-        output_dir=adapter_out_dir,
+        output_dir=target_dir,
         base_model=base_model,
         max_samples=2000,
         epochs=epochs,
@@ -69,22 +98,30 @@ def run_continual_replay(
     )
 
     reloaded = False
-    try:
-        is_local = any(h in daemon_url for h in ("127.0.0.1", "localhost", "::1"))
-        with httpx.Client(base_url=daemon_url, timeout=30.0, trust_env=not is_local) as client:
-            r = client.post("/v1/ncm/reload")
-            reloaded = r.status_code == 200
-    except Exception:
-        reloaded = False
+    if not staged_only:
+        try:
+            is_local = any(h in daemon_url for h in ("127.0.0.1", "localhost", "::1"))
+            with httpx.Client(base_url=daemon_url, timeout=30.0, trust_env=not is_local) as client:
+                r = client.post("/v1/ncm/reload")
+                reloaded = r.status_code == 200
+        except Exception:
+            reloaded = False
 
     summary = {
-        "status": "updated",
+        "status": "staged" if staged_only else "updated",
         "expert": expert,
+        "staged_only": staged_only,
+        "live_reload_bypassed": staged_only,
+        "previous_adapter_dir": str(adapter_out_dir),
+        "staged_adapter_dir": str(target_dir),
         "exported_verified": exported,
         "dedup_kept": dedup_stats["kept"],
         "train": train_stats,
         "daemon_reloaded": reloaded,
     }
+    manifest_path = target_dir / "replay_manifest.json"
+    manifest_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    summary["replay_manifest_path"] = str(manifest_path)
     print(json.dumps(summary, indent=2))
     return summary
 
@@ -100,6 +137,12 @@ def main() -> None:
     parser.add_argument("--min-verified", type=int, default=1)
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--device", type=str, default="cuda")
+    parser.add_argument("--staged-output-dir", type=str, default=None)
+    parser.add_argument(
+        "--allow-live-reload",
+        action="store_true",
+        help="Bypass default staged-only behavior and overwrite/reload live adapter.",
+    )
     args = parser.parse_args()
 
     run_continual_replay(
@@ -112,6 +155,8 @@ def main() -> None:
         min_verified=args.min_verified,
         epochs=args.epochs,
         device=args.device,
+        staged_only=not args.allow_live_reload,
+        staged_output_dir=Path(args.staged_output_dir) if args.staged_output_dir else None,
     )
 
 

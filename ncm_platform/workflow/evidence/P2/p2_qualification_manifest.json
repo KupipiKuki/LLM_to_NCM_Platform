@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P2",
+  "event_id": "P2-start-001",
+  "event_commit_sha": "7bc5fed88d1f14d82ee4927b4a0e04f7a8b9574e",
+  "event_blob_sha256": "9d07c6d6e938fec4665e956906625eaa75594dca4d36d104e9c4ede2615ab709",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "delivery_branch": "codex/ncm-p2-delivery",
+  "source_branch": "codex/ncm-engineering-cycle",
+  "generated_at": "2026-12-10T04:53:13Z",
+  "hash_basis": "canonical_lf_git_blob",
+  "hash_basis_note": "sha256 is computed over raw file bytes with CRLF normalized to LF (raw_bytes.replace(b'\\r\\n', b'\\n')); bytes is the length of that LF-normalized blob. For files already committed with LF this equals the Git blob content.",
+  "files": [
+    {
+      "path": "ncm_platform/benchmarks/stress_concurrent_runtime.py",
+      "sha256": "c4864258ae70134e6a17ad33055cc38497cb969722fe5e461a7e40a467283689",
+      "bytes": 16203,
+      "role": "gate2_stress_harness"
+    },
+    {
+      "path": "ncm_platform/benchmarks/run_local_validation.py",
+      "sha256": "ea6ae1b5b482f1b8d44600b04e8b6345367dababf96b53414eee5e467940fefd",
+      "bytes": 55123,
+      "role": "gate3_runtime_validation"
+    },
+    {
+      "path": "ncm_platform/runtime/engine/mixture_orchestrator.py",
+      "sha256": "3efbf758cbca295f34947c18cf3d7fd852f387c437d3d28f17fd7b6262a7f72f",
+      "bytes": 38397,
+      "role": "executed_expert_telemetry"
+    },
+    {
+      "path": "ncm_platform/benchmarks/eval_p2_architect_dev_24.jsonl",
+      "sha256": "1c20562887a7228560a14207be00a80670df172c7ede1c1248fb50bf5995124b",
+      "bytes": 68969,
+      "role": "dev24_suite"
+    },
+    {
+      "path": "ncm_platform/benchmarks/eval_p2_architect_blind_120.jsonl",
+      "sha256": "8161c53207cc3f7d2c45193558e569a3f41b21f0548cbb21be6bbe272da5bf20",
+      "bytes": 357962,
+      "role": "blind120_suite"
+    },
+    {
+      "path": "ncm_platform/benchmarks/run_p2_architect_qualification.py",
+      "sha256": "329a999bc762fa762c7edac43a38dc452fdce2c98c607017bbcc2407f4de0f39",
+      "bytes": 68549,
+      "role": "architect_qualification_harness"
+    },
+    {
+      "path": "ncm_platform/benchmarks/run_p2_cluster_ablation.py",
+      "sha256": "4a071e33fdcda81516a38c15b6ccf2f82642b0fb0ceb1460db6bf99ece39d866",
+      "bytes": 33342,
+      "role": "cluster_ablation_harness"
+    },
+    {
+      "path": "ncm_platform/tests/test_p2_qualification_harness.py",
+      "sha256": "54d3adb27883df7b1a3c8125777365b584abf3b131c2ebcce6897c0a2e3f71eb",
+      "bytes": 42137,
+      "role": "offline_unit_tests"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P2/acknowledgment.json",
+      "sha256": "95295c4a57da16cb1f977930a18c1eff58831fbfcb6813946d598b1b500098cb",
+      "bytes": 2405,
+      "role": "event_acknowledgment"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P2/p2_architecture_and_roster_decision.json",
+      "sha256": "678e02ac3dd290b55a9357899e072648b171409239ff037321049ea3a64a4b44",
+      "bytes": 49800,
+      "role": "architecture_roster_decision"
+    }
+  ],
+  "files_excluded_from_self_hash": [
+    "ncm_platform/workflow/evidence/P2/p2_qualification_manifest.json",
+    "ncm_platform/workflow/evidence/P2/README.md"
+  ],
+  "protected_local_artifacts": [
+    {
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_architect_dev24_all5.json",
+      "sha256": "4fc0c1cd1ca16260da2435d18344e219ed0317c31c721cff2eb02229df9758b6",
+      "bytes": 216879,
+      "gitignored": true
+    },
+    {
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_architect_blind120_top2.json",
+      "sha256": "6f388a861a6ee123f0932b2cba89ed44880929193c5c336aacc3b01c60de8ae3",
+      "bytes": 411602,
+      "gitignored": true
+    },
+    {
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_cluster_ablation_live.json",
+      "sha256": "55ac7d4988bf54d5206766ffde5b59487c92cacfa83879a4409e8187d4348c35",
+      "bytes": 3046,
+      "gitignored": true
+    },
+    {
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_stress_compact14.json",
+      "sha256": "8b3ad57a44e9e0d9c07ad5d1d214d160c84e4e00e49dc9ab61f61d45fa5b4ee7",
+      "bytes": 2394,
+      "gitignored": true
+    },
+    {
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_stress_expanded20.json",
+      "sha256": "83d0d1a061af9362cc8090aecd08e8168655764d5c29ae451e15f84243119166",
+      "bytes": 2397,
+      "gitignored": true
+    },
+    {
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\v321_concurrent_stress_report.json",
+      "sha256": "1f273f9b9101b0e6dc311c27e19933588f2d4f74efe7060fc5f2d7e7e142d4d1",
+      "bytes": 2402,
+      "gitignored": true
+    },
+    {
+      "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\v321_gate3_matched_comparison.json",
+      "sha256": "f24274fb44b2a81821dbb9821f335fe65a79093b85fe7a301c11f9f863260fdc",
+      "bytes": 336975,
+      "gitignored": true
+    }
+  ],
+  "protected_local_artifacts_note": "Raw byte SHA-256 and byte sizes of the seven gitignored live result JSONs in the 2.5gb-model worktree. They are not copied into or committed to this repository.",
+  "frozen_ncm_registries": [
+    {
+      "label": "compact_14_experts",
+      "path": "ncm_platform/config/registry_v30_15b_25gb.json",
+      "canonical_lf_sha256": "9ed300917af8ab2ff7fd8179e035e22d9a83628bf17bfdd3254cf8fff85cc204",
+      "canonical_lf_bytes": 5774
+    },
+    {
+      "label": "expanded_20_experts",
+      "path": "ncm_platform/config/registry_v31_15b_20experts.json",
+      "canonical_lf_sha256": "156bd2495451c6718ddc322845a85ec068ec5284ab7de43f1e94f19f88696034",
+      "canonical_lf_bytes": 8199
+    },
+    {
+      "label": "preview_27_experts",
+      "path": "ncm_platform/config/registry_v32_15b_27experts.json",
+      "canonical_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "canonical_lf_bytes": 11083
+    }
+  ],
+  "pytest": {
+    "offline": true,
+    "network_used": false,
+    "system_python": {
+      "interpreter": "C:/Users/jmc53/AppData/Local/Python/pythoncore-3.14-64/python.exe",
+      "python_version": "3.14.6",
+      "pytest_version": "9.2.0",
+      "command": "python -m pytest tests/test_p2_qualification_harness.py -q -p no:cacheprovider",
+      "collected": 29,
+      "passed": 29,
+      "failed": 0,
+      "duration_seconds": 3.55
+    },
+    "venv_python": {
+      "interpreter": "C:/Git/LLM_to_NCM_Platform-worktrees/2.5gb-model/ncm_platform/.venv/Scripts/python.exe",
+      "python_version": "3.12.14",
+      "pytest_version": "9.2.0",
+      "command": "python -m pytest tests/test_p2_qualification_harness.py tests/test_mixture_orchestrator.py -q -p no:cacheprovider",
+      "collected": 36,
+      "passed": 36,
+      "failed": 0,
+      "duration_seconds": 10.09
+    }
+  },
+  "related_checks": {
+    "test_workflow_p1_controls": {
+      "path": "ncm_platform/tests/test_workflow_p1_controls.py",
+      "test": "test_vc02_readonly_dry_run_against_real_repository",
+      "line": 698,
+      "observed": "assert 5 == 3",
+      "status": "known_drift_not_fixed",
+      "reason": "Hardcoded inbox processed count of 3 predates the P2 start event; file is outside the P2 write_paths."
+    }
+  },
+  "notes": [
+    "The manifest excludes itself and README.md to avoid circular self-hashing.",
+    "All ten delivery files are hashed as canonical LF blobs; the working tree may present CRLF for autocrlf files, so the LF-normalized form is authoritative.",
+    "No qa_report.json, audit_report.json, phase_acceptance or phase_rework is emitted by delivery.",
+    "No gitignored benchmark result file is copied into the repository; only their raw hashes are recorded."
+  ]
+}

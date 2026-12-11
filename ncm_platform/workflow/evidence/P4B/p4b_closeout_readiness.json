@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4B",
+  "phase_name": "Pilot Increment 2",
+  "event_id": "P4B-start-002",
+  "attempt": 2,
+  "generated_at": "2026-12-11T01:12:00Z",
+  "authoring_role": "ncm-delivery",
+  "authoring_model": "alibaba-token-plan/deepseek-v4.1-flash",
+  "summary": "Technical closeout readiness for P4B computed by pilot.pipeline.verify_closeout_readiness: SysML trace ok at 100.0 percent, retained registry immutable, and all prior phases P0..P4A accepted. This is a readiness assessment only; P4B acceptance is Architect-owned and is not claimed here.",
+  "closeout_readiness": {
+    "ready_for_final_acceptance": true,
+    "trace_ok": true,
+    "trace_coverage_pct": 100.0,
+    "registry_immutable": true,
+    "registry_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+    "retained_registry": "ncm_platform/config/registry_v32_15b_27experts.json",
+    "prior_phases_accepted": {
+      "P0": {
+        "exists": true,
+        "valid": true
+      },
+      "P1": {
+        "exists": true,
+        "valid": true
+      },
+      "P2": {
+        "exists": true,
+        "valid": true
+      },
+      "P3": {
+        "exists": true,
+        "valid": true
+      },
+      "P4A": {
+        "exists": true,
+        "valid": true
+      }
+    },
+    "all_prior_accepted": true,
+    "required_prior_phases": [
+      "P0",
+      "P1",
+      "P2",
+      "P3",
+      "P4A"
+    ],
+    "verification_function": "pilot.pipeline.verify_closeout_readiness",
+    "cli_command": "python -m pilot.cli --repo-root <repo> closeout-check",
+    "cli_exit_code": 0,
+    "note": "ready_for_final_acceptance confirms technical closure only. It is not an acceptance and does not authorize promotion of any candidate."
+  },
+  "acceptance_status": {
+    "acceptance_claimed": false,
+    "acceptance_owner": "Architect",
+    "p4b_acceptance_event_id": "P4B/acceptance-001.json",
+    "p4b_acceptance_path": "ncm_platform/workflow/handoffs/inbox/P4B/acceptance-001.json",
+    "p4b_acceptance_exists": false,
+    "project_complete_exists": false,
+    "note": "No P4B acceptance event exists in the handoff inbox and no project_complete marker exists; both remain Architect-owned. This delivery does not create, edit or claim either."
+  },
+  "phase_deliverables_state": {
+    "pilot_contracts_and_handlers": "present (pilot/__init__.py, pilot/contracts.py, pilot/pipeline.py, pilot/cli.py; pilot/service.py reused unchanged from P4A)",
+    "disjoint_blind_suite": "present (ncm_platform/benchmarks/eval_p4b_pilot_blind_18.jsonl, 18 cases across 3 families)",
+    "live_harness": "present (ncm_platform/benchmarks/run_p4b_pilot_increment.py)",
+    "offline_tests": "present (ncm_platform/tests/test_p4b_pilot_increment.py, 5 tests passing on System Python 3.14.6)",
+    "evidence": "present (p4b_pilot_increment_report.json, p4b_pilot_decision.json, p4b_closeout_readiness.json, p4b_pilot_manifest.json, p4b_attempt1_candidate.json)"
+  },
+  "remediation_closure_state": {
+    "AUD-P4A-01": {
+      "closed": true,
+      "file": "ncm_platform/pilot/contracts.py",
+      "evidence": "re.compile(r\"\\A[0-9a-f]{64}\\Z\") with .fullmatch(); trailing '\\n' and '\\r\\n' rejected"
+    },
+    "REWORK-P4B-01": {
+      "closed": true,
+      "files": [
+        "ncm_platform/pilot/pipeline.py",
+        "ncm_platform/pilot/cli.py"
+      ],
+      "evidence": "ingest_telemetry_jsonl rejects staged_only=false and auto_reload=true under require_staged_only=True; CLI ingest-telemetry exits with code 2"
+    },
+    "P4A-F4": {
+      "addressed": true,
+      "file": "ncm_platform/benchmarks/run_p4b_pilot_increment.py",
+      "evidence": "compact single-line '# Hint: ...' framing raised SME-6 raw AST validity 33.33% -> 50.0% and defect recall 0.0% (0/4) -> 25.0% (1/4), but clean false positives reached 100.0% (2/2); residual limitation carried forward as P4B-F4"
+    }
+  },
+  "operational_findings_for_acceptance_review": [
+    {
+      "id": "P4B-F5",
+      "severity": "high",
+      "statement": "Reload-transient VRAM peak reached 5366 MiB (4.900 GiB delta, within_2_5_gib_cap=false) after two /v1/ncm/reload calls, while steady-state ncm_loaded stayed at 2696 MiB (2.293 GiB delta). Provision ~4.9 GiB hot-swap headroom; disclosed without suppression."
+    },
+    {
+      "id": "P4B-F1",
+      "severity": "high",
+      "statement": "NCM three_group + SME 3/18 (16.67%) vs architect_only 12/18 (66.67%) on the disjoint blind suite, paired delta -50.0 pp (95% CI [-77.78, -22.22])."
+    },
+    {
+      "id": "P4B-F4",
+      "severity": "medium",
+      "statement": "P4A-F4 framing improves AST validity and defect recall on SME-6 but raises clean false positives to 100.0% and does not lift absolute pass (1/6)."
+    }
+  ],
+  "containment_and_safety": {
+    "evidence_written_only_under_p4b_evidence_dir": true,
+    "no_source_code_or_test_mutation": true,
+    "no_benchmark_or_config_mutation": true,
+    "no_docs_mutation": true,
+    "no_handoff_inbox_mutation": true,
+    "attempt_1_candidate_record_unmodified": true,
+    "no_absolute_paths_published": true
+  },
+  "next_owner": "Architect",
+  "evidence": {
+    "report": "ncm_platform/workflow/evidence/P4B/p4b_pilot_increment_report.json",
+    "decision": "ncm_platform/workflow/evidence/P4B/p4b_pilot_decision.json",
+    "manifest": "ncm_platform/workflow/evidence/P4B/p4b_pilot_manifest.json"
+  }
+}

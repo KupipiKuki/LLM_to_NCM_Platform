@@ -1,0 +1,394 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P1",
+  "event_id": "P1-start-001",
+  "event_commit_sha": "dc717ae3c478b53e53d29e12f1a2d32879523a9f",
+  "event_blob_sha256": "e6e4046b40561dd4cf872671de4ef005034168176491bf8a533cdc320efb62cd",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "source_branch": "codex/ncm-engineering-cycle",
+  "delivery_branch": "codex/ncm-p1-delivery",
+  "generated_at": "2026-12-09T10:24:03Z",
+  "workflow_version": "ncm-workflow/1.0.0",
+  "sysmlv2tool_available": false,
+  "sysmlv2tool_note": "sysmlv2tool is not installed on this host; all P1 SysML results come from the pure-Python stdlib parser and no OMG tool execution is claimed.",
+  "jsonschema_acceleration": {
+    "system_python": {
+      "version": "3.14.6",
+      "jsonschema_available": true,
+      "jsonschema_version": "4.26.0"
+    },
+    "venv_python": {
+      "version": "3.12.14",
+      "jsonschema_available": false,
+      "fallback": "pure-stdlib validator"
+    }
+  },
+  "pytest": {
+    "command": "python -m pytest ncm_platform/tests/test_workflow_p1_controls.py -v",
+    "system_python": {
+      "interpreter": "C:/Users/jmc53/AppData/Local/Python/pythoncore-3.14-64/python.exe",
+      "python_version": "3.14.6",
+      "pytest_version": "9.2.0",
+      "collected": 21,
+      "passed": 21,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0,
+      "duration_seconds": 15.95
+    },
+    "venv_python": {
+      "interpreter": "c:/Git/LLM_to_NCM_Platform-worktrees/2.5gb-model/ncm_platform/.venv/Scripts/python.exe",
+      "python_version": "3.12.14",
+      "pytest_version": "9.2.0",
+      "collected": 21,
+      "passed": 21,
+      "failed": 0,
+      "skipped": 0,
+      "errors": 0,
+      "duration_seconds": 16.44
+    }
+  },
+  "vc01_trace_summary": {
+    "packages": [
+      "EngineeringCycle"
+    ],
+    "part_defs": [
+      "Architect",
+      "WorkflowAuditor",
+      "PreparationGroup",
+      "ImplementationGroup",
+      "ProjectSmeGroup",
+      "SpecialistFactory",
+      "RepoEventMonitor",
+      "EvidenceStore",
+      "EngineeringSystem"
+    ],
+    "item_defs": [
+      "PhaseBaseline",
+      "PhaseHandoff",
+      "EvidenceBundle",
+      "SpecialistCandidate"
+    ],
+    "attribute_defs": [
+      "ValidStart",
+      "IntakeAcknowledged",
+      "EvidenceSubmitted",
+      "ChangesRequired",
+      "ResumeApproved",
+      "PhaseAccepted",
+      "ProjectCompleteConfirmed"
+    ],
+    "requirements": [
+      "EC-01",
+      "EC-02",
+      "EC-03",
+      "EC-04",
+      "EC-05",
+      "EC-06",
+      "EC-07"
+    ],
+    "verifications": [
+      "VC-01",
+      "VC-02",
+      "VC-03",
+      "VC-04",
+      "VC-05",
+      "VC-06",
+      "VC-07"
+    ],
+    "links": {
+      "VC-01": "EC-01",
+      "VC-02": "EC-02",
+      "VC-03": "EC-03",
+      "VC-04": "EC-04",
+      "VC-05": "EC-05",
+      "VC-06": "EC-06",
+      "VC-07": "EC-07"
+    },
+    "states": {
+      "ProjectLifecycle": [
+        "waitingForStart",
+        "waitingForAcknowledgment",
+        "executingPhase",
+        "reviewingEvidence",
+        "reworkRequired",
+        "phaseAccepted",
+        "projectComplete"
+      ]
+    },
+    "transitions": [
+      {
+        "name": "receiveStart",
+        "state_def": "ProjectLifecycle",
+        "source": "waitingForStart",
+        "accept": "ValidStart",
+        "target": "waitingForAcknowledgment"
+      },
+      {
+        "name": "receiveNextStart",
+        "state_def": "ProjectLifecycle",
+        "source": "phaseAccepted",
+        "accept": "ValidStart",
+        "target": "waitingForAcknowledgment"
+      },
+      {
+        "name": "beginPhase",
+        "state_def": "ProjectLifecycle",
+        "source": "waitingForAcknowledgment",
+        "accept": "IntakeAcknowledged",
+        "target": "executingPhase"
+      },
+      {
+        "name": "requestReview",
+        "state_def": "ProjectLifecycle",
+        "source": "executingPhase",
+        "accept": "EvidenceSubmitted",
+        "target": "reviewingEvidence"
+      },
+      {
+        "name": "requestRework",
+        "state_def": "ProjectLifecycle",
+        "source": "reviewingEvidence",
+        "accept": "ChangesRequired",
+        "target": "reworkRequired"
+      },
+      {
+        "name": "resumePhase",
+        "state_def": "ProjectLifecycle",
+        "source": "reworkRequired",
+        "accept": "ResumeApproved",
+        "target": "executingPhase"
+      },
+      {
+        "name": "acceptPhase",
+        "state_def": "ProjectLifecycle",
+        "source": "reviewingEvidence",
+        "accept": "PhaseAccepted",
+        "target": "phaseAccepted"
+      },
+      {
+        "name": "closeProject",
+        "state_def": "ProjectLifecycle",
+        "source": "phaseAccepted",
+        "accept": "ProjectCompleteConfirmed",
+        "target": "projectComplete"
+      }
+    ],
+    "actions": {
+      "PhaseDelivery": [
+        "validateHandoff",
+        "prepareWork",
+        "implementWork",
+        "runIndependentQa",
+        "runWorkflowAudit",
+        "assembleEvidence",
+        "performArchitectAcceptance"
+      ],
+      "SpecialistLifecycle": [
+        "assessGap",
+        "acquireSources",
+        "freezeCorpus",
+        "stageCandidate",
+        "qualifyCandidate",
+        "approveRegistryAtBoundary"
+      ]
+    },
+    "action_sequences": {
+      "PhaseDelivery": [
+        "validateHandoff",
+        "prepareWork",
+        "implementWork",
+        "runIndependentQa",
+        "runWorkflowAudit",
+        "assembleEvidence",
+        "performArchitectAcceptance"
+      ],
+      "SpecialistLifecycle": [
+        "assessGap",
+        "acquireSources",
+        "freezeCorpus",
+        "stageCandidate",
+        "qualifyCandidate",
+        "approveRegistryAtBoundary"
+      ]
+    },
+    "coverage": {
+      "fixture_task_count": 7,
+      "inventory_coverage_pct": 100.0,
+      "required_pairs": 20,
+      "covered_pairs": 20,
+      "ok": true,
+      "phase_reports": {
+        "P0": {
+          "required_pairs": [
+            "EC-01->VC-01",
+            "EC-02->VC-02",
+            "EC-04->VC-04"
+          ],
+          "covered": 3,
+          "required": 3,
+          "coverage_pct": 100.0,
+          "missing": [],
+          "ok": true
+        },
+        "P1": {
+          "required_pairs": [
+            "EC-01->VC-01",
+            "EC-02->VC-02",
+            "EC-03->VC-03"
+          ],
+          "covered": 3,
+          "required": 3,
+          "coverage_pct": 100.0,
+          "missing": [],
+          "ok": true
+        },
+        "P2": {
+          "required_pairs": [
+            "EC-03->VC-03",
+            "EC-04->VC-04"
+          ],
+          "covered": 2,
+          "required": 2,
+          "coverage_pct": 100.0,
+          "missing": [],
+          "ok": true
+        },
+        "P3": {
+          "required_pairs": [
+            "EC-03->VC-03",
+            "EC-05->VC-05",
+            "EC-06->VC-06"
+          ],
+          "covered": 3,
+          "required": 3,
+          "coverage_pct": 100.0,
+          "missing": [],
+          "ok": true
+        },
+        "P4A": {
+          "required_pairs": [
+            "EC-01->VC-01",
+            "EC-02->VC-02",
+            "EC-03->VC-03",
+            "EC-07->VC-07"
+          ],
+          "covered": 4,
+          "required": 4,
+          "coverage_pct": 100.0,
+          "missing": [],
+          "ok": true
+        },
+        "P4B": {
+          "required_pairs": [
+            "EC-01->VC-01",
+            "EC-02->VC-02",
+            "EC-03->VC-03",
+            "EC-06->VC-06",
+            "EC-07->VC-07"
+          ],
+          "covered": 5,
+          "required": 5,
+          "coverage_pct": 100.0,
+          "missing": [],
+          "ok": true
+        }
+      }
+    }
+  },
+  "dry_run_reconciliation": {
+    "repo": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\p1-delivery",
+    "branch": "codex/ncm-engineering-cycle",
+    "ledger": "disposable tempfile.TemporaryDirectory() SQLite ledger",
+    "read_only": true,
+    "cursor_before": null,
+    "cursor_after": "dc717ae3c478b53e53d29e12f1a2d32879523a9f",
+    "processed": 3,
+    "blocked": 0,
+    "incidents": 0,
+    "sysmlv2tool_available": false,
+    "events": [
+      {
+        "event_id": "P0-start-001",
+        "kind": "phase_start",
+        "phase_id": "P0",
+        "event_commit_sha": "dc284dbf3aed7b71cd4d9d77f14d15cf6e0af007",
+        "event_blob_sha256": "bb7a957b8d304e931ccad0c0c9dc2b800ece7a60a5a7f17a48178b42d6848b40",
+        "status": "accepted",
+        "model_sha256_verified": true
+      },
+      {
+        "event_id": "P0-acceptance-001",
+        "kind": "phase_acceptance",
+        "phase_id": "P0",
+        "event_commit_sha": "5e9f5040751e64212b1003faf07b39cc237a8ac1",
+        "event_blob_sha256": "c271ba540b13e554414c182a6dd9c1e411983fdefa49f4becc10ed58e612073d",
+        "status": "accepted",
+        "model_sha256_verified": true
+      },
+      {
+        "event_id": "P1-start-001",
+        "kind": "phase_start",
+        "phase_id": "P1",
+        "event_commit_sha": "dc717ae3c478b53e53d29e12f1a2d32879523a9f",
+        "event_blob_sha256": "e6e4046b40561dd4cf872671de4ef005034168176491bf8a533cdc320efb62cd",
+        "status": "accepted",
+        "model_sha256_verified": true
+      }
+    ]
+  },
+  "files": [
+    {
+      "path": "ncm_platform/workflow/__init__.py",
+      "sha256": "978a04d2a7560962b23e72f47b82af32db1802a50625ce9162f739579f9b2501",
+      "bytes": 1140
+    },
+    {
+      "path": "ncm_platform/workflow/schema_validator.py",
+      "sha256": "0dabfdc95c479cfec51ec0778a3b24a4d52f34ddb5a52772860eab6dcd6db48e",
+      "bytes": 27336
+    },
+    {
+      "path": "ncm_platform/workflow/sysml_trace.py",
+      "sha256": "c426f0660ddd65dcddfb6d3df487c53ffa9e91c484ef7203da22e3062ffd71cd",
+      "bytes": 18132
+    },
+    {
+      "path": "ncm_platform/workflow/ledger.py",
+      "sha256": "bf23f4a98a68aa41869505681e5cd98668eebafd16c3fa02e73dd68eab3a867d",
+      "bytes": 47608
+    },
+    {
+      "path": "ncm_platform/workflow/monitor.py",
+      "sha256": "4d9b49f827be877845f44c0dd14c2597f39acbd86309c37ea22f006a0436b89c",
+      "bytes": 15590
+    },
+    {
+      "path": "ncm_platform/tests/test_workflow_p1_controls.py",
+      "sha256": "58c238e516188d9e433f22f32b5ffdc32981132e675abd0578531aeba189193e",
+      "bytes": 32562
+    },
+    {
+      "path": "ncm_platform/pyproject.toml",
+      "sha256": "54c413be3c7b25a9486c9ee99f904f3566a79aafdaf1d68d44d4357d259878ae",
+      "bytes": 1426
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P1/acknowledgment.json",
+      "sha256": "f589e4c07d5b01a7b62c424449ba71d939f36e2b3b26cd6b4839223094130290",
+      "bytes": 3608
+    }
+  ],
+  "files_excluded_from_self_hash": [
+    "ncm_platform/workflow/evidence/P1/p1_delivery_manifest.json",
+    "ncm_platform/workflow/evidence/P1/README.md"
+  ],
+  "notes": [
+    "All temporary Git repositories, SQLite ledgers and lock files were created under tempfile.TemporaryDirectory() and removed on exit.",
+    "The dry-run reconciliation against codex/ncm-engineering-cycle is read-only; git status --porcelain is identical before and after (asserted by test_vc02_readonly_dry_run_against_real_repository).",
+    "The system Python has jsonschema 4.26.0 while the .venv Python does not; the same 21 tests pass in both environments, proving the stdlib fallback and accelerator parity.",
+    "No qa_report.json, audit_report.json, phase_acceptance or phase_rework is emitted by P1 delivery."
+  ]
+}

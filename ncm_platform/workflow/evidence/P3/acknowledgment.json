@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P3-start-001",
+  "event_commit_sha": "d111bd6ef683804274ed5547ff62c3eeb8ce810b",
+  "event_blob_sha256": "166dc17e8183f0175812deaecb9bcd559bd8cfdf9554ed1a0884974d45b49685",
+  "kind": "phase_start",
+  "phase_id": "P3",
+  "attempt": 1,
+  "rework_id": null,
+  "preceding_acceptance_id": "P2-acceptance-001",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "model_sha256_verified": true,
+  "model_blob_bytes": 7481,
+  "requirement_ids": [
+    "EC-03",
+    "EC-05",
+    "EC-06"
+  ],
+  "verification_ids": [
+    "VC-03",
+    "VC-05",
+    "VC-06"
+  ],
+  "acknowledged_status": "accepted",
+  "acknowledged_at": "2026-12-10T11:28:07Z",
+  "role": "delivery",
+  "agent": "ncm-delivery",
+  "model": "alibaba-token-plan/deepseek-v4.1-flash",
+  "delivery_branch": "codex/ncm-p3-delivery",
+  "source_branch": "codex/ncm-engineering-cycle",
+  "workflow_version": "ncm-workflow/1.0.0",
+  "run_id": "p3-delivery-20261210T112807Z",
+  "handoff_verification": {
+    "read_path": "ncm_platform/workflow/handoffs/inbox/P3/start-001.json",
+    "hash_basis": "SHA-256 over exact LF-normalized file bytes",
+    "observed_lf_sha256": "166dc17e8183f0175812deaecb9bcd559bd8cfdf9554ed1a0884974d45b49685",
+    "matches_handoff_event_blob_sha256": true,
+    "handoff_commit_resolved": "d111bd6ef683804274ed5547ff62c3eeb8ce810b",
+    "model_document": "ncm_platform/docs/engineering_cycle/EngineeringCycle.sysml",
+    "observed_model_lf_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+    "observed_model_lf_bytes": 7481,
+    "matches_model_sha256": true
+  },
+  "write_scope": {
+    "enforced": true,
+    "permitted_write_paths": [
+      "ncm_platform/training/specialist_factory.py",
+      "ncm_platform/training/run_continual_replay.py",
+      "ncm_platform/runtime/engine/mixture_orchestrator.py",
+      "ncm_platform/runtime/engine/verifiers.py",
+      "ncm_platform/runtime/engine/loader.py",
+      "ncm_platform/runtime/server/api.py",
+      "ncm_platform/benchmarks/eval_p3_*.jsonl",
+      "ncm_platform/benchmarks/run_p3_*.py",
+      "ncm_platform/tests/test_p3_*.py",
+      "ncm_platform/tests/test_workflow_p1_controls.py",
+      "ncm_platform/workflow/evidence/P3/**"
+    ],
+    "files_changed_by_this_delivery": [
+      "ncm_platform/training/specialist_factory.py",
+      "ncm_platform/training/run_continual_replay.py",
+      "ncm_platform/runtime/engine/mixture_orchestrator.py",
+      "ncm_platform/runtime/engine/verifiers.py",
+      "ncm_platform/runtime/engine/loader.py",
+      "ncm_platform/runtime/server/api.py",
+      "ncm_platform/benchmarks/eval_p3_sme_blind_36.jsonl",
+      "ncm_platform/benchmarks/run_p3_specialist_qualification.py",
+      "ncm_platform/tests/test_p3_specialist_factory.py",
+      "ncm_platform/tests/test_workflow_p1_controls.py"
+    ],
+    "evidence_written": [
+      "ncm_platform/workflow/evidence/P3/acknowledgment.json",
+      "ncm_platform/workflow/evidence/P3/p3_remediation_and_errata.json",
+      "ncm_platform/workflow/evidence/P3/p3_specialist_and_remediation_decision.json",
+      "ncm_platform/workflow/evidence/P3/p3_qualification_manifest.json",
+      "ncm_platform/workflow/evidence/P3/README.md"
+    ],
+    "outside_scope_writes": 0,
+    "p2_evidence_mutated": false
+  },
+  "role_boundaries": {
+    "authors_acceptance_events": false,
+    "authors_qa_report": false,
+    "authors_audit_report": false,
+    "authors_phase_acceptance": false,
+    "authors_phase_rework": false,
+    "statement": "This delivery worker acknowledges P3-start-001, implements and verifies the P3 deliverables inside the issued write_paths, and publishes sanitized delivery evidence under ncm_platform/workflow/evidence/P3/ only. It does not author qa_report.json, audit_report.json, phase_acceptance or phase_rework, does not self-accept the phase, and does not touch ncm_platform/workflow/handoffs/inbox/**."
+  },
+  "independence_note": "QA/QC and workflow audit remain separate roles and independent agents; delivery evidence is not a substitute for their reports.",
+  "sysmlv2tool_available": false,
+  "notes": [
+    "event_blob_sha256 and model_sha256 are the SHA-256 of the exact LF blob bytes; the sysml source in this worktree is checked out with CRLF, so the LF-normalized bytes were used for comparison.",
+    "baseline_git_sha is the accepted P1 baseline carried by the P2/P3 handoff; the model blob hash also matches the baseline and event commits.",
+    "sysmlv2tool is not installed on this host; no OMG SysML v2 tool execution is claimed or fabricated.",
+    "No file outside the issued write_paths was modified; no P2 evidence file was rewritten. The QA-P2-02/AUD-P2-01 clarification is published as non-destructive errata in P3 evidence."
+  ]
+}

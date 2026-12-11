@@ -156,7 +156,7 @@ def train_lora_specialist(
             trust_remote_code=False,
             **extra_load_kwargs,
         )
-        model = prepare_model_for_kbit_training(model)
+        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=False)
     else:
         model = AutoModelForCausalLM.from_pretrained(base_model, dtype=dtype, trust_remote_code=False, **extra_load_kwargs)
     model.config.use_cache = False

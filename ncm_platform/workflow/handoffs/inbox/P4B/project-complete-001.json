@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "PROJECT-COMPLETE-001",
+  "kind": "project_complete",
+  "phase_id": "P4B",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-11T01:46:02Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-01",
+    "EC-02",
+    "EC-03",
+    "EC-06",
+    "EC-07"
+  ],
+  "verification_ids": [
+    "VC-01",
+    "VC-02",
+    "VC-03",
+    "VC-06",
+    "VC-07"
+  ],
+  "payload": {
+    "summary": "Architect closes ncm-engineering-cycle (PROJECT-COMPLETE-001) after verified P0, P1, P2, P3, P4A, and P4B phase acceptances. Verified 100.0% SysML EC/VC trace coverage, live rework and cold monitor restart resilience, immutable retained 27-expert registry (registry_v32_15b_27experts.json, LF sha256 f2829a9c...43ac) with staged-only replay disposition and live /v1/ncm/reload rollback proof, and honest empirical and operational disclosures (including supervised Architect policy and ~4.9 GiB hot-swap reload headroom note P4B-F5).",
+    "final_acceptance_id": "P4B-acceptance-001",
+    "closeout_evidence_sha256": "32911ced639bcc6f12b16727f7d266b3494e83c5b1ee32843c6b684deb7d99e1"
+  }
+}

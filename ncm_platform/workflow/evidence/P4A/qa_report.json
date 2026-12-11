@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4A",
+  "report_type": "independent_qa_qc_verification",
+  "generated_at": "2026-12-11T00:15:32Z",
+  "authoring_role": "ncm-qaqc",
+  "verdict": "PASS_WITH_FINDINGS",
+  "checks_passed": 47,
+  "checks_total": 47,
+  "checks_breakdown": {
+    "command1_evidence_verification": 43,
+    "command2_system_python_offline_tests": 1,
+    "command3_venv_python_offline_tests": 1,
+    "supplemental_artifact_and_hygiene_checks": 2
+  },
+  "tested_commit": "3b569c5ba80ff709a56e2e91dd381ea7f2621c67",
+  "model": "alibaba-token-plan/glm-5.3",
+  "blocking_findings": [],
+  "non_blocking_findings": [
+    {
+      "id": "QA-P4A-01",
+      "severity": "low",
+      "statement": "p50_latency_ms in the live artifact, increment report and decision uses the upper-median convention (element at index n//2 of the 6 sorted per-case latencies) rather than the interpolated median; e.g. architect_only publishes 1625.44 ms while statistics.median yields 1612.995 ms. Every published value is traceable to a raw per-case latency and identical across all three files, so this is a convention disclosure, not a discrepancy."
+    },
+    {
+      "id": "QA-P4A-02",
+      "severity": "low",
+      "statement": "Gitignored __pycache__ and .pytest_cache directories created by earlier-phase runs (mtimes 2026-12-09T17:46 and 2026-12-10T00:06, all before the P4A window beginning 2026-12-10T23:10Z) remain under ncm_platform/ in the delivery working tree. No cache file or directory was created or modified during the P4A delivery window or during the QA re-runs, so the zero-pollution and no-new-cache claims hold, but the policy sentence 'no __pycache__ or .pytest_cache left in ncm_platform/' reads ambiguously against these pre-existing directories."
+    },
+    {
+      "id": "QA-P4A-03",
+      "severity": "informational",
+      "statement": "Offline test durations differ between the delivery report (79.48s system Python, 72.92s venv Python five-file scope) and the QA re-runs (54.67s system Python same four-file scope, 12.49s venv Python two-file subset). Test counts, zero failures and zero skips match exactly; duration variance is environmental and not evidence-relevant."
+    }
+  ],
+  "verification_commands": [
+    "python -B -c evidence verification: validate_handoff_event on handoffs/inbox/P3/acceptance-001.json and handoffs/inbox/P4A/start-001.json; validate_write_scope of the 9 files changed in commit 3b569c5 against the P4A-start-001 write_paths globs; recomputed canonical LF SHA-256 and LF byte counts for all 8 manifest files and the protected live artifact; verified the handoff event git-blob provenance at a950cbf; scanned evidence/P4A/*.json for unsanitized local paths; recomputed every live-run aggregate from per-case records in the runtime-worktree p4a_pilot_increment_live.json and the delivery eval_p4a_pilot_blind_18.jsonl",
+    "python -B -m pytest (System Python 3.14.6) on tests/test_workflow_p1_controls.py, tests/test_p2_qualification_harness.py, tests/test_p3_specialist_factory.py, tests/test_p4a_pilot_increment.py with -p no:cacheprovider -rs -q",
+    "runtime-worktree .venv (Python 3.12.14) subprocess pytest on tests/test_p4a_pilot_increment.py and tests/test_mixture_orchestrator.py with PYTHONDONTWRITEBYTECODE=1, -B and -p no:cacheprovider -rs -q"
+  ],
+  "test_results": {
+    "system_python_3_14_6": {
+      "scope": "four offline suites (P1 controls, P2 qualification, P3 specialist factory, P4A pilot increment)",
+      "passed": 64,
+      "failed": 0,
+      "skipped": 0,
+      "duration_s": 54.67,
+      "matches_report_claim": true
+    },
+    "venv_python_3_12_14": {
+      "scope": "two-file subset (7 P4A pilot tests + 7 mixture-orchestrator tests)",
+      "passed": 14,
+      "failed": 0,
+      "skipped": 0,
+      "duration_s": 12.49,
+      "consistent_with_report_claim": true
+    }
+  },
+  "summary": "Independent QA/QC verification of P4A candidate commit 3b569c5ba80ff709a56e2e91dd381ea7f2621c67 (delivery repository HEAD, clean working tree). All 47 checks passed with zero blocking findings. Command 1 (43 checks): both handoff events validate against the default workflow schema; all 9 files changed in the candidate commit fall inside the P4A-start-001 write_paths globs with zero validate_write_scope violations; all 8 manifest entries reproduce exactly under canonical LF SHA-256 and LF byte counts, the manifest self-exclusion is honored, the protected live artifact reproduces its recorded digest and byte count, and the handoff event git-blob provenance matches the manifest; zero unsanitized local paths appear in evidence/P4A/*.json; every published number in p4a_pilot_increment_report.json and p4a_pilot_decision.json matches the runtime-worktree live artifact exactly, with blind-18 (architect_only 9/18 = 50.0% vs NCM three_group + retrieval SME check 6/18 = 33.33%, paired delta -16.67pp, 95% CI [-44.44, 0.0]), synthesis-12 (8/12 vs 5/12, oracle 5/12, auto_router 3/12, 2 routing and 7 execution errors, effort means 41.817s vs 74.598s, paired +32.7813s), baseline SME-6 (1/6 per stage, false-positive rates 50.0/50.0/0.0%, raw AST validity 100.0/66.67/33.33%) and VRAM telemetry (NCM peak 2506 MiB = 2.447 GiB within the 2.5 GiB cap, idle 0 MiB before/between/after) recomputed from raw per-case records; zero_pollution, staged_only, auto_reload_blocked and registry immutability (27 experts, LF SHA-256 f2829a9c...43ac) are true in the live artifact, and the honest negative empirical delta is disclosed consistently in all three evidence files. The blind suite holds 18 unique cases across three 6-case families with zero id or fn-name overlap against the 9 prior suites. Command 2: 64 passed / 0 failed / 0 skipped on System Python 3.14.6 over the same four suites claimed in the report. Command 3: 14 passed / 0 failed / 0 skipped on .venv Python 3.12.14, consistent with the report's 71-test venv claim (64 + 7 mixture-orchestrator tests). Supplemental checks confirmed the live result artifact is gitignored and untracked in the runtime worktree and absent from the delivery repository, and that no cache pollution was produced during the P4A window or the QA re-runs. Verdict: PASS_WITH_FINDINGS with three low/informational non-blocking observations (QA-P4A-01 upper-median p50 convention, QA-P4A-02 pre-phase cache directories predating P4A, QA-P4A-03 environmental duration variance). Acceptance remains an Architect decision."
+}

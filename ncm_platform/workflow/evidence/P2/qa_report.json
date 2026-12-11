@@ -1,0 +1,379 @@
+{
+  "schema_version": 1,
+  "phase": "P2",
+  "event_id": "P2-start-001",
+  "role": "qa_qc_lead",
+  "agent": "ncm-qaqc",
+  "model": "mistral/mistral-large-4",
+  "verdict": "PASS_WITH_FINDINGS",
+  "summary": "Independent firsthand QA/QC verification of P2 at branch codex/ncm-engineering-cycle @ db898e25331e8573134f5adcb4fb6c278e6dc0c1. Both inbox handoffs (P1/acceptance-001.json, P2/start-001.json) validate against handoff.schema.json with zero errors under the repo stdlib validator and under jsonschema 4.26.0 (system Python 3.14.6), with zero inventory-alignment and path errors against phase_inventory.json (P2 requires EC-03/EC-04 with VC-03/VC-04, predecessor P1); P2/start-001 payload cross-references preceding_acceptance_id P1-acceptance-001 correctly, and 13/13 stdlib negative-control mutations of P2/start-001 are rejected (jsonschema rejects 12/13 because date-time format is annotation-only under the default Draft 2020-12 validator; the stdlib engine rejects it). All 14 canonical LF Git blob SHA-256s recomputed firsthand via git cat-file blob at db898e2 match exactly: the 10 manifest delivery files, p2_qualification_manifest.json (8072 B / 42b675fb...), README.md (8949 B / af4e795d...), P2/start-001.json (9d07c6d6..., also at event commit 7bc5fed), and EngineeringCycle.sysml (a44e403b... / 7481 B, also at baseline 0b5ebf3e); the three frozen NCM registries also match their canonical LF digests. All 7 protected raw benchmark result files in the 2.5gb-model worktree recompute to the manifest's raw SHA-256/byte sizes exactly, are gitignored (.gitignore line 19), and are tracked in neither repo (empty ls-files/ls-tree at db898e2 and worktree HEAD). 621/621 firsthand corroboration checks between p2_architecture_and_roster_decision.json and the raw JSONs pass: 5-model dev24 scores (79.17/72.22/54.17/12.5/0.0), top-2 blind120 family scores, raw/repaired schema validity, critical_defect_recall, clean_false_alarm_rate, all 12 promotion.gates booleans (Qwen3-4B 9/12, gemma 6/12), live 6-cell coresidency with ncm_reachable: true for both models, cluster ablation 75.0/83.33/0.0 with auto_router 0.0% vs oracle_routed 83.33% (routing_error_dominant true), Gate #3 9/9 checks, and 1,000-request Gate #2 stress across compact_14/expanded_20/preview_27 with 0 non-200 / 0 wrong-adapter / 0 outcome failures and zero_pollution: true. Eval suites verified firsthand: dev24 = 24 cases (4 per family, split=dev), blind120 = 120 cases (20 per family, split=blind), strict disjointness of case_ids, prompt_scenario_ids and domain_fixture_ids; format_prompt() run on all 144 cases leaked hidden_grading 0 times (in-code assertion also present); GATE_THRESHOLDS defines 12 gates; raw reports honestly recommend supervised_fallback with recommended_model null; sysmlv2tool_available: false disclosed in acknowledgment and decision. pytest run firsthand in both environments with PYTHONDONTWRITEBYTECODE=1 and cache_dir in temp: system Python 3.14.6 / pytest 9.2.0 -> 29 passed in 3.40 s; worktree .venv Python 3.12.14 / pytest 9.2.0 (no jsonschema, stdlib fallback) -> 36 passed in 10.11 s; both match the manifest claims and left git status clean. Two non-blocking findings: QA-P2-01 (known drift: test_workflow_p1_controls.py line 698 hardcodes processed==3; firsthand rerun of test_vc02_readonly_dry_run_against_real_repository now fails with assert 5 == 3 because P2/start-001 is in the inbox; file is outside P2 write_paths and was left untouched, as disclosed) and QA-P2-02 (the decision file's frozen_manifests server block and README header record llama.cpp ctx_size 16384 / parallel 1, matching the dev24 raw report, while the protected raw blind120 qualifying run records ctx_size 36864 / parallel 2; all corroborated metrics still match the raw files, so this is a provenance-labeling inconsistency in the frozen manifest, not a numeric discrepancy). No blocking findings.",
+  "verified_hashes": {
+    "rev": "db898e25331e8573134f5adcb4fb6c278e6dc0c1",
+    "hash_basis": "canonical LF Git blob content via 'git cat-file blob <rev>:<path>' (SHA-256 over exact blob bytes; all blobs LF-only)",
+    "model_blob": {
+      "rev": "db898e25331e8573134f5adcb4fb6c278e6dc0c1:ncm_platform/docs/engineering_cycle/EngineeringCycle.sysml",
+      "git_blob_sha1": "c5a338803e62a9a93d59f2a52a688d79f9214eb2",
+      "sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+      "bytes": 7481,
+      "lf_only": true,
+      "matches": true,
+      "also_verified_at_baseline_0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea": true
+    },
+    "event_blob_p2_start_001": {
+      "rev_db898e2": "db898e25331e8573134f5adcb4fb6c278e6dc0c1:ncm_platform/workflow/handoffs/inbox/P2/start-001.json",
+      "rev_event_commit_7bc5fed88d1f14d82ee4927b4a0e04f7a8b9574e": "9d07c6d6e938fec4665e956906625eaa75594dca4d36d104e9c4ede2615ab709",
+      "sha256": "9d07c6d6e938fec4665e956906625eaa75594dca4d36d104e9c4ede2615ab709",
+      "bytes": 3463,
+      "matches_published_event_blob_sha256": true
+    },
+    "delivery_manifest_files": [
+      {
+        "path": "ncm_platform/benchmarks/stress_concurrent_runtime.py",
+        "git_blob_sha1": "dbeb5d2281013ec25ba45f99a296a940eed1ebfb",
+        "sha256": "c4864258ae70134e6a17ad33055cc38497cb969722fe5e461a7e40a467283689",
+        "bytes": 16203,
+        "matches_manifest": true
+      },
+      {
+        "path": "ncm_platform/benchmarks/run_local_validation.py",
+        "git_blob_sha1": "6e735a3fb886220886b295c342c2d2622a1f8d12",
+        "sha256": "ea6ae1b5b482f1b8d44600b04e8b6345367dababf96b53414eee5e467940fefd",
+        "bytes": 55123,
+        "matches_manifest": true
+      },
+      {
+        "path": "ncm_platform/runtime/engine/mixture_orchestrator.py",
+        "git_blob_sha1": "afecb43d4cbad9c4e3f53b0cf19be76dba9f5ebb",
+        "sha256": "3efbf758cbca295f34947c18cf3d7fd852f387c437d3d28f17fd7b6262a7f72f",
+        "bytes": 38397,
+        "matches_manifest": true
+      },
+      {
+        "path": "ncm_platform/benchmarks/eval_p2_architect_dev_24.jsonl",
+        "git_blob_sha1": "ea76e768d2ec8b045e8d04fb547af5e7d0c7f4f8",
+        "sha256": "1c20562887a7228560a14207be00a80670df172c7ede1c1248fb50bf5995124b",
+        "bytes": 68969,
+        "matches_manifest": true
+      },
+      {
+        "path": "ncm_platform/benchmarks/eval_p2_architect_blind_120.jsonl",
+        "git_blob_sha1": "4bfc9f50f4d4dcfb86defce7cafe023df27ed9e2",
+        "sha256": "8161c53207cc3f7d2c45193558e569a3f41b21f0548cbb21be6bbe272da5bf20",
+        "bytes": 357962,
+        "matches_manifest": true
+      },
+      {
+        "path": "ncm_platform/benchmarks/run_p2_architect_qualification.py",
+        "git_blob_sha1": "3608bcb52d8e6e35805df7fd79b4d10d7a4493b5",
+        "sha256": "329a999bc762fa762c7edac43a38dc452fdce2c98c607017bbcc2407f4de0f39",
+        "bytes": 68549,
+        "matches_manifest": true
+      },
+      {
+        "path": "ncm_platform/benchmarks/run_p2_cluster_ablation.py",
+        "git_blob_sha1": "f679fbca608fec6c117e458cdd4d4eb324468e68",
+        "sha256": "4a071e33fdcda81516a38c15b6ccf2f82642b0fb0ceb1460db6bf99ece39d866",
+        "bytes": 33342,
+        "matches_manifest": true
+      },
+      {
+        "path": "ncm_platform/tests/test_p2_qualification_harness.py",
+        "git_blob_sha1": "835f79c5c63eabad5d6f5e660673eea1c6387907",
+        "sha256": "54d3adb27883df7b1a3c8125777365b584abf3b131c2ebcce6897c0a2e3f71eb",
+        "bytes": 42137,
+        "matches_manifest": true
+      },
+      {
+        "path": "ncm_platform/workflow/evidence/P2/acknowledgment.json",
+        "git_blob_sha1": "91c4ffb62037d435f99f862e1e2af6caf93fb93f",
+        "sha256": "95295c4a57da16cb1f977930a18c1eff58831fbfcb6813946d598b1b500098cb",
+        "bytes": 2405,
+        "matches_manifest": true
+      },
+      {
+        "path": "ncm_platform/workflow/evidence/P2/p2_architecture_and_roster_decision.json",
+        "git_blob_sha1": "4e7e92beb6c628f1de28a6e1fc68f9fd0d3bb238",
+        "sha256": "678e02ac3dd290b55a9357899e072648b171409239ff037321049ea3a64a4b44",
+        "bytes": 49800,
+        "matches_manifest": true
+      }
+    ],
+    "manifest_self": {
+      "path": "ncm_platform/workflow/evidence/P2/p2_qualification_manifest.json",
+      "sha256": "42b675fb43aa9f56cc4734e72b02c59ba46e659d3fce0b0990885be8cbe8eed6",
+      "bytes": 8072,
+      "matches": true
+    },
+    "evidence_readme": {
+      "path": "ncm_platform/workflow/evidence/P2/README.md",
+      "sha256": "af4e795dde4bfa698c1b45f792019a8eece5ef7d18de3638560c37c1375b42c4",
+      "bytes": 8949,
+      "note": "README is excluded from manifest self-hashing by design; digest recomputed firsthand"
+    },
+    "frozen_ncm_registries": [
+      {
+        "label": "compact_14_experts",
+        "path": "ncm_platform/config/registry_v30_15b_25gb.json",
+        "canonical_lf_sha256": "9ed300917af8ab2ff7fd8179e035e22d9a83628bf17bfdd3254cf8fff85cc204",
+        "canonical_lf_bytes": 5774,
+        "recomputed_sha256": "9ed300917af8ab2ff7fd8179e035e22d9a83628bf17bfdd3254cf8fff85cc204",
+        "recomputed_bytes": 5774,
+        "matches": true
+      },
+      {
+        "label": "expanded_20_experts",
+        "path": "ncm_platform/config/registry_v31_15b_20experts.json",
+        "canonical_lf_sha256": "156bd2495451c6718ddc322845a85ec068ec5284ab7de43f1e94f19f88696034",
+        "canonical_lf_bytes": 8199,
+        "recomputed_sha256": "156bd2495451c6718ddc322845a85ec068ec5284ab7de43f1e94f19f88696034",
+        "recomputed_bytes": 8199,
+        "matches": true
+      },
+      {
+        "label": "preview_27_experts",
+        "path": "ncm_platform/config/registry_v32_15b_27experts.json",
+        "canonical_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+        "canonical_lf_bytes": 11083,
+        "recomputed_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+        "recomputed_bytes": 11083,
+        "matches": true
+      }
+    ],
+    "protected_raw_artifacts": [
+      {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_architect_dev24_all5.json",
+        "raw_sha256": "4fc0c1cd1ca16260da2435d18344e219ed0317c31c721cff2eb02229df9758b6",
+        "raw_bytes": 216879,
+        "matches_manifest": true,
+        "gitignored": true,
+        "tracked_in_main_repo_at_db898e2": false,
+        "tracked_in_2.5gb_model_worktree": false
+      },
+      {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_architect_blind120_top2.json",
+        "raw_sha256": "6f388a861a6ee123f0932b2cba89ed44880929193c5c336aacc3b01c60de8ae3",
+        "raw_bytes": 411602,
+        "matches_manifest": true,
+        "gitignored": true,
+        "tracked_in_main_repo_at_db898e2": false,
+        "tracked_in_2.5gb_model_worktree": false
+      },
+      {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_cluster_ablation_live.json",
+        "raw_sha256": "55ac7d4988bf54d5206766ffde5b59487c92cacfa83879a4409e8187d4348c35",
+        "raw_bytes": 3046,
+        "matches_manifest": true,
+        "gitignored": true,
+        "tracked_in_main_repo_at_db898e2": false,
+        "tracked_in_2.5gb_model_worktree": false
+      },
+      {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_stress_compact14.json",
+        "raw_sha256": "8b3ad57a44e9e0d9c07ad5d1d214d160c84e4e00e49dc9ab61f61d45fa5b4ee7",
+        "raw_bytes": 2394,
+        "matches_manifest": true,
+        "gitignored": true,
+        "tracked_in_main_repo_at_db898e2": false,
+        "tracked_in_2.5gb_model_worktree": false
+      },
+      {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p2_stress_expanded20.json",
+        "raw_sha256": "83d0d1a061af9362cc8090aecd08e8168655764d5c29ae451e15f84243119166",
+        "raw_bytes": 2397,
+        "matches_manifest": true,
+        "gitignored": true,
+        "tracked_in_main_repo_at_db898e2": false,
+        "tracked_in_2.5gb_model_worktree": false
+      },
+      {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\v321_concurrent_stress_report.json",
+        "raw_sha256": "1f273f9b9101b0e6dc311c27e19933588f2d4f74efe7060fc5f2d7e7e142d4d1",
+        "raw_bytes": 2402,
+        "matches_manifest": true,
+        "gitignored": true,
+        "tracked_in_main_repo_at_db898e2": false,
+        "tracked_in_2.5gb_model_worktree": false
+      },
+      {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\v321_gate3_matched_comparison.json",
+        "raw_sha256": "f24274fb44b2a81821dbb9821f335fe65a79093b85fe7a301c11f9f863260fdc",
+        "raw_bytes": 336975,
+        "matches_manifest": true,
+        "gitignored": true,
+        "tracked_in_main_repo_at_db898e2": false,
+        "tracked_in_2.5gb_model_worktree": false
+      }
+    ],
+    "all_match": true
+  },
+  "verification_results": {
+    "EC-03/VC-03": {
+      "status": "PASS",
+      "requirement": "IndependentReview: QA/QC and workflow audit submit separate evidence before Architect acceptance",
+      "checks": [
+        "P1/acceptance-001.json and P2/start-001.json validate against handoff.schema.json with zero errors under the repo stdlib validator (validate_event_stdlib), under jsonschema 4.26.0 (validate_event_jsonschema), under validate_event_inventory_alignment and validate_event_paths; phase_inventory.json itself validates with zero errors",
+        "phase_inventory alignment firsthand: P2 phase entry requires EC-03/EC-04 with checks VC-03/VC-04 and predecessor P1; P2/start-001 carries exactly those requirement/verification ids; P1/acceptance-001 carries EC-01..03 / VC-01..03 for P1",
+        "cross-reference: P2/start-001 payload.preceding_acceptance_id == 'P1-acceptance-001' == event_id of inbox/P1/acceptance-001.json; attempt=1, rework_id=null; baseline_git_sha and model_sha256 identical to the P1 acceptance values",
+        "13/13 stdlib negative-control mutations of P2/start-001 rejected (missing event_id, schema_version=2, bad kind, extra top-level key, missing payload.deliverables, attempt=0, non-string preceding_acceptance_id, EC-09, duplicate VC ids, bad git sha, 63-char digest, malformed date-time, non-string read_paths item); jsonschema 4.26.0 default validator rejects 12/13 (date-time format is annotation-only there) - both engines accept both real handoffs",
+        "write-scope compliance firsthand: all 10 manifest delivery files match P2 write_paths via scope_contains; this QA report writes only ncm_platform/workflow/evidence/P2/qa_report.json; no source/test/config/doc/inbox file was modified (git status --short shows only the new qa_report.json); no stray temp/sqlite/cache files left (pytest run with PYTHONDONTWRITEBYTECODE=1 and -o cache_dir in %TEMP%)",
+        "canonical LF blob digests recomputed firsthand for all 14 pinned paths (see verified_hashes); event blob 9d07c6d6... verified at both the event commit 7bc5fed and HEAD db898e2; model blob a44e403b... verified at both baseline 0b5ebf3e and HEAD",
+        "sysmlv2tool honestly disclosed unavailable (sysmlv2tool_available: false in acknowledgment.json and in the decision's open_items_and_disclosures); no OMG tool execution claimed"
+      ]
+    },
+    "EC-04/VC-04": {
+      "status": "PASS",
+      "requirement": "ArchitectQualification: Architect and roster promotion pass blind capability, workflow and resource gates",
+      "checks": [
+        "eval_p2_architect_dev_24.jsonl: exactly 24 cases, 4 per each of the 6 benchmark_protocol.md families, split=dev, 24 unique case_ids/scenarios/fixtures; eval_p2_architect_blind_120.jsonl: exactly 120 cases, 20 per family, split=blind; strict disjointness between suites on case_id, prompt_scenario_id and domain_fixture_ids (0 intersections)",
+        "hidden_grading leakage: format_prompt() executed firsthand on all 144 cases -> 0 leaks of the hidden_grading literal or its serialized content (the function also self-asserts and raises on leak); grading consumes hidden_grading only server-side in grade functions; GATE_THRESHOLDS defines exactly 12 gates mirroring benchmark_protocol.md line 44",
+        "dev24 raw: 5 models x 72 records (24 cases x 3 seeds 101/202/303), mock_mode=false; overall scores recomputed as mean of family scores match the decision 79.17/72.22/54.17/12.5/0.0; thinking-token collapse evidence (Qwen3.5-2B 72/72 raw-invalid, median 11647 reasoning chars, 0 content tokens; Qwen3.5-4B 60/72, median 11385.5, 261 content tokens) recomputed from records and matches",
+        "blind120 raw: 2 models x 360 records (120 x 3 seeds), mock_mode=false; family scores, family_pass_rate_ci, raw/repaired schema validity (100.0/100.0 and 94.17/98.61), critical_defect_recall (100.0/83.33), clean_false_alarm_rate (0.0 both), all 12 promotion.gates booleans, live 6-cell coresidency (4K/8K/16K x c=1,2) with ncm_reachable: true in every cell for both models - all match the decision verbatim; gate tallies 9/12 (Qwen3-4B-Instruct-2507) and 6/12 (gemma-4-E2B-it)",
+        "honest recommendation: both raw reports carry overall_recommendation='supervised_fallback' and recommended_model=null, and the decision verdict is supervised_fallback with the deterministic controller retained - consistent with benchmark_protocol.md ('If no candidate passes, keep decisions supervised...')",
+        "roster Gate #2 stress: p2_stress_compact14.json, p2_stress_expanded20.json and v321_concurrent_stress_report.json (preview_27) each record total_requests=1000 (stages 333+333+334), total_ok=1000, total_non_200=0, total_wrong_adapter=0, total_outcome_failures=0, gate_passed=true, zero_pollution=true, cuda_reserved_within_cap=true, with peak resident/CUDA reserved 1.5461/1.7148, 1.7525/1.9258, 1.9933/2.1719 GiB respectively - all match the decision blocks including per-stage p50/p95 and registry raw-sha prefixes",
+        "Gate #3 matched comparison: gate3_passed=true with all 9 checks true (existing_100_ge_97, wave1_60_ge_54, wave2 lifts, humaneval/mbpp regressions <=2pp, blinded_dag, vram_within_caps, zero_pollution) and deltas_vs_20exp (humaneval_plus_pp -0.61, paired wave2 assisted 38/1 net +37, blind 40/8 net +32) match the decision; variant memories 1.3791@1.5, 1.7525@2.5, 1.9933@2.5 GiB match",
+        "cluster ablation live: 12 projects (2 styles x 6, seed 7, mock_mode=false), architect_only 75.0% (effort 372.76), three_group 83.33% (392.76), four_group 0.0% (1475.42); routing attribution auto_router 0.0% (12 failures) vs oracle_routed 83.33% (2 failures), 10 routing + 2 execution errors, routing_error_dominant=true, oracle lift +83.33pp; preparation_group_necessary=false, five_group_necessary=false -> selected three_group; all match the raw file and the decision",
+        "621/621 automated corroboration assertions between p2_architecture_and_roster_decision.json and the 7 raw protected result JSONs passed (0 mismatches)",
+        "raw artifacts containment: all 7 result files are gitignored (.gitignore:19 'ncm_platform/benchmarks/results/'), absent from ls-tree at db898e2 and from the 2.5gb-model worktree index/HEAD; only their raw hashes are recorded in the manifest",
+        "offline tests firsthand: system Python 3.14.6 -> 29/29 passed (3.40 s); worktree .venv Python 3.12.14 (stdlib validator fallback, no jsonschema) -> 36/36 passed across test_p2_qualification_harness.py + test_mixture_orchestrator.py (10.11 s); both match the manifest's pytest claims"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "QA-P2-01",
+      "severity": "low",
+      "status": "open",
+      "description": "Known, disclosed test drift outside P2 write_paths: ncm_platform/tests/test_workflow_p1_controls.py line 698 hardcodes assert summary[\"processed\"] == 3. Firsthand rerun of test_vc02_readonly_dry_run_against_real_repository now fails with 'assert 5 == 3' because the P2 start event joined the inbox (5 events processed: P0-start, P0-acceptance, P1-start, P1-acceptance, P2-start). The file is outside the P2 write_paths, was left untouched by delivery, and the drift is disclosed in the manifest related_checks, README and decision open item OPEN-P2-P1-INBOX-COUNT-TEST. Non-blocking for P2 acceptance; fix belongs to a future phase that owns that file.",
+      "evidence": "line 698 content: assert summary[\"processed\"] == 3; firsthand pytest run: FAILED ... assert 5 == 3 (exit code 1), git status unchanged; p2_qualification_manifest.json related_checks records the same observed assert 5 == 3 with status known_drift_not_fixed"
+    },
+    {
+      "id": "QA-P2-02",
+      "severity": "low",
+      "status": "open",
+      "description": "Frozen-manifest provenance labeling inconsistency: p2_architecture_and_roster_decision.json frozen_manifests.server and every per-model launch_args (and the README header) record llama.cpp ctx_size 16384 / parallel 1, which matches the protected raw dev24 report, but the protected raw blind120 qualifying run (p2_architect_blind120_top2.json top-level server_config and per-model server, e.g. Qwen3-4B port 62823) records ctx_size 36864 / parallel 2. All 621 corroborated metrics still match the raw files exactly, so this is a serving-config labeling gap in the frozen manifest/README, not a numeric discrepancy; the raw protected artifacts remain the authoritative provenance. Non-blocking.",
+      "evidence": "raw p2_architect_blind120_top2.json server_config {ctx_size: 36864, parallel: 2} and per-model server launch_args --ctx-size 36864 --parallel 2 vs decision frozen_manifests.server {ctx_size: 16384, parallel: 1} and README line 'llama.cpp ctx_size 16384 ...'; raw p2_architect_dev24_all5.json server_config {ctx_size: 16384, parallel: 1} matches the frozen manifest"
+    }
+  ],
+  "blocking_findings": [],
+  "open_findings": [
+    "QA-P2-01",
+    "QA-P2-02"
+  ],
+  "pytest_runs": {
+    "system_python": {
+      "interpreter": "C:\\Users\\jmc53\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe",
+      "python_version": "3.14.6",
+      "pytest_version": "9.2.0",
+      "jsonschema_available": true,
+      "jsonschema_version": "4.26.0",
+      "command": "python -m pytest ncm_platform/tests/test_p2_qualification_harness.py -v",
+      "env": {
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "cache_dir": "<temp>"
+      },
+      "collected": 29,
+      "passed": 29,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 3.4
+    },
+    "venv_python": {
+      "interpreter": "c:/Git/LLM_to_NCM_Platform-worktrees/2.5gb-model/ncm_platform/.venv/Scripts/python.exe",
+      "python_version": "3.12.14",
+      "pytest_version": "9.2.0",
+      "jsonschema_available": false,
+      "fallback": "pure-stdlib validator",
+      "command": ".venv/Scripts/python.exe -m pytest ncm_platform/tests/test_p2_qualification_harness.py ncm_platform/tests/test_mixture_orchestrator.py -v",
+      "env": {
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "cache_dir": "<temp>"
+      },
+      "collected": 36,
+      "passed": 36,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 10.11
+    },
+    "drift_probe": {
+      "command": "python -m pytest ncm_platform/tests/test_workflow_p1_controls.py::test_vc02_readonly_dry_run_against_real_repository -v",
+      "result": "FAILED with assert 5 == 3 (expected drift, see QA-P2-01); git status unchanged"
+    },
+    "manifest_claims_match": true,
+    "git_status_clean_after_runs": true
+  },
+  "write_scope_compliance": true,
+  "handoff_validation": {
+    "P1/acceptance-001.json": {
+      "stdlib_errors": [],
+      "jsonschema_errors": [],
+      "inventory_alignment_errors": [],
+      "path_errors": []
+    },
+    "P2/start-001.json": {
+      "stdlib_errors": [],
+      "jsonschema_errors": [],
+      "inventory_alignment_errors": [],
+      "path_errors": []
+    },
+    "phase_inventory_errors": [],
+    "negative_controls": "13/13 mutations of P2/start-001 rejected by the stdlib engine (including malformed date-time); 12/13 by jsonschema 4.26.0 default validator (date-time is annotation-only); both engines accept both real handoffs with zero errors",
+    "out_of_scope_deliverables": []
+  },
+  "eval_suites": {
+    "suites": {
+      "dev24": {
+        "count": 24,
+        "families": {
+          "requirement_decomposition": 4,
+          "sysml_edits": 4,
+          "routing_and_tool_contracts": 4,
+          "phase_governance": 4,
+          "evidence_based_review": 4,
+          "repository_delivery": 4
+        },
+        "unique_case_ids": 24,
+        "unique_scenarios": 24,
+        "splits": [
+          "dev"
+        ],
+        "unique_fixtures": 24
+      },
+      "blind120": {
+        "count": 120,
+        "families": {
+          "requirement_decomposition": 20,
+          "sysml_edits": 20,
+          "routing_and_tool_contracts": 20,
+          "phase_governance": 20,
+          "evidence_based_review": 20,
+          "repository_delivery": 20
+        },
+        "unique_case_ids": 120,
+        "unique_scenarios": 120,
+        "splits": [
+          "blind"
+        ],
+        "unique_fixtures": 120
+      }
+    },
+    "disjoint": {
+      "case_ids": 0,
+      "scenarios": 0,
+      "fixtures": 0
+    }
+  },
+  "corroboration_summary": {
+    "total": 621,
+    "ok": 621,
+    "failed": []
+  },
+  "environments": {
+    "repo": "C:/Git/LLM_to_NCM_Platform",
+    "branch": "codex/ncm-engineering-cycle",
+    "head": "db898e25331e8573134f5adcb4fb6c278e6dc0c1",
+    "core_autocrlf": "true",
+    "sysmlv2tool_available": false
+  }
+}

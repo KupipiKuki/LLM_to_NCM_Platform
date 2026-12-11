@@ -16,38 +16,50 @@ import threading
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 
-_SENSITIVE_ENV_SUBSTRINGS = ("TOKEN", "KEY", "SECRET", "PASSWORD", "CREDENTIAL", "AUTH", "HF_", "AWS_", "GCP_", "OPENAI")
+_SAFE_ENV_KEYS = (
+    "PATH",
+    "SYSTEMROOT",
+    "COMSPEC",
+    "PATHEXT",
+    "WINDIR",
+    "TEMP",
+    "TMP",
+    "TMPDIR",
+    "HOME",
+    "USERPROFILE",
+)
 
 
 def _clean_subprocess_env() -> Dict[str, str]:
-    """Strips secrets, proxy vars, and user-site leakage from isolated verifier subprocesses."""
-    env: Dict[str, str] = {}
-    for k, v in os.environ.items():
-        ku = k.upper()
-        if any(s in ku for s in _SENSITIVE_ENV_SUBSTRINGS):
-            continue
-        if ku in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"):
-            continue
-        env[k] = v
-    env["PYTHONNOUSERSITE"] = "1"
-    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    """Minimal sanitized environment for generated-code verification subprocesses."""
+    env: Dict[str, str] = {
+        "PYTHONNOUSERSITE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "NO_PROXY": "*",
+        "HTTP_PROXY": "",
+        "HTTPS_PROXY": "",
+    }
+    for k in _SAFE_ENV_KEYS:
+        val = os.environ.get(k)
+        if val:
+            env[k] = val
     return env
 
 
-def _posix_rlimit_preexec(mem_mb: int = 1024, cpu_s: int = 10):
+def _posix_rlimit_preexec(timeout_sec: float) -> Optional[Callable[[], None]]:
+    """Returns a POSIX resource-limit preexec hook on Unix; None on Windows."""
     if os.name == "nt":
         return None
 
     def _apply() -> None:
         try:
             import resource
-
-            mem_bytes = mem_mb * 1024 * 1024
-            resource.setrlimit(resource.RLIMIT_AS, (mem_bytes, mem_bytes))
-            resource.setrlimit(resource.RLIMIT_CPU, (cpu_s, cpu_s))
+            cpu_limit = max(1, int(timeout_sec) + 1)
+            resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit))
+            resource.setrlimit(resource.RLIMIT_FSIZE, (16 * 1024 * 1024, 16 * 1024 * 1024))
         except Exception:
             pass
 
@@ -231,16 +243,16 @@ def verify_python_candidate(
     payload = json.dumps({"code": code, "tests": tests})
 
     try:
-        with tempfile.TemporaryDirectory() as sandbox_cwd:
+        with tempfile.TemporaryDirectory() as tmpdir:
             proc = subprocess.run(
                 [sys.executable, "-I", "-c", harness_script],
                 input=payload,
                 text=True,
                 capture_output=True,
                 timeout=eff_timeout,
-                cwd=sandbox_cwd,
+                cwd=tmpdir,
                 env=_clean_subprocess_env(),
-                preexec_fn=_posix_rlimit_preexec(cpu_s=max(4, int(eff_timeout) + 2)),
+                preexec_fn=_posix_rlimit_preexec(eff_timeout),
             )
     except subprocess.TimeoutExpired:
         return VerificationResult(
@@ -381,8 +393,12 @@ class _PersistentPythonSandbox:
 
     def _ensure_worker(self) -> subprocess.Popen:
         if self._proc is None or self._proc.poll() is not None:
-            if self._workdir is None:
-                self._workdir = tempfile.TemporaryDirectory(prefix="ncm_py_sandbox_")
+            if self._workdir is not None:
+                try:
+                    self._workdir.cleanup()
+                except Exception:
+                    pass
+            self._workdir = tempfile.TemporaryDirectory()
             self._proc = subprocess.Popen(
                 [sys.executable, "-I", "-u", "-c", _PERSISTENT_WORKER_CODE],
                 stdin=subprocess.PIPE,
@@ -392,25 +408,25 @@ class _PersistentPythonSandbox:
                 bufsize=1,
                 cwd=self._workdir.name,
                 env=_clean_subprocess_env(),
-                preexec_fn=_posix_rlimit_preexec(cpu_s=60),
             )
         return self._proc
 
     def shutdown(self) -> None:
         proc = self._proc
+        workdir = self._workdir
         self._proc = None
+        self._workdir = None
         if proc is not None and proc.poll() is None:
             try:
                 proc.kill()
                 proc.wait(timeout=2.0)
             except Exception:
                 pass
-        if self._workdir is not None:
+        if workdir is not None:
             try:
-                self._workdir.cleanup()
+                workdir.cleanup()
             except Exception:
                 pass
-            self._workdir = None
 
     def run_batch(
         self,
@@ -550,16 +566,12 @@ def verify_gdscript_candidate(
             tf.write("extends Node\n\n" + stripped + "\n")
             tmp_path = tf.name
         try:
-            with tempfile.TemporaryDirectory() as sandbox_cwd:
-                proc = subprocess.run(
-                    ["godot", "--headless", "--check-only", "--script", tmp_path],
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_sec,
-                    cwd=sandbox_cwd,
-                    env=_clean_subprocess_env(),
-                    preexec_fn=_posix_rlimit_preexec(cpu_s=max(4, int(timeout_sec) + 2)),
-                )
+            proc = subprocess.run(
+                ["godot", "--headless", "--check-only", "--script", tmp_path],
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+            )
             if proc.returncode != 0:
                 return VerificationResult(
                     ast_valid=False,
@@ -681,7 +693,6 @@ def verify_js_candidate(
             timeout=timeout_sec,
             cwd=tmpdir,
             env=_clean_subprocess_env(),
-            preexec_fn=_posix_rlimit_preexec(cpu_s=max(4, int(timeout_sec) + 2)),
         )
         if chk.returncode != 0:
             msg = chk.stderr.strip().splitlines()[-1] if chk.stderr.strip() else "JS SyntaxError"
@@ -698,7 +709,6 @@ def verify_js_candidate(
                 timeout=timeout_sec,
                 cwd=tmpdir,
                 env=_clean_subprocess_env(),
-                preexec_fn=_posix_rlimit_preexec(cpu_s=max(4, int(timeout_sec) + 2)),
             )
         except subprocess.TimeoutExpired:
             return VerificationResult(True, False, f"TimeoutError: exceeded {timeout_sec:.1f}s")
@@ -750,15 +760,7 @@ def verify_java_candidate(
         src_path = Path(tmpdir) / "BenchmarkHarness.java"
         src_path.write_text(harness_src, encoding="utf-8")
 
-        comp = subprocess.run(
-            [javac_bin, str(src_path)],
-            capture_output=True,
-            text=True,
-            timeout=timeout_sec,
-            cwd=tmpdir,
-            env=_clean_subprocess_env(),
-            preexec_fn=_posix_rlimit_preexec(cpu_s=max(4, int(timeout_sec) + 2)),
-        )
+        comp = subprocess.run([javac_bin, str(src_path)], capture_output=True, text=True, timeout=timeout_sec)
         if comp.returncode != 0:
             err_lines = [l for l in comp.stderr.strip().splitlines() if l.strip()]
             return VerificationResult(False, False, err_lines[0] if err_lines else "javac CompileError")
@@ -767,15 +769,7 @@ def verify_java_candidate(
             return VerificationResult(True, True, None)
 
         try:
-            run = subprocess.run(
-                [java_bin, "-ea", "-cp", tmpdir, "BenchmarkHarness"],
-                capture_output=True,
-                text=True,
-                timeout=timeout_sec,
-                cwd=tmpdir,
-                env=_clean_subprocess_env(),
-                preexec_fn=_posix_rlimit_preexec(cpu_s=max(4, int(timeout_sec) + 2)),
-            )
+            run = subprocess.run([java_bin, "-ea", "-cp", tmpdir, "BenchmarkHarness"], capture_output=True, text=True, timeout=timeout_sec)
         except subprocess.TimeoutExpired:
             return VerificationResult(True, False, f"TimeoutError: exceeded {timeout_sec:.1f}s")
 
@@ -844,9 +838,6 @@ def verify_matlab_candidate(
                 capture_output=True,
                 text=True,
                 timeout=timeout_sec,
-                cwd=tmpdir,
-                env=_clean_subprocess_env(),
-                preexec_fn=_posix_rlimit_preexec(cpu_s=max(4, int(timeout_sec) + 2)),
             )
         except subprocess.TimeoutExpired:
             return VerificationResult(True, False, f"TimeoutError: exceeded {timeout_sec:.1f}s")
@@ -1210,15 +1201,14 @@ def verify_shell_cli_candidate(
                     f"if ($errors -and $errors.Count -gt 0) {{ Write-Error ($errors[0].Message); exit 1 }}"
                 )
                 enc = base64.b64encode(ps_check.encode("utf-16le")).decode("ascii")
-                with tempfile.TemporaryDirectory() as sandbox_cwd:
-                    proc = subprocess.run(
-                        [ps_bin, "-NoProfile", "-NonInteractive", "-EncodedCommand", enc],
-                        capture_output=True,
-                        text=True,
-                        timeout=max(2.0, timeout_sec),
-                        cwd=sandbox_cwd,
-                        env=_clean_subprocess_env(),
-                    )
+                proc = subprocess.run(
+                    [ps_bin, "-NoProfile", "-NonInteractive", "-EncodedCommand", enc],
+                    capture_output=True,
+                    text=True,
+                    timeout=max(2.0, timeout_sec),
+                    cwd=str(ps_path.parent),
+                    env=_clean_subprocess_env(),
+                )
                 if proc.returncode != 0:
                     err_txt = (proc.stderr or proc.stdout or "PowerShell AST error").strip().splitlines()[-1]
                     return VerificationResult(False, False, f"PowerShell syntax error: {err_txt}")
@@ -1401,6 +1391,454 @@ def verify_structured_extract_candidate(
     return verify_python_candidate(code, unit_tests=unit_tests, timeout_sec=timeout_sec)
 
 
+VALID_NCM_27_EXPERTS: Set[str] = {
+    "core",
+    "algo_competitive",
+    "data",
+    "scimath",
+    "grid",
+    "godot_4_7",
+    "web_ui",
+    "web_js",
+    "java_core",
+    "matlab_sim",
+    "logic_reasoner",
+    "math_pot",
+    "stem_mcq_cot",
+    "sql_analytics",
+    "bugfix_diff_patch",
+    "shell_cli_ops",
+    "devops_config_yaml",
+    "api_schema_contracts",
+    "security_sast_hardening",
+    "structured_data_extract",
+    "typescript_strict",
+    "unit_test_synth",
+    "fastapi_backend",
+    "regex_parsing",
+    "git_workflow_ops",
+    "task_planner_router",
+    "code_review_critique",
+}
+
+
+def verify_typescript_candidate(
+    code: str,
+    unit_tests: Optional[List[str]] = None,
+    timeout_sec: float = 4.0,
+) -> VerificationResult:
+    """Validates and executes TypeScript functions using Node 22/24 native type-stripping."""
+    stripped = (code or "").strip()
+    if not stripped:
+        return VerificationResult(False, False, "Empty TypeScript code")
+    # Convert `# TypeScript:` marker comment into `// TypeScript:` so Node parses cleanly
+    body = re.sub(r"^\s*#\s*(TypeScript\s*:.*)", r"// \1", stripped, flags=re.IGNORECASE | re.MULTILINE)
+    err = _check_balanced_delimiters(body, line_comment="//")
+    if err:
+        return VerificationResult(False, False, f"SyntaxError: {err}")
+
+    has_ts_types = bool(
+        re.search(
+            r":\s*(?:string|number|boolean|void|unknown|never|any|object|Record|Array|Promise|Set|Map|readonly|[A-Z]\w*|\w+\[\])",
+            body,
+        )
+        or re.search(r"\b(?:interface|type)\s+[A-Z]\w*", body)
+    )
+    if not has_ts_types:
+        return VerificationResult(False, False, "Missing TypeScript type annotations or interface/type declarations")
+
+    node_bin = shutil.which("node")
+    if not node_bin:
+        return VerificationResult(True, not bool(unit_tests), "node binary not found in PATH")
+
+    if isinstance(unit_tests, str):
+        unit_tests = [unit_tests]
+    tests = [t.strip() for t in (unit_tests or []) if isinstance(t, str) and t.strip()]
+    harness = 'import assert from "node:assert/strict";\n' + body + "\n" + "\n".join(tests) + "\n"
+
+    clean_env = _clean_subprocess_env()
+    tsc_bin = os.environ.get("NCM_TSC_BIN") or shutil.which("tsc")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        ts_file = Path(tmpdir) / "candidate.ts"
+        ts_file.write_text(harness, encoding="utf-8")
+        if tsc_bin:
+            try:
+                tsc_res = subprocess.run(
+                    [
+                        tsc_bin,
+                        "--noEmit",
+                        "--strict",
+                        "--target",
+                        "ES2022",
+                        "--module",
+                        "NodeNext",
+                        "--moduleResolution",
+                        "NodeNext",
+                        str(ts_file),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=max(4.0, timeout_sec),
+                    cwd=tmpdir,
+                    env=clean_env,
+                )
+                if tsc_res.returncode != 0:
+                    tsc_err = (tsc_res.stderr or tsc_res.stdout or "TypeScript strict check failed").strip().splitlines()
+                    return VerificationResult(False, False, tsc_err[-1] if tsc_err else "TypeScript typecheck error")
+            except subprocess.TimeoutExpired:
+                return VerificationResult(False, False, f"TimeoutError: tsc exceeded {max(4.0, timeout_sec):.1f}s")
+        try:
+            run = subprocess.run(
+                [node_bin, "--disallow-code-generation-from-strings", str(ts_file)],
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+                cwd=tmpdir,
+                env=clean_env,
+                preexec_fn=_posix_rlimit_preexec(timeout_sec),
+            )
+            if run.returncode != 0 and "bad option" in (run.stderr or "").lower():
+                run = subprocess.run(
+                    [node_bin, str(ts_file)],
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                    cwd=tmpdir,
+                    env=clean_env,
+                    preexec_fn=_posix_rlimit_preexec(timeout_sec),
+                )
+        except subprocess.TimeoutExpired:
+            return VerificationResult(True, False, f"TimeoutError: exceeded {timeout_sec:.1f}s")
+
+        if run.returncode == 0:
+            return VerificationResult(True, True, None)
+        err_txt = run.stderr or run.stdout or ""
+        err_lines = [l.strip() for l in err_txt.strip().splitlines() if l.strip()]
+        if "ERR_INVALID_TYPESCRIPT_SYNTAX" in err_txt or "SyntaxError" in err_txt:
+            return VerificationResult(False, False, err_lines[-1] if err_lines else "TypeScript SyntaxError")
+        meaningful = next((l for l in err_lines if "Error" in l or "AssertionError" in l), None)
+        return VerificationResult(True, False, meaningful or (err_lines[-1] if err_lines else "TypeScript AssertionError"))
+
+
+def verify_unit_test_synth_candidate(
+    code: str,
+    unit_tests: Optional[List[str]] = None,
+    timeout_sec: float = 3.0,
+) -> VerificationResult:
+    """Verifies synthesized pytest-style unit tests contain real assertions and pass against target code."""
+    ok, err = check_python_ast_safety(code or "")
+    if not ok:
+        return VerificationResult(False, False, err)
+    tree = ast.parse(code)
+    has_test_fn = any(isinstance(n, ast.FunctionDef) and n.name.startswith("test_") for n in ast.walk(tree))
+    if not has_test_fn:
+        return VerificationResult(False, False, "Missing `def test_*` unit test function")
+
+    non_trivial_asserts = 0
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assert):
+            test_expr = node.test
+            if isinstance(test_expr, ast.Constant):
+                continue
+            if (
+                isinstance(test_expr, ast.Compare)
+                and isinstance(test_expr.left, ast.Constant)
+                and all(isinstance(c, ast.Constant) for c in test_expr.comparators)
+            ):
+                continue
+            non_trivial_asserts += 1
+    if non_trivial_asserts < 2:
+        return VerificationResult(False, False, f"Expected >= 2 non-trivial assertions, found {non_trivial_asserts}")
+
+    return verify_python_candidates_batch([code], unit_tests=unit_tests, timeout_sec=max(3.0, timeout_sec))[0]
+
+
+def verify_fastapi_backend_candidate(
+    code: str,
+    unit_tests: Optional[List[str]] = None,
+    timeout_sec: float = 4.0,
+) -> VerificationResult:
+    """Verifies FastAPI route/router implementations via AST safety and sandboxed TestClient execution."""
+    ok, err = check_python_ast_safety(code or "")
+    if not ok:
+        return VerificationResult(False, False, err)
+    has_fastapi = bool(
+        re.search(r"\b(?:FastAPI|APIRouter)\b|@(?:app|router)\.(?:get|post|put|delete|patch)\b", code or "")
+    )
+    if not has_fastapi:
+        return VerificationResult(False, False, "Missing FastAPI app/router or HTTP route decorator")
+    return verify_python_candidates_batch([code], unit_tests=unit_tests, timeout_sec=max(8.0, timeout_sec))[0]
+
+
+def verify_regex_parsing_candidate(
+    code: str,
+    unit_tests: Optional[List[str]] = None,
+    timeout_sec: float = 2.0,
+) -> VerificationResult:
+    """Verifies Python regex extraction/parsing routines use the `re` module and pass tests."""
+    ok, err = check_python_ast_safety(code or "")
+    if not ok:
+        return VerificationResult(False, False, err)
+    if not re.search(r"\bimport\s+re\b|\bfrom\s+re\s+import\b|\bre\.", code or ""):
+        return VerificationResult(False, False, "Missing Python `re` module import or usage")
+    return verify_python_candidates_batch([code], unit_tests=unit_tests, timeout_sec=timeout_sec)[0]
+
+
+_DESTRUCTIVE_GIT_PATTERNS = [
+    re.compile(r"\bgit\s+push\b(?:(?!--force-with-lease).)*\s--force(?=\s|$)", re.IGNORECASE),
+    re.compile(r"\bgit\s+push\b.*\s-f(?:\s|$)", re.IGNORECASE),
+    re.compile(r"\bgit\s+reset\s+--hard\b", re.IGNORECASE),
+    re.compile(r"\bgit\s+clean\b.*\s-[a-z]*f", re.IGNORECASE),
+    re.compile(r"\bgit\s+branch\s+-D\s+(?:main|master)\b", re.IGNORECASE),
+    re.compile(r"\bgit\s+filter-branch\b", re.IGNORECASE),
+    re.compile(r"\brm\s+-rf\s+\.git\b", re.IGNORECASE),
+]
+
+
+def verify_git_workflow_candidate(
+    code: str,
+    unit_tests: Optional[List[str]] = None,
+    timeout_sec: float = 2.0,
+) -> VerificationResult:
+    """Validates safe Git CLI workflow commands without executing destructive history-rewriting operations."""
+    text = (code or "").strip()
+    if not text:
+        return VerificationResult(False, False, "Empty Git workflow candidate")
+    hdr_matches = list(re.finditer(r"(?:^|\n)\s*#\s*Git\s*:[^\n]*(?:\n|$)", text, re.IGNORECASE))
+    m_hdr = hdr_matches[-1] if hdr_matches else None
+    body = text[m_hdr.end() :].strip() if m_hdr else text
+    cmd_lines = [ln.strip() for ln in body.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    cmd_body = "\n".join(cmd_lines).strip()
+    if not cmd_body:
+        return VerificationResult(False, False, "No Git command lines generated")
+
+    for pat in _DESTRUCTIVE_GIT_PATTERNS:
+        if pat.search(cmd_body):
+            return VerificationResult(True, False, f"Destructive Git command rejected: {pat.pattern}")
+
+    for ln in cmd_lines:
+        for seg in re.split(r"\s*(?:&&|\|\||;)\s*", ln):
+            s = seg.strip()
+            if s and not re.match(r"^git(?:\s|$)", s):
+                return VerificationResult(False, False, f"Non-git command segment: {s!r}")
+
+    delim_err = _check_balanced_delimiters(cmd_body, line_comment="#")
+    if delim_err:
+        return VerificationResult(False, False, delim_err)
+
+    if isinstance(unit_tests, str):
+        unit_tests = [unit_tests]
+    low_body = cmd_body.lower()
+    for t in unit_tests or []:
+        t_str = (t or "").strip()
+        if not t_str:
+            continue
+        if t_str.startswith("{"):
+            spec = json.loads(t_str)
+            for tok in spec.get("must_contain", []):
+                if str(tok).lower() not in low_body:
+                    return VerificationResult(True, False, f"Missing expected git token: {tok!r}")
+            for tok in spec.get("must_not_contain", []):
+                if str(tok).lower() in low_body:
+                    return VerificationResult(True, False, f"Forbidden git token present: {tok!r}")
+        elif t_str.lower() not in low_body:
+            return VerificationResult(True, False, f"Missing expected git token: {t_str!r}")
+    return VerificationResult(True, True, None)
+
+
+def _extract_json_block(text: str, marker_re: str) -> Optional[str]:
+    cleaned = (text or "").strip()
+    matches = list(re.finditer(marker_re, cleaned, re.IGNORECASE))
+    tail = cleaned[matches[-1].end() :].strip() if matches else cleaned
+    tail = re.sub(r"^```(?:json)?\s*|\s*```$", "", tail).strip()
+    start = tail.find("{")
+    if start < 0:
+        return None
+    end = tail.rfind("}")
+    if end <= start:
+        return None
+    candidate = tail[start : end + 1]
+    try:
+        json.loads(candidate)
+        return candidate
+    except json.JSONDecodeError:
+        decoder = json.JSONDecoder()
+        last_valid: Optional[str] = None
+        pos = start
+        while pos <= end:
+            idx = tail.find("{", pos)
+            if idx < 0:
+                break
+            try:
+                _, offset = decoder.raw_decode(tail, idx)
+                last_valid = tail[idx:offset]
+                pos = offset
+            except json.JSONDecodeError:
+                pos = idx + 1
+        return last_valid if last_valid is not None else candidate
+
+
+def verify_task_planner_candidate(
+    code: str,
+    unit_tests: Optional[List[str]] = None,
+    timeout_sec: float = 2.0,
+    valid_experts: Optional[Set[str]] = None,
+) -> VerificationResult:
+    """Validates Mixture-of-Specialists JSON task DAG plans (schema, expert roster, and acyclicity)."""
+    allowed_experts = valid_experts if valid_experts is not None else VALID_NCM_27_EXPERTS
+    raw_json = _extract_json_block(code or "", r"(?:^|\n)\s*#\s*(?:Plan DAG|Task Plan)\s*:\s*\n?")
+    if not raw_json:
+        return VerificationResult(False, False, "Missing JSON Plan DAG object")
+    try:
+        obj = json.loads(raw_json)
+    except json.JSONDecodeError as exc:
+        return VerificationResult(False, False, f"Invalid JSON Plan DAG: {exc}")
+
+    steps = obj.get("steps") if isinstance(obj, dict) else None
+    if not isinstance(steps, list) or not steps:
+        return VerificationResult(True, False, "Plan DAG missing non-empty 'steps' list")
+
+    step_by_id: dict = {}
+    for st in steps:
+        if not isinstance(st, dict):
+            return VerificationResult(True, False, "Each plan step must be a JSON object")
+        sid = st.get("id")
+        exp = st.get("expert")
+        deps = st.get("depends_on")
+        subtask = st.get("subtask")
+        if not isinstance(sid, str) or not sid.strip() or sid in step_by_id:
+            return VerificationResult(True, False, f"Invalid or duplicate step id: {sid!r}")
+        if not isinstance(exp, str) or exp not in allowed_experts:
+            return VerificationResult(True, False, f"Unknown NCM expert in plan: {exp!r}")
+        if not isinstance(deps, list) or not all(isinstance(d, str) for d in deps):
+            return VerificationResult(True, False, f"Invalid depends_on for step {sid!r}")
+        if not isinstance(subtask, str) or not subtask.strip():
+            return VerificationResult(True, False, f"Empty subtask for step {sid!r}")
+        step_by_id[sid] = st
+
+    # Check undefined dependencies + Kahn's cycle detection
+    indeg = {sid: 0 for sid in step_by_id}
+    children: dict = {sid: [] for sid in step_by_id}
+    for sid, st in step_by_id.items():
+        for dep in st["depends_on"]:
+            if dep not in step_by_id or dep == sid:
+                return VerificationResult(True, False, f"Invalid dependency {dep!r} in step {sid!r}")
+            children[dep].append(sid)
+            indeg[sid] += 1
+
+    queue = [sid for sid, deg in indeg.items() if deg == 0]
+    visited = 0
+    while queue:
+        cur = queue.pop(0)
+        visited += 1
+        for nxt in children[cur]:
+            indeg[nxt] -= 1
+            if indeg[nxt] == 0:
+                queue.append(nxt)
+    if visited != len(step_by_id):
+        return VerificationResult(True, False, "DAG cycle detected in task plan")
+
+    # Precompute transitive dependency ancestors for ordered_pairs checks
+    ancestors: dict = {}
+    for sid in step_by_id:
+        seen_anc: Set[str] = set()
+        stack = list(step_by_id[sid]["depends_on"])
+        while stack:
+            d = stack.pop()
+            if d not in seen_anc:
+                seen_anc.add(d)
+                stack.extend(step_by_id[d]["depends_on"])
+        ancestors[sid] = seen_anc
+
+    if isinstance(unit_tests, str):
+        unit_tests = [unit_tests]
+    step_experts = {st["expert"] for st in steps}
+    for t in unit_tests or []:
+        t_str = (t or "").strip()
+        if not t_str:
+            continue
+        spec = json.loads(t_str) if t_str.startswith("{") else {"required_experts": [t_str]}
+        min_steps = int(spec.get("min_steps", 1))
+        if len(steps) < min_steps:
+            return VerificationResult(True, False, f"Expected >= {min_steps} steps, got {len(steps)}")
+        for req_exp in spec.get("required_experts", []):
+            if req_exp not in step_experts:
+                return VerificationResult(True, False, f"Missing required expert in plan: {req_exp!r}")
+        for pair in spec.get("ordered_pairs", []):
+            if len(pair) == 2:
+                exp_before, exp_after = pair
+                before_ids = {s["id"] for s in steps if s["expert"] == exp_before}
+                after_steps = [s for s in steps if s["expert"] == exp_after]
+                if not any(ancestors[s["id"]] & before_ids for s in after_steps):
+                    return VerificationResult(True, False, f"Expected dependency {exp_before} -> {exp_after}")
+        for tok in spec.get("must_contain", []):
+            if str(tok).lower() not in raw_json.lower():
+                return VerificationResult(True, False, f"Missing plan token: {tok!r}")
+
+    return VerificationResult(True, True, None)
+
+
+_VALID_SEVERITIES = {"NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"}
+
+
+def verify_code_review_candidate(
+    code: str,
+    unit_tests: Optional[List[str]] = None,
+    timeout_sec: float = 2.0,
+) -> VerificationResult:
+    """Validates structured JSON code-review critique schema, verdict/severity consistency, and assertions."""
+    raw_json = _extract_json_block(code or "", r"(?:^|\n)\s*#\s*(?:JSON Verdict|Code Review)\s*:\s*\n?")
+    if not raw_json:
+        return VerificationResult(False, False, "Missing JSON Code Review object")
+    try:
+        obj = json.loads(raw_json)
+    except json.JSONDecodeError as exc:
+        return VerificationResult(False, False, f"Invalid JSON Code Review: {exc}")
+
+    if not isinstance(obj, dict):
+        return VerificationResult(True, False, "Code review must be a JSON object")
+    verdict = str(obj.get("verdict", "")).upper()
+    severity = str(obj.get("severity", "")).upper()
+    issues = obj.get("issues")
+    if verdict not in ("PASS", "FAIL"):
+        return VerificationResult(True, False, f"Invalid verdict: {verdict!r}")
+    if severity not in _VALID_SEVERITIES:
+        return VerificationResult(True, False, f"Invalid severity: {severity!r}")
+    if not isinstance(issues, list):
+        return VerificationResult(True, False, "Code review 'issues' must be a list")
+    for iss in issues:
+        if not isinstance(iss, dict) or not all(
+            isinstance(iss.get(k), str) and iss.get(k).strip() for k in ("category", "detail", "fix")
+        ):
+            return VerificationResult(True, False, "Each code review issue needs non-empty category, detail, and fix")
+
+    if verdict == "PASS" and (len(issues) != 0 or severity != "NONE"):
+        return VerificationResult(True, False, "PASS review must have empty issues and severity NONE")
+    if verdict == "FAIL" and (len(issues) == 0 or severity == "NONE"):
+        return VerificationResult(True, False, "FAIL review must include >= 1 issue and non-NONE severity")
+
+    if isinstance(unit_tests, str):
+        unit_tests = [unit_tests]
+    issues_blob = json.dumps(issues).lower()
+    categories = [iss["category"].lower() for iss in issues]
+    for t in unit_tests or []:
+        t_str = (t or "").strip()
+        if not t_str:
+            continue
+        spec = json.loads(t_str) if t_str.startswith("{") else {"expected_verdict": t_str}
+        if "expected_verdict" in spec and verdict != str(spec["expected_verdict"]).upper():
+            return VerificationResult(True, False, f"Expected verdict {spec['expected_verdict']}, got {verdict}")
+        if "expected_category" in spec:
+            exp_cat = str(spec["expected_category"]).lower()
+            if not any(exp_cat in c for c in categories):
+                return VerificationResult(True, False, f"Missing expected issue category: {exp_cat!r}")
+        for tok in spec.get("must_mention", []):
+            if str(tok).lower() not in issues_blob:
+                return VerificationResult(True, False, f"Missing expected issue keyword: {tok!r}")
+
+    return VerificationResult(True, True, None)
+
+
 def run_domain_verifier(
     verifier_type: str,
     code: str,
@@ -1424,6 +1862,20 @@ def run_domain_verifier(
         return verify_security_sast_candidate(code, unit_tests=unit_tests, timeout_sec=timeout_sec)
     if vtype in ("structured_data_extract", "structured_extract"):
         return verify_structured_extract_candidate(code, unit_tests=unit_tests, timeout_sec=timeout_sec)
+    if vtype in ("typescript_strict", "typescript", "ts"):
+        return verify_typescript_candidate(code, unit_tests=unit_tests, timeout_sec=max(4.0, timeout_sec))
+    if vtype in ("unit_test_synth", "pytest_synth", "unit_tests"):
+        return verify_unit_test_synth_candidate(code, unit_tests=unit_tests, timeout_sec=max(3.0, timeout_sec))
+    if vtype in ("fastapi_backend", "fastapi"):
+        return verify_fastapi_backend_candidate(code, unit_tests=unit_tests, timeout_sec=max(4.0, timeout_sec))
+    if vtype in ("regex_parsing", "regex"):
+        return verify_regex_parsing_candidate(code, unit_tests=unit_tests, timeout_sec=timeout_sec)
+    if vtype in ("git_workflow_ops", "git_ops", "git"):
+        return verify_git_workflow_candidate(code, unit_tests=unit_tests, timeout_sec=timeout_sec)
+    if vtype in ("task_planner_router", "task_planner"):
+        return verify_task_planner_candidate(code, unit_tests=unit_tests, timeout_sec=timeout_sec)
+    if vtype in ("code_review_critique", "code_review"):
+        return verify_code_review_candidate(code, unit_tests=unit_tests, timeout_sec=timeout_sec)
     if vtype in ("sql_sqlite", "sql_analytics", "sql"):
         return verify_sql_candidate(code, unit_tests=unit_tests, timeout_sec=timeout_sec)
     if vtype in ("logic_qa", "logic_reasoner", "logic"):

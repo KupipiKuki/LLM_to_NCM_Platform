@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P3-start-001",
+  "kind": "phase_start",
+  "phase_id": "P3",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-10T10:36:13Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-03",
+    "EC-05",
+    "EC-06"
+  ],
+  "verification_ids": [
+    "VC-03",
+    "VC-05",
+    "VC-06"
+  ],
+  "payload": {
+    "summary": "Begin P3 Specialist generation, promotion, and P2 remediation. Pin Dataset-Harvester (ef998ce2d3fecc8a38c7456c8fe5418557f90284, release R-2026-12-05) and NCM adapter interfaces, remediate all wrapped P2 open items (OPEN-P2-P1-INBOX-COUNT-TEST, OPEN-P2-AUTO-ROUTER, and QA-P2-02/AUD-P2-01 errata), implement staged continual replay and registry lifecycle (candidate -> shadow -> accepted -> retired with atomic staging and reload rollback), pilot project_sme_qa v1.0.0 on preview_27_experts (comparing baseline unit_test_synth, retrieval-backed SME, and fresh QLoRA adapter on a disjoint 36-case blind suite plus locked incumbent non-regression and live rollback proof), and confirm P4A/P4B pilot scope.",
+    "attempt": 1,
+    "preceding_acceptance_id": "P2-acceptance-001",
+    "rework_id": null,
+    "read_paths": [
+      "ncm_platform/docs/engineering_cycle/**",
+      "ncm_platform/workflow/**",
+      "ncm_platform/config/**",
+      "ncm_platform/data_pipeline/**",
+      "ncm_platform/training/**",
+      "ncm_platform/runtime/**",
+      "ncm_platform/benchmarks/**",
+      "ncm_platform/tests/**"
+    ],
+    "write_paths": [
+      "ncm_platform/training/specialist_factory.py",
+      "ncm_platform/training/run_continual_replay.py",
+      "ncm_platform/runtime/engine/mixture_orchestrator.py",
+      "ncm_platform/runtime/engine/verifiers.py",
+      "ncm_platform/runtime/engine/loader.py",
+      "ncm_platform/runtime/server/api.py",
+      "ncm_platform/benchmarks/eval_p3_*.jsonl",
+      "ncm_platform/benchmarks/run_p3_*.py",
+      "ncm_platform/tests/test_p3_*.py",
+      "ncm_platform/tests/test_workflow_p1_controls.py",
+      "ncm_platform/workflow/evidence/P3/**"
+    ],
+    "deliverables": [
+      "Remediate all P2 open items wrapped into P3: fix OPEN-P2-P1-INBOX-COUNT-TEST (test_workflow_p1_controls.py:698 inbox-count drift), fix OPEN-P2-AUTO-ROUTER (mixture_orchestrator.py single-function deterministic routing + safe fallback when task_planner_router fails, plus dynamic valid_experts in verifiers.py) with live before/after cluster-ablation verification, and publish formal errata for QA-P2-02/AUD-P2-01 (ctx_size 36864 / parallel 2 on blind120 vs 16384 / 1 on dev24) without mutating immutable P2 evidence.",
+      "Pin Dataset-Harvester (ef998ce2d3fecc8a38c7456c8fe5418557f90284, immutable release R-2026-12-05) and NCM adapter interfaces (specialist_factory.py): implement specialist request validation, Harvester SHA256SUMS/export-gate/rights/passthrough verification, zero-leakage corpus normalization/deduplication/tokenization/mask-alignment freezing, candidate -> shadow -> accepted -> retired registry lifecycle with atomic staging and reload rollback (loader.py/api.py), and convert run_continual_replay.py to staged-only versioned directories by default (bypassing in-place resume and immediate reload).",
+      "Author a disjoint 36-case blind Project SME QA benchmark (eval_p3_sme_blind_36.jsonl, 4 families x 9 cases with executable deterministic Python oracles, including defect-injection + clean-control cases) and qualification/rollback harness (run_p3_specialist_qualification.py), plus comprehensive offline tests (test_p3_specialist_factory.py).",
+      "Execute live GPU P3 pilot for project_sme_qa v1.0.0 on preview_27_experts: compare baseline (unit_test_synth), retrieval-backed SME, and fresh QLoRA adapter trained from frozen zero-leakage Harvester R-2026-12-05 + repo-owned SME sources; verify locked incumbent non-regression (eval_v32_wave2_70.jsonl), live shadow promotion + live reload rollback back to immutable registry_v32_15b_27experts.json, live auto_router recovery, and publish sanitized P3 evidence + P4A/P4B pilot scope confirmation under ncm_platform/workflow/evidence/P3/."
+    ]
+  }
+}

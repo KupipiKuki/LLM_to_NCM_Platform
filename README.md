@@ -1,8 +1,6 @@
-# LLM-to-NCM Platform & Specialist Runtime (`main` — `v2.5.0` Compact Tier)
+# LLM-to-NCM Platform & Specialist Runtime
 
-A local, memory-constrained **Mixture of Verified Domain Specialists** powered by **Next-Concept Modeling (NCM)** and **PEFT LoRA** adapters, paired with an **LLM-to-NCM Delegation Bridge** so frontier reasoning models (or local orchestrators) can offload bounded code, SQL, math, and STEM tasks with deterministic host verification.
-
-*(For the `<= 2.50 GB` 4-bit NF4 `Qwen2.5-Coder-1.5B-Instruct` + `20`-specialist expansion, see the `2.5gb-model` branch.)*
+A local, memory-constrained **Mixture of Verified Domain Specialists** powered by **Next-Concept Modeling (NCM)** and quantized **PEFT LoRA** adapters, paired with an **LLM-to-NCM Delegation Bridge** so frontier reasoning models (or local orchestrators) can offload bounded code, SQL, DevOps, shell, math, and STEM tasks with deterministic host verification.
 
 ---
 
@@ -11,31 +9,27 @@ A local, memory-constrained **Mixture of Verified Domain Specialists** powered b
 Everything active in this repository lives inside [`ncm_platform/`](ncm_platform/README.md) and separates cleanly into two layers:
 
 1. **NCM Platform (`ncm_platform/`) — Core Model & Verification Engine**
-   - **Multi-Pool Backbone & LoRA Loader (`runtime/engine/loader.py`):** Loads a single shared backbone (`Qwen2.5-Coder-0.5B-Instruct` BF16 on `main`, optional 4-bit/8-bit NF4 quantization supported) plus **14** hot-swappable domain LoRA adapters in **`1.3791 GB` total VRAM** (`0.0985 GB` amortized/expert, `<= 1.50 GB` ceiling).
+   - **Multi-Pool Backbone & LoRA Loader (`runtime/engine/loader.py`):** Loads a single shared backbone (`Qwen2.5-Coder-0.5B-Instruct` BF16 on `main`, or `Qwen2.5-Coder-1.5B-Instruct` 4-bit NF4 on `2.5gb-model`) plus up to `20` hot-swappable domain LoRA adapters in `<= 1.76 GB` VRAM.
    - **Zero-LLM Behavioral Consensus Ensemble (`runtime/engine/ensemble_judge.py`):** Evaluates candidate functions across primary/fallback specialists with AST/type-inferred edge probes and unanimous-consensus early exit.
-   - **Deterministic Host Verifiers (`runtime/engine/verifiers.py`):** Persistent `python -I` execution sandbox, Node.js `node --check`/VM verifier, strict HTML5/`html5lib` CSS selector check, `javac`/`octave-cli`/`godot` checks (with static fallback), read-only SQLite execution (`sql_sqlite`), plus DevOps/YAML, PowerShell/Bash, Pydantic contract, and static AST SAST verifiers.
-   - **Data Curation, LoRA Training & QA/QC (`data_pipeline/`, `training/`, `qaqc/`, `benchmarks/`):** Leak-audited corpus builders, SFT + FIM LoRA trainers, Stop Gates 1–5, EvalPlus Windows runner, and Pareto frontier tracking.
+   - **Deterministic Host Verifiers (`runtime/engine/verifiers.py`):** Persistent `python -I` execution sandbox, Node.js `node --check`/VM verifier, strict HTML5/`html5lib` CSS selector check, `javac`/`octave-cli`/`godot` checks (with static fallback), read-only SQLite execution (`sql_sqlite`), `yaml.safe_load` + Dockerfile lint (`devops_config_yaml`), PowerShell/Bash safety guards (`shell_cli_ops`), Pydantic v2 contract checks, and static AST SAST checks.
+   - **Data Curation, QLoRA Training & QA/QC (`data_pipeline/`, `training/`, `qaqc/`, `benchmarks/`):** Leak-audited corpus builders, `--quantization 4bit` QLoRA trainers, Stop Gates 1–5, EvalPlus Windows runner, Tier 3 GSM8K/ARC evaluators, and Pareto frontier tracking.
 
 2. **LLM-to-NCM Bridge (inside `ncm_platform/`) — How Orchestrator LLMs Call NCM**
-   - **MCP Stdio JSON-RPC Server ([`mcp_bridge.py`](ncm_platform/runtime/server/mcp_bridge.py)):** Exposes `ncm_generate_function`, `ncm_infill_block`, `ncm_ensemble_generate`, and `ncm_list_experts` to IDE/agent clients via [`config/mcp_client_config.json`](ncm_platform/config/mcp_client_config.json).
+   - **MCP Stdio JSON-RPC Server ([`mcp_bridge.py`](ncm_platform/runtime/server/mcp_bridge.py)):** Exposes `ncm_generate_function`, `ncm_infill_block`, `ncm_ensemble_generate`, and `ncm_list_experts` to Claude/Cursor/Antigravity/IDE clients via [`config/mcp_client_config.json`](ncm_platform/config/mcp_client_config.json).
    - **FastAPI & OpenAI-Compatible REST API ([`api.py`](ncm_platform/runtime/server/api.py)):** Serves `/v1/ncm/generate`, `/v1/ncm/infill`, `/v1/ncm/ensemble`, `/v1/ncm/reload`, plus drop-in OpenAI `/v1/models`, `/v1/completions` (with `echo` + `logprobs`), and `/v1/chat/completions` on `http://127.0.0.1:8765`.
-   - **Drop-In Orchestrator Skill ([`skills/ncm_orchestrator_skill/`](ncm_platform/skills/ncm_orchestrator_skill/SKILL.md)):** Governs when an orchestrator LLM delegates vs. implements directly, plus failure escalation.
+   - **Drop-In Orchestrator Skill ([`skills/ncm_orchestrator_skill/`](ncm_platform/skills/ncm_orchestrator_skill/SKILL.md)):** Governs when a frontier LLM delegates vs. handles multi-file architecture directly, plus failure escalation.
 
 *(Historical prototypes and early `ncm_vq` experiments are excluded from tracking under `archive/`.)*
 
 ---
 
-## Verified `v2.5.0` Benchmarks (`main`, `<= 1.50 GB` Cap, Zero Test Leakage)
+## Verified Reference Benchmarks (Zero Test Leakage, Zero DB Pollution)
 
-- **Active VRAM:** **`1.3791 GB`** (`91.9%` of `1.50 GB` ceiling across **14** specialists, **`0.0985 GB`** amortized/domain)
-- **EvalPlus `HumanEval / HE+` (`164`, Ensemble):** **`59.76% / 54.27%`** (`98 / 89`)
-- **EvalPlus `MBPP / MBPP+` (`150`, Ensemble):** **`58.00% / 46.00%`** (`87 / 69`)
-- **Multi-Domain 48-Task (8 Domains):** **`100.0%`** (`48/48` router & verified pass)
-- **Expanded 100-Task (10 Domains):** **`95.0%`** (`95/100` pass, `100%` AST)
-- **SQL Analytics (`SQL-001..010`):** **`100.0%`** (`10/10` vs `4/10` base)
-- **Zero Telemetry Pollution:** Verified via `NCM_BENCHMARK_MODE=1` and `X-NCM-No-Log: 1`
-
-*(For larger `v3.1.0` `1.5B` 4-bit NF4 `20`-specialist numbers at `1.7525 GB`, switch to branch `2.5gb-model`.)*
+| Branch / Tier | Backbone & Adapters | Active VRAM | EvalPlus HE / HE+ | EvalPlus MBPP / MBPP+ | Tier 1 Multi-Domain (48 / 100 / New-60) | Tier 3 (ARC-E / ARC-C / GSM8K) |
+|---|---|---:|---:|---:|---|---|
+| **`main` (`v2.5.0`)** | `Qwen2.5-Coder-0.5B-Instruct` BF16 + **14** LoRA (`r=16`) | `1.3791 GB` | `59.76% / 54.27%` | `58.00% / 46.00%` | `100%` / `95.0%` / — | `57.0%` / `34.0%` / `32.0%` |
+| **`2.5gb-model` (`v3.0.0`)** | `Qwen2.5-Coder-1.5B-Instruct` 4-bit NF4 + **14** LoRA (`r=16` BF16) | `1.5461 GB` | `64.02% / 59.76%` | `68.67% / 58.00%` | `100%` / `98.0%` / `56.7%` | `85.0%` / `71.0%` / `48.0%` |
+| **`2.5gb-model` (`v3.1.0-ref`)** | `Qwen2.5-Coder-1.5B-Instruct` 4-bit NF4 + **20** LoRA (`r=16` BF16) | **`1.7525 GB`** (`0.0876 GB`/exp) | `62.80% / 59.76%` | `68.00% / 55.33%` | **`100%`** / `97.0%` / **`90.0%`** | **`85.0%`** / **`71.0%`** / `44.0%` |
 
 ---
 
@@ -49,10 +43,11 @@ uv venv .venv --python 3.12
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip install -e . --no-deps --no-build-isolation
 
-# Run offline unit tests (25/25 passing)
+# Run offline unit tests (35/35 passing on 2.5gb-model)
 .\.venv\Scripts\python.exe -m pytest tests/ -v
 
-# Serve the v2.5.0 14-specialist runtime locally
+# Serve the v3.1.0 20-specialist runtime locally
+$env:NCM_REGISTRY_PATH = "config/registry_v31_15b_20experts.json"
 .\.venv\Scripts\python.exe -m uvicorn runtime.server.api:app --host 127.0.0.1 --port 8765
 ```
 

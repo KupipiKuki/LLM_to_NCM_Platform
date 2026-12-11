@@ -1,0 +1,291 @@
+{
+  "schema_version": 1,
+  "phase": "P1",
+  "event_id": "P1-start-001",
+  "role": "qa_qc_lead",
+  "agent": "ncm-qaqc",
+  "model": "mistral/mistral-large-4",
+  "verdict": "PASS_WITH_FINDINGS",
+  "summary": "Independent firsthand verification of P1 at branch codex/ncm-engineering-cycle @ 776015d36b982c56eef2857558dd39af8377ebf4. Both inbox handoffs (P0/acceptance-001.json, P1/start-001.json) validate against handoff.schema.json with zero errors under both jsonschema 4.26.0 (system Python 3.14.6) and the pure-stdlib fallback (venv Python 3.12.14), and align with phase_inventory.json (P1 requires EC-01/EC-02/EC-03 with VC-01/VC-02/VC-03 and predecessor P0). The canonical LF Git blob of EngineeringCycle.sysml at 0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea recomputes to a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c (7481 bytes, LF-only) and P1/start-001.json at dc717ae3c478b53e53d29e12f1a2d32879523a9f to e6e4046b40561dd4cf872671de4ef005034168176491bf8a533cdc320efb62cd (3449 bytes, LF-only), both matching the handoff-published digests; a wrong digest is rejected (matches=false, ModelHashError on raise_on_mismatch). All eight files listed in p1_delivery_manifest.json plus the manifest itself (11463 bytes / 24eb55287de4ebd002ae44ec28ffcd1db6c2874c74c206e494986661dcfc14c6) match their published LF-blob SHA-256 exactly, with one exception: the pyproject.toml entry records the raw CRLF working-copy digest (1426 bytes / 54c413be...) instead of the canonical LF blob (1379 bytes / e72be4ca...) under core.autocrlf=true (finding QA-P1-01, low, non-blocking; content identical modulo line endings). pytest run firsthand in both environments: 21 collected / 21 passed / 0 failed / 0 errors in each, matching the manifest claims. Firsthand ledger probes confirm duplicate-replay idempotency, mutated-byte event_id reuse blocked with durable incident, successor-blocked-before-acceptance, history-rewrite/stale-head rejection, rework -> rework_id_required / attempt_not_incremented / valid attempt-2 resume, full P0..P4B lifecycle with idempotent closeout replay (project_closed blocks reopening), role-identity conflict, missing/malformed qa/audit digest denial, out-of-scope write_paths denial, and a read-only dry-run of the real branch (3 processed, 0 blocked, cursor dc717ae..., git status unchanged). SysML parse firsthand: EC-01..EC-07 <-> VC-01..VC-07 1:1 links, 7 lifecycle states, 8 transitions, 7+6 actions, 20/20 (100%) requirement-to-task-to-check coverage with a working negative control; sysmlv2tool honestly reported unavailable (sysmlv2tool_available: false).",
+  "verified_hashes": {
+    "model_blob": {
+      "rev": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea:ncm_platform/docs/engineering_cycle/EngineeringCycle.sysml",
+      "git_blob_sha1": "c5a338803e62a9a93d59f2a52a688d79f9214eb2",
+      "sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+      "bytes": 7481,
+      "lf_only": true,
+      "expected_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+      "matches": true,
+      "working_copy": {
+        "raw_sha256": "a15d48863c13e11bafe0b9e7edddd9e5d94aabdda607a0bcac127ff5d73a75ff",
+        "raw_bytes": 7665,
+        "crlf_present": true,
+        "lf_normalized_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+        "note": "core.autocrlf=true: the Windows working copy is CRLF (7665 bytes); the handoff model_sha256 pins the canonical LF Git blob (7481 bytes), which recomputes exactly"
+      }
+    },
+    "p1_start_blob": {
+      "rev": "dc717ae3c478b53e53d29e12f1a2d32879523a9f:ncm_platform/workflow/handoffs/inbox/P1/start-001.json",
+      "git_blob_sha1": "e961da891c3b3665c62fdd9110c25d875889dc89",
+      "sha256": "e6e4046b40561dd4cf872671de4ef005034168176491bf8a533cdc320efb62cd",
+      "bytes": 3449,
+      "lf_only": true,
+      "expected_sha256": "e6e4046b40561dd4cf872671de4ef005034168176491bf8a533cdc320efb62cd",
+      "matches": true,
+      "working_copy": {
+        "raw_sha256": "e6e4046b40561dd4cf872671de4ef005034168176491bf8a533cdc320efb62cd",
+        "raw_bytes": 3449,
+        "crlf_present": false
+      }
+    },
+    "manifest_files": [
+      {
+        "path": "ncm_platform/workflow/__init__.py",
+        "manifest_sha256": "978a04d2a7560962b23e72f47b82af32db1802a50625ce9162f739579f9b2501",
+        "manifest_bytes": 1140,
+        "lf_git_blob_sha256": "978a04d2a7560962b23e72f47b82af32db1802a50625ce9162f739579f9b2501",
+        "lf_git_blob_bytes": 1140,
+        "matches_lf_blob": true,
+        "raw_working_copy_sha256": "3b7b804fa1cb60ffd58d149489d0f3cae64879b11bc709f5cb0c81144605e04a",
+        "raw_working_copy_bytes": 1170,
+        "raw_crlf": true
+      },
+      {
+        "path": "ncm_platform/workflow/schema_validator.py",
+        "manifest_sha256": "0dabfdc95c479cfec51ec0778a3b24a4d52f34ddb5a52772860eab6dcd6db48e",
+        "manifest_bytes": 27336,
+        "lf_git_blob_sha256": "0dabfdc95c479cfec51ec0778a3b24a4d52f34ddb5a52772860eab6dcd6db48e",
+        "lf_git_blob_bytes": 27336,
+        "matches_lf_blob": true,
+        "raw_working_copy_sha256": "b6c4d2943f115629fb5db686f655e33d57d4dc11221b077d7d69ff61bfe93839",
+        "raw_working_copy_bytes": 28061,
+        "raw_crlf": true
+      },
+      {
+        "path": "ncm_platform/workflow/sysml_trace.py",
+        "manifest_sha256": "c426f0660ddd65dcddfb6d3df487c53ffa9e91c484ef7203da22e3062ffd71cd",
+        "manifest_bytes": 18132,
+        "lf_git_blob_sha256": "c426f0660ddd65dcddfb6d3df487c53ffa9e91c484ef7203da22e3062ffd71cd",
+        "lf_git_blob_bytes": 18132,
+        "matches_lf_blob": true,
+        "raw_working_copy_sha256": "af5b6b232c057441f1b89632ef831d58dda612e4c30e45a83b046bea65036837",
+        "raw_working_copy_bytes": 18616,
+        "raw_crlf": true
+      },
+      {
+        "path": "ncm_platform/workflow/ledger.py",
+        "manifest_sha256": "bf23f4a98a68aa41869505681e5cd98668eebafd16c3fa02e73dd68eab3a867d",
+        "manifest_bytes": 47608,
+        "lf_git_blob_sha256": "bf23f4a98a68aa41869505681e5cd98668eebafd16c3fa02e73dd68eab3a867d",
+        "lf_git_blob_bytes": 47608,
+        "matches_lf_blob": true,
+        "raw_working_copy_sha256": "b74092484cc19f1b6e69396c14143f70cf2396d991b793495b38c5e987e2788d",
+        "raw_working_copy_bytes": 48829,
+        "raw_crlf": true
+      },
+      {
+        "path": "ncm_platform/workflow/monitor.py",
+        "manifest_sha256": "4d9b49f827be877845f44c0dd14c2597f39acbd86309c37ea22f006a0436b89c",
+        "manifest_bytes": 15590,
+        "lf_git_blob_sha256": "4d9b49f827be877845f44c0dd14c2597f39acbd86309c37ea22f006a0436b89c",
+        "lf_git_blob_bytes": 15590,
+        "matches_lf_blob": true,
+        "raw_working_copy_sha256": "4c156cfd5c5596dce0390093ca4bd314abc8ff4c58c1d5ca2688ae3133558579",
+        "raw_working_copy_bytes": 16010,
+        "raw_crlf": true
+      },
+      {
+        "path": "ncm_platform/tests/test_workflow_p1_controls.py",
+        "manifest_sha256": "58c238e516188d9e433f22f32b5ffdc32981132e675abd0578531aeba189193e",
+        "manifest_bytes": 32562,
+        "lf_git_blob_sha256": "58c238e516188d9e433f22f32b5ffdc32981132e675abd0578531aeba189193e",
+        "lf_git_blob_bytes": 32562,
+        "matches_lf_blob": true,
+        "raw_working_copy_sha256": "14f4ac92d6dcaabf85ecadfa5d21527b34610997ebfdf55d4dfe937da8204f24",
+        "raw_working_copy_bytes": 33422,
+        "raw_crlf": true
+      },
+      {
+        "path": "ncm_platform/pyproject.toml",
+        "manifest_sha256": "54c413be3c7b25a9486c9ee99f904f3566a79aafdaf1d68d44d4357d259878ae",
+        "manifest_bytes": 1426,
+        "lf_git_blob_sha256": "e72be4ca0afc30c5b261c45136662aea549cf1e15595f9dcaf6fe8a25f24bf09",
+        "lf_git_blob_bytes": 1379,
+        "matches_lf_blob": false,
+        "matches_raw_working_copy": true,
+        "raw_working_copy_sha256": "54c413be3c7b25a9486c9ee99f904f3566a79aafdaf1d68d44d4357d259878ae",
+        "raw_working_copy_bytes": 1426,
+        "raw_crlf": true,
+        "note": "see finding QA-P1-01: manifest records the CRLF working-copy digest, not the canonical LF blob digest; LF-normalized working copy sha256 equals the LF blob sha256 (content identical modulo line endings)"
+      },
+      {
+        "path": "ncm_platform/workflow/evidence/P1/acknowledgment.json",
+        "manifest_sha256": "f589e4c07d5b01a7b62c424449ba71d939f36e2b3b26cd6b4839223094130290",
+        "manifest_bytes": 3608,
+        "lf_git_blob_sha256": "f589e4c07d5b01a7b62c424449ba71d939f36e2b3b26cd6b4839223094130290",
+        "lf_git_blob_bytes": 3608,
+        "matches_lf_blob": true,
+        "raw_working_copy_sha256": "9e574ae3682344834445b97ad4d98c6fdd822b449d94c1abce3fddfeda7853ef",
+        "raw_working_copy_bytes": 3706,
+        "raw_crlf": true
+      }
+    ],
+    "manifest_self": {
+      "path": "ncm_platform/workflow/evidence/P1/p1_delivery_manifest.json",
+      "expected_sha256": "24eb55287de4ebd002ae44ec28ffcd1db6c2874c74c206e494986661dcfc14c6",
+      "expected_bytes": 11463,
+      "lf_git_blob_sha256": "24eb55287de4ebd002ae44ec28ffcd1db6c2874c74c206e494986661dcfc14c6",
+      "lf_git_blob_bytes": 11463,
+      "git_blob_sha1": "9b0b0b1755444e07b7fa48d249485768f9932da7",
+      "matches": true,
+      "raw_working_copy_sha256": "6d18208f3f7594c49c5ba4793cf6cfbd6cd85589f708ec18e10740c2fe7b0706",
+      "raw_working_copy_bytes": 11857,
+      "raw_crlf": true
+    },
+    "evidence_readme": {
+      "path": "ncm_platform/workflow/evidence/P1/README.md",
+      "lf_git_blob_sha256": "c99f6b35c754286ad9f6b6767eaf4df754c708c7f499ff88a443cb33260b51aa",
+      "lf_git_blob_bytes": 3652,
+      "raw_working_copy_sha256": "02481d9a8745cd5e655ab435dc5adfe8c23270a12edefade37b2f80b6fb899f9",
+      "raw_working_copy_bytes": 3717,
+      "raw_crlf": true
+    },
+    "crlf_nuance": "core.autocrlf=true: raw working copies of the P1 text files are CRLF and their raw SHA-256 differs from the canonical LF Git blob digests; the manifest (and README table) publish LF-blob digests, which all recompute exactly at HEAD 776015d except the pyproject.toml entry noted in QA-P1-01"
+  },
+  "verification_results": {
+    "EC-01/VC-01": {
+      "status": "PASS",
+      "checks": [
+        "Real EngineeringCycle.sysml parsed firsthand with workflow.sysml_trace: package EngineeringCycle; part defs Architect/WorkflowAuditor/PreparationGroup/ImplementationGroup/ProjectSmeGroup/SpecialistFactory/RepoEventMonitor/EvidenceStore/EngineeringSystem; item defs PhaseBaseline/PhaseHandoff/EvidenceBundle/SpecialistCandidate; 7 attribute defs; ProjectLifecycle with 7 states, initial start->waitingForStart, and 8 transitions (receiveStart, receiveNextStart, beginPhase, requestReview, requestRework, resumePhase, acceptPhase, closeProject) each with source/accept/target; PhaseDelivery 7 actions and SpecialistLifecycle 6 actions with ordered first/then chains",
+        "requirements EC-01..EC-07 and verification defs VC-01..VC-07 extracted with exact 1:1 objective links VC-i -> EC-i; validate_trace returns no errors",
+        "100% requirement-to-task-to-check coverage on phase_inventory.json plus the harness fixture: 20/20 required pairs covered (coverage_pct 100.0, all six phase reports ok); negative control removing the VC-03 task drops coverage to 75.0% and flags EC-03->VC-03, proving the check is not vacuous",
+        "phase_inventory.json validates cleanly (canonical prefix order P0..P4B, predecessor chain, final_phase P4B); P1/start-001.json and P0/acceptance-001.json align with their phase requirement/check sets and predecessor via validate_event_inventory_alignment (zero errors)",
+        "canonical LF Git blob model_sha256 at baseline 0b5ebf3e recomputed firsthand: a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c over 7481 LF-only bytes, matches=true via verify_model_sha256; a 'f'*64 digest returns matches=false and raises ModelHashError with raise_on_mismatch=true",
+        "schema validator parity firsthand: the 3 real inbox events pass with zero errors under stdlib and under jsonschema 4.26.0; 11/11 mutations (missing event_id, bad schema_version/kind, extra top-level and payload properties, bad digest, duplicate VC ids, bad date-time, attempt 0, EC-09, short git sha) are rejected by both engines on system Python and by the stdlib fallback on the venv Python 3.12.14 without jsonschema; results identical across interpreters",
+        "path traversal rejected firsthand: 7/7 unsafe inputs (POSIX absolute, Windows drive, '..' components, '~' home, UNC '//', NUL byte) raise PathScopeError; backslash separators normalize to forward slashes",
+        "sysmlv2tool honestly disclosed as absent: run_optional_sysmlv2tool returns sysmlv2tool_available=false, invoked=false with an explicit 'not installed' note; where.exe sysmlv2tool exits 1; no OMG tool run is claimed"
+      ],
+      "tests": [
+        "test_vc01_sysml_parse_completeness",
+        "test_vc01_requirement_task_check_coverage_is_100_percent",
+        "test_vc01_coverage_detects_missing_task",
+        "test_vc01_inventory_alignment_and_predecessor_chain",
+        "test_vc01_model_sha256_match_and_mismatch",
+        "test_vc01_schema_validator_parity",
+        "test_vc01_path_traversal_rejection",
+        "test_vc01_sysmlv2tool_unavailability_is_honest"
+      ]
+    },
+    "EC-02/VC-02": {
+      "status": "PASS",
+      "checks": [
+        "duplicate replay of (event_id, content_sha256) returns the byte-identical original receipt (firsthand ledger probe and test_vc02_duplicate_delivery_returns_original_receipt); re-running the monitor after cursor advance observes no new commits",
+        "reused event_id with mutated bytes is blocked with reason event_id_reuse_content_mismatch and a durable incident is written; the original accepted receipt still governs state",
+        "multi-commit push processed in topological order; cursor reconciliation/restart recovery: after processing, cursor_after equals the last inbox commit and a restart replays from the durable cursor (receipts empty, cursor_before == prior head); P1-start-001 resumes after P0-acceptance-001",
+        "history rewrite (reset --hard below the cursor with divergent events) rejected with error history_rewrite, cursor pinned, incident durable; stale head (branch moved behind cursor) rejected with stale_head + incident",
+        "successor phase start before predecessor acceptance blocked: firsthand fresh-ledger probe returned blocked / predecessor_acceptance_missing",
+        "phase_rework sets phase_status rework_required; resume with attempt=2 but no rework_id -> blocked rework_id_required; resume with rework_id but attempt=1 -> blocked attempt_not_incremented; valid resume attempt=2 + rework_id -> accepted with attempt 2, phase executing",
+        "full lifecycle P0..P4B plus project_complete -> receipt status closed, terminal_state closed, ledger is_closed; replayed closeout returns the identical receipt and does not reopen; a new phase start after closeout is blocked with project_closed while the ledger stays closed",
+        "read-only dry-run against the real codex/ncm-engineering-cycle (ledger in a temp dir outside the repo): processed=3 (P0-start-001, P0-acceptance-001, P1-start-001 all accepted with model_sha256_verified=true), blocked=0, incidents=0, cursor_after=dc717ae3c478b53e53d29e12f1a2d32879523a9f, sysmlv2tool_available=false, and git status --porcelain identical before and after"
+      ],
+      "tests": [
+        "test_vc02_p0_bootstrap_start_receipt",
+        "test_vc02_duplicate_delivery_returns_original_receipt",
+        "test_vc02_reused_event_id_mutated_bytes_blocked_with_incident",
+        "test_vc02_multicommit_push_and_restart_recovery",
+        "test_vc02_history_rewrite_rejected",
+        "test_vc02_stale_head_rejected",
+        "test_vc02_successor_phase_blocked_before_acceptance",
+        "test_vc02_rework_resume_guards",
+        "test_vc02_full_lifecycle_and_idempotent_closeout",
+        "test_vc02_readonly_dry_run_against_real_repository"
+      ]
+    },
+    "EC-03/VC-03": {
+      "status": "PASS",
+      "checks": [
+        "conflicting role identity (delivery/qa/audit/architect all = same-bot) -> blocked role_isolation_violation with 'not distinct' violation + durable incident; duplicate qa/audit identity also denied; architect identity must match issued_by",
+        "missing/empty qa_evidence_sha256 and 63-character audit_evidence_sha256 -> blocked role_isolation_violation (firsthand probes); a QA report with status FAIL and blocking findings is also denied",
+        "out-of-scope write_paths (ncm_platform/runtime/server/api.py against allowed workflow scope) -> blocked write_scope_violation with the violation list and no phase activated; a '..' traversal write path -> blocked invalid_paths; an in-scope glob (ncm_platform/workflow/evidence/P0/**) is accepted"
+      ],
+      "tests": [
+        "test_vc03_conflicting_role_identity_denied",
+        "test_vc03_missing_or_mismatched_evidence_digest_denied",
+        "test_vc03_out_of_scope_write_paths_denied"
+      ]
+    }
+  },
+  "findings": [
+    {
+      "id": "QA-P1-01",
+      "severity": "low",
+      "status": "open",
+      "description": "p1_delivery_manifest.json (and the README.md file table) record ncm_platform/pyproject.toml as 1426 bytes / 54c413be3c7b25a9486c9ee99f904f3566a79aafdaf1d68d44d4357d259878ae, which is the raw CRLF working-copy digest under core.autocrlf=true, not the canonical LF Git blob digest at HEAD 776015d (1379 bytes / e72be4ca0afc30c5b261c45136662aea549cf1e15595f9dcaf6fe8a25f24bf09). All other seven manifest entries and the manifest self-hash match the canonical LF blob exactly. The LF-normalized working copy hashes to the committed blob digest, so the file content is unchanged; only the hash basis of this single entry is inconsistent with the rest of the manifest.",
+      "evidence": "git cat-file blob HEAD:ncm_platform/pyproject.toml -> 1379 bytes, sha256 e72be4ca0afc30c5b261c45136662aea549cf1e15595f9dcaf6fe8a25f24bf09; working copy raw 1426 bytes with CRLF, sha256 54c413be3c7b25a9486c9ee99f904f3566a79aafdaf1d68d44d4357d259878ae (equals the manifest value); LF-normalized working copy sha256 equals the LF blob sha256; git config core.autocrlf = true; delivery branch codex/ncm-p1-delivery == 776015d36b982c56eef2857558dd39af8377ebf4"
+    },
+    {
+      "id": "QA-P1-02",
+      "severity": "info",
+      "status": "closed",
+      "description": "CRLF-vs-LF nuance confirmed under core.autocrlf=true: raw Windows working copies of all P1 text files (including EngineeringCycle.sysml at 7665 bytes CRLF vs the 7481-byte LF baseline blob) hash differently from the canonical LF Git blobs; the manifest and README consistently publish LF-blob digests, which all recompute exactly (except the pyproject.toml entry tracked as QA-P1-01). The handoff model_sha256 therefore correctly pins the canonical LF blob, and the acknowledgment note ('the Windows worktree copy has CRLF and is not hashed') is accurate.",
+      "evidence": "recomputed raw/LF/blob digests in verified_hashes; git config core.autocrlf = true; model working copy LF-normalized sha256 = a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c = baseline blob sha256"
+    }
+  ],
+  "blocking_findings": [],
+  "open_findings": ["QA-P1-01"],
+  "write_scope_compliance": true,
+  "handoff_validation": {
+    "P0/acceptance-001.json": {
+      "stdlib_errors": [],
+      "jsonschema_errors": [],
+      "inventory_alignment_errors": [],
+      "path_normalization_errors": []
+    },
+    "P1/start-001.json": {
+      "stdlib_errors": [],
+      "jsonschema_errors": [],
+      "inventory_alignment_errors": [],
+      "path_normalization_errors": []
+    },
+    "phase_inventory_errors": [],
+    "negative_controls": "11/11 mutations of P1/start-001.json rejected by the stdlib validator and by jsonschema 4.26.0 (system Python 3.14.6), and 11/11 by the stdlib fallback under venv Python 3.12.14 (no jsonschema); accept/reject verdicts identical across both interpreters"
+  },
+  "pytest_runs": {
+    "system_python": {
+      "interpreter": "C:/Users/jmc53/AppData/Local/Python/pythoncore-3.14-64/python.exe",
+      "python_version": "3.14.6",
+      "pytest_version": "9.2.0",
+      "jsonschema_available": true,
+      "jsonschema_version": "4.26.0",
+      "command": "python -m pytest ncm_platform/tests/test_workflow_p1_controls.py -v",
+      "collected": 21,
+      "passed": 21,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 15.48
+    },
+    "venv_python": {
+      "interpreter": "c:/Git/LLM_to_NCM_Platform-worktrees/2.5gb-model/ncm_platform/.venv/Scripts/python.exe",
+      "python_version": "3.12.14",
+      "pytest_version": "9.2.0",
+      "jsonschema_available": false,
+      "fallback": "pure-stdlib validator",
+      "command": ".venv/Scripts/python.exe -m pytest ncm_platform/tests/test_workflow_p1_controls.py -v",
+      "collected": 21,
+      "passed": 21,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_seconds": 15.0
+    },
+    "manifest_claims_match": true
+  },
+  "environments": {
+    "repo": "C:/Git/LLM_to_NCM_Platform",
+    "branch": "codex/ncm-engineering-cycle",
+    "head": "776015d36b982c56eef2857558dd39af8377ebf4",
+    "core_autocrlf": "true",
+    "sysmlv2tool_available": false
+  }
+}

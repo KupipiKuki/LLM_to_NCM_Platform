@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "phase": "P3",
+  "event_id": "P3-start-001",
+  "role": "workflow_sysml_auditor",
+  "agent": "ncm-auditor",
+  "model": "alibaba-token-plan/qwen3.8-flash",
+  "verdict": "PASS_WITH_FINDINGS",
+  "summary": "P3 delivery (commit 417a2ee1604125443e6197428cbc382dded66b72, parented on d111bd6 P3-start-001) is fully conformant to the P3-start-001 handoff. All 15 delivered files match declared write_paths; zero edits to handoffs/inbox, docs/engineering_cycle, P0/P1/P2 evidence, or the frozen registry (f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac confirmed). All 14 LF-blob hashes in p3_qualification_manifest.json recomputed from git show HEAD and match, incl. byte lengths; the manifest self-excludes and the only working-tree change is the untracked independent ncm-qaqc qa_report.json inside write_paths. P2-acceptance-001 -> P3-start-001 sequencing, schema validation (jsonschema 4.26.0, Draft 2020-12, 0 errors) and phase_inventory P3 EC-03/05/06 + VC-03/05/06 are consistent; EngineeringCycle.sysml pinned at a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c (7481 B, == model_sha256 in both handoffs, acknowledgment and manifest). Strict 4-role separation holds; no premature P3 acceptance/rework or P4A events exist. Wrapped P2 remediations (OPEN-P2-P1-INBOX-COUNT-TEST, OPEN-P2-AUTO-ROUTER) are resolved and QA-P2-02/AUD-P2-01 are closed via non-destructive errata with p2_evidence_mutation.modified=false, corroborated by git diff showing no P2 evidence touches. Retention decision (evidence_based_retention, 6/9 LoRA gates) and OPEN-P0-CONTAINMENT / OPEN-P2-SUPERVISED-ARCHITECT / OPEN-P3-SME-PILOT-RETENTION and p4_pilot_scope_proposal are disclosed honestly. Verdict: pass for Architect acceptance review with 3 non-blocking findings.",
+  "git_scope_audit": {
+    "baseline_sha": "d111bd6ef683804274ed5547ff62c3eeb8ce810b",
+    "delivery_sha": "417a2ee1604125443e6197428cbc382dded66b72",
+    "changed_files": 15,
+    "files_outside_write_paths": [],
+    "write_path_conformance": "All 15 files map 1:1 to P3-start-001 payload.write_paths (exact files, eval_p3_*.jsonl, run_p3_*.py, test_p3_*.py, test_workflow_p1_controls.py, evidence/P3/**).",
+    "protected_paths_touched": [],
+    "registry_v32_15b_27experts_sha256_lf": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+    "registry_match": true,
+    "git_status_short": "?? ncm_platform/workflow/evidence/P3/qa_report.json (only; independent ncm-qaqc output inside evidence/P3/** write_path; not a delivery-file tampering vector because manifest self-excludes it and all 14 hashed blobs recomputed clean)",
+    "manifest_recompute": "14/14 sha256-over-LF-blob entries (git show HEAD:<path>, CRLF->LF) match path, sha256 and bytes; files_excluded_from_self_hash=[p3_qualification_manifest.json].",
+    "p2_evidence_immutability": "git diff shows zero changes under ncm_platform/workflow/evidence/P2/ in d111bd6..417a2ee; corroborates p2_evidence_mutation.modified=false."
+  },
+  "sysml_traceability": {
+    "engineering_cycle_sysml": {
+      "sha256_lf": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+      "bytes": 7481,
+      "equals_model_sha256_in_P2_acceptance_P3_start_ack_manifest": true
+    },
+    "handoff_schema_validation": {
+      "tool": "jsonschema 4.26.0 (Draft 2020-12)",
+      "P2/acceptance-001.json": "valid (0 errors)",
+      "P3/start-001.json": "valid (0 errors)",
+      "P2_acceptance_lf_blob": "ce774a899402fafb21462f55ea5905b63d1d132d3b908c4b5254e6d65bc84de5",
+      "P3_start_lf_blob": "166dc17e8183f0175812deaecb9bcd559bd8cfdf9554ed1a0884974d45b49685",
+      "sequencing": "e76c96c (P2-acceptance-001) and d111bd6 (P3-start-001) are both ancestors of HEAD; P3 start payload.preceding_acceptance_id=P2-acceptance-001."
+    },
+    "phase_inventory_P3": {
+      "requirements": [
+        "EC-03",
+        "EC-05",
+        "EC-06"
+      ],
+      "checks": [
+        "VC-03",
+        "VC-05",
+        "VC-06"
+      ],
+      "gate": "Qualified specialist candidate or evidence-based retention, with verified rollback.",
+      "match_start_001": true
+    },
+    "requirements_in_sysml": {
+      "EC-03": "requirement <'EC-03'> IndependentReview",
+      "EC-05": "requirement <'EC-05'> SpecialistProvenance",
+      "EC-06": "requirement <'EC-06'> SpecialistPromotion"
+    },
+    "verifications_in_sysml": {
+      "VC-03": "verification def <'VC-03'> CheckSeparation -> verify IndependentReview (EC-03)",
+      "VC-05": "verification def <'VC-05'> CheckCorpusAndAdapterLineage -> verify SpecialistProvenance (EC-05)",
+      "VC-06": "verification def <'VC-06'> CheckPromotionAndRollback -> verify SpecialistPromotion (EC-06)"
+    },
+    "implementation_plan_linkage": "implementation_plan.md section 'P3 Specialist generation and promotion' (pin Harvester/adapter interfaces, corpus promotion, shadow/replay/rollback, one project-SME pilot; evidence: reproducible manifests, leakage/rights, quality delta, non-regression, rollback proof) matches deliverables and P3 evidence; EC/VC IDs are carried by EngineeringCycle.sysml + phase_inventory.json rather than inline in the plan (see AUD-P3-02)."
+  },
+  "role_separation_audit": {
+    "handoff_issuer": "Architect (issued_by=Architect on all inbox events; delivery never authored acceptance/rework)",
+    "ncm-delivery": "alibaba-token-plan/deepseek-v4.1-flash (acknowledgment.json role=delivery; README.md concurs); role_boundaries explicitly disclaims authoring qa/audit reports, acceptance, rework and inbox writes",
+    "ncm-qaqc": "mistral/mistral-large-4 (qa_report.json agent/model fields)",
+    "ncm-auditor": "alibaba-token-plan/qwen3.8-flash (this session; consistent with P0-P2 audit_report.json role/model fields)",
+    "premature_events": [],
+    "p3_acceptance_rework_or_P4A_found": false,
+    "inbox_inventory": "P0/P1/P2 start+acceptance and P3 start only (7 events); no P4 handoffs exist"
+  },
+  "findings": [
+    {
+      "id": "AUD-P3-01",
+      "severity": "info",
+      "status": "resolved_verified",
+      "finding": "Scope, immutability and evidence integrity confirmed: 15/15 delivery files inside write_paths; zero protected-path edits; registry hash f2829a9c... matches; 14/14 manifest LF blob hashes and byte lengths recomputed clean; git status shows only the independent untracked qa_report.json."
+    },
+    {
+      "id": "AUD-P3-02",
+      "severity": "low",
+      "status": "open_non_blocking",
+      "finding": "implementation_plan.md carries no inline EC-*/VC-* identifiers; SysML->plan traceability is mediated by phase_inventory.json P3 entry and the plan's 'P3 Specialist generation and promotion' section. Consistent with prior phases; recommend adding ID annotations to the plan at closeout."
+    },
+    {
+      "id": "AUD-P3-03",
+      "severity": "info",
+      "status": "resolved_verified",
+      "finding": "Wrapped P2 remediations honestly closed: OPEN-P2-P1-INBOX-COUNT-TEST and OPEN-P2-AUTO-ROUTER status=resolved; QA-P2-02/AUD-P2-01 status=resolved_by_errata in p3_remediation_and_errata.json; P2 evidence byte-for-byte intact per git diff."
+    },
+    {
+      "id": "AUD-P3-04",
+      "severity": "info",
+      "status": "open_non_blocking",
+      "finding": "Disclosures complete: evidence_based_retention verdict (6/9 LoRA gates; retrieval-backed SME also failed domain gates; candidate retired, immutable 27-expert registry retained; rollback_verified=true), sysmlv2tool_available=false, OPEN-P0-CONTAINMENT, OPEN-P2-SUPERVISED-ARCHITECT, OPEN-P3-SME-PILOT-RETENTION and p4_pilot_scope_proposal all present in P3 evidence."
+    }
+  ],
+  "blocking_findings": [],
+  "open_findings": [
+    "AUD-P3-02",
+    "AUD-P3-04"
+  ],
+  "write_scope_compliance": {
+    "auditor_writes": [
+      "ncm_platform/workflow/evidence/P3/audit_report.json (this file only)"
+    ],
+    "method": "Read-only git/Python inspection piped via stdin with PYTHONDONTWRITEBYTECODE=1; zero temporary files or caches created.",
+    "compliant": true
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "phase": "P0",
+  "event_id": "P0-start-001",
+  "role": "workflow_sysml_auditor",
+  "agent": "ncm-auditor",
+  "model": "alibaba-token-plan/qwen3.8-flash",
+  "verdict": "PASS_WITH_FINDINGS",
+  "summary": "Independent workflow/SysML audit of the P0 evidence packet for P0-start-001 (baseline 0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea, branch codex/ncm-engineering-cycle @ ae0378e, working tree clean except untracked qa_report.json). Firsthand git diff ca2a7ef..ae0378e shows exactly five files added, all under ncm_platform/workflow/evidence/P0/ (README.md, acknowledgment.json, benchmark_intake_manifest.json, measurement_inventory_and_findings.json, stress_mismatch_characterization.json), strictly within the start-001 write_paths; the only untracked change is qa_report.json in the same directory, produced by the independent ncm-qaqc role. Zero edits to inbox/ or docs/engineering_cycle/**. start-001.json conforms to handoff.schema.json (phase_start branch: all 11 required top-level fields, correct patterns, payload with exactly the seven required keys under additionalProperties:false) and its EC-01/EC-02/EC-04 and VC-01/VC-02/VC-04 match phase_inventory.json P0 exactly. model_sha256 was recomputed directly from the LF Git blob of EngineeringCycle.sysml at the baseline commit (7481 bytes -> a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c, exact match to start-001.json and acknowledgment.json) and the committed start-001.json blob at dc284dbf hashes to bb7a957b8d304e931ccad0c0c9dc2b800ece7a60a5a7f17a48178b42d6848b40, exact match to acknowledgment.json event_blob_sha256. All four packet checksums claimed in measurement_inventory_and_findings.json and README.md recompute exactly, and spot-recomputed hashes of the protected raw benchmark artifacts in the 2.5gb-model worktree (gate3 comparison f24274fb..., stress report 1f273f9b..., blinded DAG a6877bb2...) and the registry_sha256 16-hex prefix c5c1ab8c06465608 all match; the raw result files are confirmed gitignored. All referenced commits/branches/tags resolve (2.5gb-model tip b7d2aa8 with claimed closeout 93ec5fa verified as ancestor, main 6bf81bc, tag v3.2.1-ref -> 336e8c6 -> 58d99ce, b937bab, b64aef5, dc284db, ca2a7ef, 4adfcd5, e9f0c34, 0e6653c). EC-01/VC-01, EC-02/VC-02 and EC-04/VC-04 were verified in EngineeringCycle.sysml (lines 126-171: VC-01 CheckTrace verify BaselineTrace, VC-02 CheckEvents verify HandoffLifecycle, VC-04 CheckBlindBenchmarks verify ArchitectQualification) and are traced to concrete evidence paths in measurement_inventory_and_findings.json. Role separation holds: delivery evidence issued under run p0-intake-20261209T030919Z, independent QA/QC by ncm-qaqc on mistral/mistral-large-4 (PASS_WITH_FINDINGS, no blocking findings), this audit by ncm-auditor on alibaba-token-plan/qwen3.8-flash; EC-03 is correctly out of P0 scope per phase_inventory.json. No phase_acceptance or phase_rework event exists anywhere under ncm_platform/workflow/handoffs/inbox/ (only start-001.json), so no premature closure occurred. Open items OPEN-P0-VC02, OPEN-P0-SIGNOFF, OPEN-P0-CONTAINMENT and OPEN-P2-BLIND-EVAL are honestly and accurately disclosed; VC-02 external workflow bot receipt remains pending, which per handoff_protocol.md leaves the start pending for Architect acceptance until durable. No blocking findings; P0 evidence is audit-credible.",
+  "git_scope_audit": {
+    "command": "git diff --name-only ca2a7ef..ae0378e",
+    "diff_files": [
+      "ncm_platform/workflow/evidence/P0/README.md",
+      "ncm_platform/workflow/evidence/P0/acknowledgment.json",
+      "ncm_platform/workflow/evidence/P0/benchmark_intake_manifest.json",
+      "ncm_platform/workflow/evidence/P0/measurement_inventory_and_findings.json",
+      "ncm_platform/workflow/evidence/P0/stress_mismatch_characterization.json"
+    ],
+    "diff_change_status": "all five entries are additions (A) per git diff --name-status; no modifications or deletions of any other path",
+    "command_2": "git status --short",
+    "status_output": "?? ncm_platform/workflow/evidence/P0/qa_report.json",
+    "untracked_note": "qa_report.json is the independent ncm-qaqc (mistral/mistral-large-4) report inside the same write_paths glob; it is not yet committed to Git.",
+    "write_paths": ["ncm_platform/workflow/evidence/P0/**"],
+    "edits_to_inbox": 0,
+    "edits_to_docs_engineering_cycle": 0,
+    "write_scope_compliant": true
+  },
+  "sysml_traceability": {
+    "model_sha256_claimed": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+    "model_sha256_recomputed_lf_blob": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+    "model_blob_bytes": 7481,
+    "model_blob_source": "git cat-file blob 0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea:ncm_platform/docs/engineering_cycle/EngineeringCycle.sysml",
+    "model_sha256_match": true,
+    "event_blob_sha256_claimed": "bb7a957b8d304e931ccad0c0c9dc2b800ece7a60a5a7f17a48178b42d6848b40",
+    "event_blob_sha256_recomputed": "bb7a957b8d304e931ccad0c0c9dc2b800ece7a60a5a7f17a48178b42d6848b40",
+    "event_blob_source": "git cat-file blob dc284dbf3aed7b71cd4d9d77f14d15cf6e0af007:ncm_platform/workflow/handoffs/inbox/P0/start-001.json (1904 bytes LF)",
+    "event_blob_match": true,
+    "packet_checksums_recomputed": {
+      "acknowledgment.json": "5bdf80121c351eb20392ddecbfa7117eca2f8e1ceb2b9259d013e46c90433680 (1482 bytes, claimed match)",
+      "benchmark_intake_manifest.json": "870e5b72c474f744f9c2b92781589f22f0beac82cce7485a4c8a85bf8ed1ace4 (10073 bytes, claimed match)",
+      "stress_mismatch_characterization.json": "632d788585cdd7b528f923c6ba814b1f24c1edc87378210cd9b90d152c0e684f (4353 bytes, claimed match)",
+      "measurement_inventory_and_findings.json": "17551714489e4498a9e29e17ac4aebe2f71a0835bc0ded5d0f806698e9278304 (4772 bytes, claimed match)",
+      "README.md": "048082675edc7e1a0d23431fc1ee3578f772e3584bd31209c69053f675467429 (2461 bytes, matches QA recomputation)"
+    },
+    "raw_evidence_spot_checks": {
+      "v321_gate3_matched_comparison.json": "f24274fb44b2a81821dbb9821f335fe65a79093b85fe7a301c11f9f863260fdc (336975 bytes, recomputed match from 2.5gb-model worktree)",
+      "v321_concurrent_stress_report.json": "1f273f9b9101b0e6dc311c27e19933588f2d4f74efe7060fc5f2d7e7e142d4d1 (2402 bytes, recomputed match; confirmed gitignored via git check-ignore exit 0)",
+      "v321_blinded_dag_eval.json": "a6877bb2bb12669164b8cfbf30414eb956151a57b767957d6829875db142f60b (16434 bytes, recomputed match)",
+      "registry_sha256_prefix": "c5c1ab8c06465608 recomputed as exact 16-hex prefix of ncm_platform/config/registry_v32_15b_27experts.json"
+    },
+    "requirement_verification_links": {
+      "EC-01/VC-01": "EngineeringCycle.sysml: requirement <'EC-01'> BaselineTrace (line 126) and verification def <'VC-01'> CheckTrace { objective { verify BaselineTrace; } } (line 156); traced in measurement_inventory_and_findings.json to phase_inventory.json, EngineeringCycle.sysml and benchmark_intake_manifest.json. Consistent with handoff_protocol.md 'P0 requirement scope and evidence index'.",
+      "EC-02/VC-02": "requirement <'EC-02'> HandoffLifecycle (line 130) and verification def <'VC-02'> CheckEvents { verify HandoffLifecycle; } (line 160); acknowledgment.json binds event_id, event commit dc284db, blob hash (cryptographically verified), baseline, model digest, attempt 1 and run_id. Consistent with 'P0 initial start receipt'. External bot receipt pending, honestly recorded as accepted_local_intake_pending_external_workflow_receipt.",
+      "EC-04/VC-04": "requirement <'EC-04'> ArchitectQualification (line 139) and verification def <'VC-04'> CheckBlindBenchmarks { verify ArchitectQualification; } (line 168); benchmark_intake_manifest.json and stress_mismatch_characterization.json provide per-variant status, provenance commits (all resolve), checksummed raw evidence pointers, and a verified stress response-shape defect characterization with rerun disposition. Consistent with 'P0 benchmark intake'. 120-case blind suite correctly deferred to P2."
+    }
+  },
+  "role_separation_audit": {
+    "delivery": "ncm-delivery / local-ncm-intake-runner issued the packet (run_id p0-intake-20261209T030919Z) under write_paths ncm_platform/workflow/evidence/P0/**.",
+    "qa_qc": "qa_report.json authored by ncm-qaqc on mistral/mistral-large-4, verdict PASS_WITH_FINDINGS, blocking_findings empty; separate file from delivery artifacts, satisfying handoff_protocol.md item 4 (independent QA/QC test evidence). Verified present and internally consistent with this audit's own recomputations.",
+    "workflow_auditor": "this report, authored by ncm-auditor on alibaba-token-plan/qwen3.8-flash, distinct from both delivery and QA models/agents.",
+    "architect": "no Architect action beyond publishing start-001.json at commit ca2a7ef; acceptance is correctly withheld until QA and audit receipts are durable.",
+    "ec_03_scope": "EC-03/VC-03 (IndependentReview/CheckSeparation) is not a P0 requirement per phase_inventory.json; independent review is nonetheless exercised voluntarily here, which does not violate scope.",
+    "premature_events": "none - ncm_platform/workflow/handoffs/inbox contains only P0/start-001.json; no phase_acceptance.json or phase_rework.json exists in any inbox, and no such commits exist on the branch.",
+    "duplicate_ack_check": "single acknowledgment.json bound to P0-start-001 (EC-02 'starts shall be acknowledged once'); acknowledged_at 2026-12-09T03:09:19Z matches packet generated_at values."
+  },
+  "findings": [
+    {
+      "id": "AUD-P0-01",
+      "severity": "major",
+      "status": "open",
+      "description": "VC-02 remains incomplete for Architect acceptance: no external Software Engineering Workflow bot receipt has been issued for P0-start-001 on codex/ncm-engineering-cycle. Per handoff_protocol.md, absence of a workflow acknowledgment leaves the start pending. The local intake receipt is authentic and correctly discloses the gap (honest, not a governance violation).",
+      "evidence": "acknowledgment.json acknowledged_status=accepted_local_intake_pending_external_workflow_receipt; measurement_inventory_and_findings.json OPEN-P0-VC02 (severity blocking_for_vc02); git log shows no receiver commits beyond ae0378e."
+    },
+    {
+      "id": "AUD-P0-02",
+      "severity": "major",
+      "status": "open",
+      "description": "Independent QA evidence (qa_report.json) exists only as an untracked working-tree file and is not yet committed; handoff_protocol.md requires durable evidence pinned to the candidate commit before phase_acceptance (qa_evidence_sha256). This audit report likewise becomes durable only when committed within the same write scope.",
+      "evidence": "git status --short shows '?? ncm_platform/workflow/evidence/P0/qa_report.json'; sha256 of the current file is a26194307e9b4277b194daeab69a488de9ce5b8410bcaa48e894ee4a5cff2680 (15770 bytes)."
+    },
+    {
+      "id": "AUD-P0-03",
+      "severity": "minor",
+      "status": "open",
+      "description": "Non-loopback verifier containment (isolated workers + pinned tsc --noEmit) remains open; runtime is trusted-loopback only. Not a P0 exit condition but must stay visible before shared/multi-user hosting.",
+      "evidence": "measurement_inventory_and_findings.json OPEN-P0-CONTAINMENT (blocking_before_shared_hosting); honestly disclosed in README.md next actions."
+    },
+    {
+      "id": "AUD-P0-04",
+      "severity": "observation",
+      "status": "open",
+      "description": "The 120-case blind Architect evaluation and specialist-group ablation are deferred to P2; this deferral is consistent with phase_inventory.json (P2 lists EC-04/VC-04) and is disclosed rather than glossed over.",
+      "evidence": "phase_inventory.json P2 entry; measurement_inventory_and_findings.json OPEN-P2-BLIND-EVAL (deferred_to_p2)."
+    },
+    {
+      "id": "AUD-P0-05",
+      "severity": "observation",
+      "status": "closed",
+      "description": "benchmark_intake_manifest.json records registry_sha256 and dataset_sha256s as 16-hex truncated prefixes and uses backslash repo-root-relative config paths ('config\\registry_*.json'). Verified harmless: the prefix c5c1ab8c06465608 recomputed as the exact 16-hex prefix of the full SHA-256 of ncm_platform/config/registry_v32_15b_27experts.json, and the strings mirror provenance inside the raw reports.",
+      "evidence": "Recomputed Get-FileHash of worktree registry_v32_15b_27experts.json -> prefix c5c1ab8c06465608 matches manifest."
+    },
+    {
+      "id": "AUD-P0-06",
+      "severity": "observation",
+      "status": "closed",
+      "description": "git_provenance labels '2.5gb-model' with closeout commit 93ec5fa while the local branch tip is b7d2aa8; 93ec5fa was independently verified to be an ancestor of 2.5gb-model (git merge-base --is-ancestor exit 0), and all other referenced commits, the main branch tip 6bf81bc, and tag v3.2.1-ref (tag object 336e8c6 peeling to commit 58d99ce) resolve. No integrity impact.",
+      "evidence": "git cat-file -t / rev-parse on 93ec5fa, b7d2aa8, 6bf81bc, v3.2.1-ref, b937bab, b64aef5, dc284db, ca2a7ef, 4adfcd5, e9f0c34, 0e6653c all succeed."
+    },
+    {
+      "id": "AUD-P0-07",
+      "severity": "observation",
+      "status": "closed",
+      "description": "CRLF/LF line-ending asymmetry: claimed digests for git-tracked files correspond to working-tree (CRLF) copies under core.autocrlf=true, while control hashes (model_sha256, event_blob_sha256) were verified against canonical LF Git blobs. Both were confirmed exactly in this audit; the acknowledgment discloses this explicitly. Working copy EngineeringCycle.sysml (7665 bytes, a15d4886...) differs from the LF blob only by line endings.",
+      "evidence": "Independent LF-blob recomputations: EngineeringCycle.sysml @ 0b5ebf3 -> 7481 bytes a44e403b...; start-001.json @ dc284db -> 1904 bytes bb7a957b..."
+    }
+  ],
+  "blocking_findings": [],
+  "open_findings": ["AUD-P0-01", "AUD-P0-02", "AUD-P0-03", "AUD-P0-04"],
+  "write_scope_compliance": true
+}

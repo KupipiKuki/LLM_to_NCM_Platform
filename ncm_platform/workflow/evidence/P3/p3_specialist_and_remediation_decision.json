@@ -1,0 +1,674 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P3",
+  "event_id": "P3-start-001",
+  "event_commit_sha": "d111bd6ef683804274ed5547ff62c3eeb8ce810b",
+  "event_blob_sha256": "166dc17e8183f0175812deaecb9bcd559bd8cfdf9554ed1a0884974d45b49685",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "generated_at": "2026-12-10T11:28:07Z",
+  "decision_basis": {
+    "live_result_artifacts": [
+      {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p3_specialist_qualification_live.json",
+        "sha256": "d9505d709e52b2d2875f936aa527d1ba7b0c033a0c6707d73a5656fc25ee674a",
+        "bytes": 88044,
+        "mock_mode": false,
+        "generated_at": "2026-12-10T11:23:00Z",
+        "gitignored": true
+      },
+      {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p3_auto_router_remediation_live.json",
+        "sha256": "1c4456b2dc4de9bf9ea72eb07d6151ef875e769f8f334fc76e2a3f912d24f58d",
+        "bytes": 5480,
+        "mock_mode": false,
+        "generated_at": "2026-12-10T11:23:00Z",
+        "gitignored": true
+      }
+    ],
+    "live_result_note": "Both artifacts are protected, gitignored raw results in the 2.5gb-model worktree. They are not copied into this repository; only their hashes, sizes and sanitized decision content are published.",
+    "request_validation": {
+      "valid": true,
+      "errors": []
+    }
+  },
+  "pinned_harvester": {
+    "generation_id": "R-2026-12-05",
+    "status": "PROMOTION_APPROVED",
+    "pinned_harvester_commit": "ef998ce2d3fecc8a38c7456c8fe5418557f90284",
+    "release_code_revision": "7820d11",
+    "repo_head_at_approval": "ebe8805",
+    "sha256sums_total": 30,
+    "sha256sums_verified": 30,
+    "sha256sums_mismatches": 0,
+    "zip_sha256_verified": true,
+    "category": "python",
+    "category_rows": 13422,
+    "category_views": {
+      "train": {
+        "rows": 12073,
+        "sha256": "e09d270cbf6e9f3a7c3f46657012f34b2f52b990c7d7d7ef0db2a097cda6b0dd",
+        "bytes": 11554133
+      },
+      "eval": {
+        "rows": 1349,
+        "sha256": "896a614dfc17f842fe8a285d5a2217a24e2de9069fd42772d3ba86c641eb0bf4",
+        "bytes": 1324129
+      }
+    },
+    "contributors_allowed": 35,
+    "contributors_blocked": 0,
+    "contributor_reason_counts": {
+      "POLICY_RESOLVED": 12,
+      "DECISION_ALLOW": 23
+    },
+    "contributor_license_counts": {
+      "mit": 7,
+      "missing": 21,
+      "apache-2.0": 5,
+      "other": 2
+    },
+    "passthrough_freshness_caveat": false,
+    "passthrough_disposition": "Non-passthrough freshness verified.",
+    "allowed_dataset_ids": [
+      "Arjun-G-Ravi/Python-codes",
+      "MatrixStudio/Codeforces-Python-Submissions",
+      "Nan-Do/code-search-net-python",
+      "Nan-Do/instructional_code-search-net-python",
+      "Programming-Language/codeagent-python",
+      "Ur-Origin/aliothpress-python-cms-source-code",
+      "ajibawa-2023/Python-Code-Large",
+      "ananyarn/Algorithm_and_Python_Source_Code",
+      "angie-chen55/python-github-code",
+      "bobbydeveloper2014/python-code",
+      "dipesh/python-code-ds-mini",
+      "diwank/python-code-execution-output",
+      "flytech/python-codes-25k",
+      "gonglinyuan/code_search_net_python_tokenized",
+      "graycatHCO3/CodeAlpaca-20K-Python",
+      "iamtarun/python_code_instructions_18k_alpaca",
+      "jean1/45k_python_code_chinese_instruction",
+      "jtatman/combined_coder_python",
+      "jtatman/python-code-dataset-500k",
+      "jtatman/python-github-code-instruct-filtered-5k",
+      "kejian/codesearchnet-python-linelen40-full",
+      "kejian/codesearchnet-python-pep8-full",
+      "kejian/codesearchnet-python-pep8-v1",
+      "kejian/codesearchnet-python-raw",
+      "kejian/codesearchnet-python-raw-457k",
+      "kejian/codesearchnet-python-rebalanced",
+      "quangduc1112001/python-code-DPO-fine-tune",
+      "reshinthadith/2048_has_code_filtered_base_code_review_python",
+      "reshinthadith/2048_has_code_filtered_base_code_review_python_based_on_property",
+      "ronantakizawa/python-code-instructions-japanese",
+      "semeru/Text-Code-CodeSearchNet-Python",
+      "semeru/code-text-python",
+      "tomekkorbak/python-github-code",
+      "vikp/python_code_instructions_filtered",
+      "voynow/python-repos-metadata-and-code"
+    ]
+  },
+  "frozen_corpus_manifest": {
+    "schema_version": 1,
+    "created_at": "2026-12-10T10:48:49Z",
+    "seed": 301,
+    "max_seq_len": 512,
+    "tokenizer_ref": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\coder_15b_instruct\\base\\tokenizer.json",
+    "eos_and_mask_alignment_verified": true,
+    "held_out_leakage_after_freeze": 0,
+    "train_dev_overlap": 0,
+    "counts": {
+      "train": 217,
+      "dev": 59,
+      "quarantine": 10500
+    },
+    "stats": {
+      "harvester_scanned": 12073,
+      "harvester_selected": 240,
+      "repo_sme_input": 36,
+      "repo_sme_selected": 36,
+      "quarantined_syntax": 8,
+      "quarantined_provenance": 2285,
+      "quarantined_alignment": 8207,
+      "quarantined_length": 0,
+      "duplicates_dropped": 0,
+      "leakage_dropped": 0
+    },
+    "files": {
+      "train": {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\staged_p3\\corpus\\train.jsonl",
+        "sha256": "994de795046d874b3ed20bf3b708c9f5a71b3876f8438963cbcc5c7c26b9357a",
+        "rows": 217
+      },
+      "dev": {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\staged_p3\\corpus\\dev.jsonl",
+        "sha256": "042dcdfeb7ae8f82bc11dfd3c9f8d9a8c5ac8a4842620b96209ff440c645efae",
+        "rows": 59
+      },
+      "quarantine": {
+        "path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\staged_p3\\corpus\\quarantine.jsonl",
+        "sha256": "86fe36e6c2d8251f1db76d83f5eb0407890f0a7d69477a9660df818d4cf726b1",
+        "rows": 10500
+      }
+    },
+    "source_counts": {
+      "repo_sme_approved/sme_train_no_log_delta": 1,
+      "repo_sme_approved/sme_train_clamp_score": 1,
+      "repo_sme_approved/sme_train_signs_complete": 1,
+      "repo_sme_approved/sme_train_int_guard": 1,
+      "repo_sme_approved/sme_train_dir_distinct": 1,
+      "repo_sme_approved/sme_train_keep_defined": 1,
+      "repo_sme_approved/sme_train_union_tokens": 1,
+      "repo_sme_approved/sme_train_votes_quorum": 1,
+      "repo_sme_approved/sme_train_sha_dict_match": 1,
+      "repo_sme_approved/sme_train_target_aligned": 1,
+      "repo_sme_approved/sme_train_crlf_hash": 1,
+      "repo_sme_approved/sme_train_clone_set": 1,
+      "ajibawa-2023/Python-Code-Large": 54,
+      "repo_sme_approved/sme_train_take_prefix": 1,
+      "repo_sme_approved/sme_train_staged_safe": 1,
+      "repo_sme_approved/sme_train_mem_budget": 1,
+      "repo_sme_approved/sme_train_roster_healthy": 1,
+      "repo_sme_approved/sme_train_group_match": 1,
+      "repo_sme_approved/sme_train_fsm_step": 1,
+      "repo_sme_approved/sme_train_drop_tag": 1,
+      "repo_sme_approved/sme_train_unique_sort": 1,
+      "repo_sme_approved/sme_train_no_tmp_left": 1,
+      "angie-chen55/python-github-code": 53,
+      "repo_sme_approved/sme_train_spdx_ok": 1,
+      "repo_sme_approved/sme_train_pct_ratio": 1,
+      "Ur-Origin/aliothpress-python-cms-source-code": 25,
+      "repo_sme_approved/sme_train_approx_eq": 1,
+      "repo_sme_approved/sme_train_strict_inc": 1,
+      "repo_sme_approved/sme_train_freshness_gate": 1,
+      "repo_sme_approved/sme_train_relpath_safe": 1,
+      "repo_sme_approved/sme_train_fp_bound": 1,
+      "repo_sme_approved/sme_train_parse_tag_pair": 1,
+      "repo_sme_approved/sme_train_promo_all": 1,
+      "repo_sme_approved/sme_train_tok_fit": 1,
+      "repo_sme_approved/sme_train_min_eval_floor": 1,
+      "repo_sme_approved/sme_train_disjoint_buckets": 1,
+      "repo_sme_approved/sme_train_reloaded_clean": 1,
+      "repo_sme_approved/sme_train_reg_drop_ok": 1,
+      "repo_sme_approved/sme_train_sets_disjoint": 1,
+      "tomekkorbak/python-github-code": 49,
+      "voynow/python-repos-metadata-and-code": 59
+    },
+    "rights_dispositions": {
+      "repo_owned_approved_oracle": 36,
+      "harvester_release_R-2026-12-05": 240
+    },
+    "manifest_path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\staged_p3\\corpus\\corpus_manifest.json",
+    "manifest_sha256": "50921a0a644c5afb1cf766270c2eb4ca2de05e964a768ba7032717022f949a2c"
+  },
+  "training_manifest": {
+    "expert": "project_sme_qa",
+    "adapter_version": "1.0.0",
+    "base_model": "coder_15b_instruct",
+    "quantization": "4-bit NF4 double-quantized backbone",
+    "lora_r": 16,
+    "epochs": 2,
+    "records": 217,
+    "final_loss": 0.855,
+    "wall_s": 70.79,
+    "adapter_dir": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\staged_p3\\project_sme_qa_v1",
+    "artifact_sha256": "f597dd4bf08fcde98945cb3b7f3de3962b4cd636862a09b1001dfed28fe90e16",
+    "corpus_manifest_sha256": "50921a0a644c5afb1cf766270c2eb4ca2de05e964a768ba7032717022f949a2c",
+    "run_continual_replay_defaults": {
+      "staged_only": true,
+      "live_reload_bypassed_by_default": true,
+      "opt_in_flag": "--allow-live-reload"
+    },
+    "stats_verbatim": {
+      "expert": "project_sme_qa",
+      "records": 217,
+      "final_loss": 0.855
+    }
+  },
+  "blind_project_sme_qa_36": {
+    "suite": "ncm_platform/benchmarks/eval_p3_sme_blind_36.jsonl",
+    "suite_sha256": "dc26b0b120e3c6200a8c72784b69db385a4c08d40a6e48705a245b0962b613fc",
+    "suite_bytes": 19950,
+    "total_cases": 36,
+    "families": [
+      "contract_boundary_oracle",
+      "defect_injection_detection",
+      "provenance_and_gate_audit",
+      "regression_and_rollback_checks"
+    ],
+    "cases_per_family": 9,
+    "defect_cases": 33,
+    "clean_controls": 3,
+    "stages": {
+      "baseline": {
+        "stage": "baseline_unit_test_synth",
+        "total_cases": 36,
+        "passed_cases": 7,
+        "overall_pass_pct": 19.44,
+        "family_pass_pct": {
+          "contract_boundary_oracle": 33.33,
+          "defect_injection_detection": 44.44,
+          "provenance_and_gate_audit": 0.0,
+          "regression_and_rollback_checks": 0.0
+        },
+        "raw_ast_valid_pct": 66.67,
+        "defect_total": 33,
+        "defect_caught": 4,
+        "defect_detection_recall_pct": 12.12,
+        "clean_controls_total": 3,
+        "clean_false_positives": 0,
+        "false_positive_rate_pct": 0.0,
+        "p50_latency_ms": 5917.8
+      },
+      "retrieval": {
+        "stage": "retrieval_backed_sme",
+        "total_cases": 36,
+        "passed_cases": 9,
+        "overall_pass_pct": 25.0,
+        "family_pass_pct": {
+          "contract_boundary_oracle": 22.22,
+          "defect_injection_detection": 44.44,
+          "provenance_and_gate_audit": 11.11,
+          "regression_and_rollback_checks": 22.22
+        },
+        "raw_ast_valid_pct": 36.11,
+        "defect_total": 33,
+        "defect_caught": 6,
+        "defect_detection_recall_pct": 18.18,
+        "clean_controls_total": 3,
+        "clean_false_positives": 0,
+        "false_positive_rate_pct": 0.0,
+        "p50_latency_ms": 4970.04,
+        "lift_vs_baseline_pp": 5.56
+      },
+      "lora_candidate": {
+        "stage": "lora_project_sme_qa",
+        "total_cases": 36,
+        "passed_cases": 8,
+        "overall_pass_pct": 22.22,
+        "family_pass_pct": {
+          "contract_boundary_oracle": 11.11,
+          "defect_injection_detection": 33.33,
+          "provenance_and_gate_audit": 11.11,
+          "regression_and_rollback_checks": 33.33
+        },
+        "raw_ast_valid_pct": 100.0,
+        "defect_total": 33,
+        "defect_caught": 6,
+        "defect_detection_recall_pct": 18.18,
+        "clean_controls_total": 3,
+        "clean_false_positives": 1,
+        "false_positive_rate_pct": 33.33,
+        "p50_latency_ms": 4891.32,
+        "lift_vs_baseline_pp": 2.78,
+        "lift_vs_retrieval_pp": -2.78
+      }
+    },
+    "paired_comparisons": {
+      "retrieval_vs_baseline": {
+        "lift_pp": 5.56,
+        "ci": {
+          "mean": 0.0556,
+          "ci_low": -0.1667,
+          "ci_high": 0.25,
+          "n": 36,
+          "families": [
+            "contract_boundary_oracle",
+            "defect_injection_detection",
+            "provenance_and_gate_audit",
+            "regression_and_rollback_checks"
+          ]
+        }
+      },
+      "lora_vs_baseline": {
+        "lift_pp": 2.78,
+        "ci": {
+          "mean": 0.0278,
+          "ci_low": -0.25,
+          "ci_high": 0.3056,
+          "n": 36,
+          "families": [
+            "contract_boundary_oracle",
+            "defect_injection_detection",
+            "provenance_and_gate_audit",
+            "regression_and_rollback_checks"
+          ]
+        }
+      },
+      "lora_vs_retrieval": {
+        "lift_pp": -2.78,
+        "ci": {
+          "mean": -0.0278,
+          "ci_low": -0.1944,
+          "ci_high": 0.1667,
+          "n": 36,
+          "families": [
+            "contract_boundary_oracle",
+            "defect_injection_detection",
+            "provenance_and_gate_audit",
+            "regression_and_rollback_checks"
+          ]
+        }
+      }
+    },
+    "retrieval_passes_domain_gates": false,
+    "interpretation": "The blind suite is hard and small (36 cases). Retrieval gave the largest observed lift (+5.56pp) with zero false positives but did not clear the per-domain gates. The fresh LoRA adapter lifted +2.78pp over baseline while losing 2.78pp versus retrieval and raised false positives to 33.33% on 3 clean controls; all paired confidence intervals cross zero."
+  },
+  "locked_incumbent_non_regression": {
+    "suite": "ncm_platform/benchmarks/eval_v32_wave2_70.jsonl",
+    "total": 70,
+    "baseline": {
+      "label": "baseline_27_experts",
+      "total": 70,
+      "passed": 56,
+      "pass_pct": 80.0,
+      "per_domain": {
+        "code_review_critique": {
+          "passed": 7,
+          "total": 10,
+          "pct": 70.0
+        },
+        "fastapi_backend": {
+          "passed": 8,
+          "total": 10,
+          "pct": 80.0
+        },
+        "git_workflow_ops": {
+          "passed": 9,
+          "total": 10,
+          "pct": 90.0
+        },
+        "regex_parsing": {
+          "passed": 9,
+          "total": 10,
+          "pct": 90.0
+        },
+        "task_planner_router": {
+          "passed": 8,
+          "total": 10,
+          "pct": 80.0
+        },
+        "typescript_strict": {
+          "passed": 7,
+          "total": 10,
+          "pct": 70.0
+        },
+        "unit_test_synth": {
+          "passed": 8,
+          "total": 10,
+          "pct": 80.0
+        }
+      }
+    },
+    "shadow": {
+      "label": "shadow_28_experts",
+      "total": 70,
+      "passed": 57,
+      "pass_pct": 81.43,
+      "per_domain": {
+        "code_review_critique": {
+          "passed": 7,
+          "total": 10,
+          "pct": 70.0
+        },
+        "fastapi_backend": {
+          "passed": 8,
+          "total": 10,
+          "pct": 80.0
+        },
+        "git_workflow_ops": {
+          "passed": 9,
+          "total": 10,
+          "pct": 90.0
+        },
+        "regex_parsing": {
+          "passed": 9,
+          "total": 10,
+          "pct": 90.0
+        },
+        "task_planner_router": {
+          "passed": 8,
+          "total": 10,
+          "pct": 80.0
+        },
+        "typescript_strict": {
+          "passed": 7,
+          "total": 10,
+          "pct": 70.0
+        },
+        "unit_test_synth": {
+          "passed": 9,
+          "total": 10,
+          "pct": 90.0
+        }
+      }
+    },
+    "delta_pp": 1.43,
+    "interpretation": "The 28-expert shadow did not regress the locked incumbent: +1 pass on unit_test_synth, no losses, +1.43pp overall."
+  },
+  "live_shadow_and_rollback": {
+    "live_shadow_28_experts_load": {
+      "registry_path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\staged_p3\\staged_registry_v32_28experts_shadow.json",
+      "registry_sha256": "3e8273f09810b23285a8c69bf0ea09d3c0b820e7a01b2e8b6dca769ba7dc654c",
+      "status": "ok",
+      "ready": true,
+      "runtime_version": "3.2.0",
+      "device": "cuda",
+      "loaded_experts_count": 28,
+      "loaded_experts_include_candidate": true,
+      "missing_experts": [],
+      "memory_gib": 2.0276,
+      "max_vram_gib": 2.5,
+      "within_vram_cap": true,
+      "cuda_allocated_gib": 2.6937,
+      "cuda_reserved_gib": 4.1387,
+      "cuda_peak_allocated_gib": 4.1606,
+      "cuda_peak_reserved_gib": 4.2363,
+      "gpu_nvidia_smi": {
+        "total_mib": 16303,
+        "used_mib": 6283,
+        "free_mib": 9721
+      }
+    },
+    "baseline_27_experts_load": {
+      "registry_path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\config\\registry_v32_15b_27experts.json",
+      "registry_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "status": "ok",
+      "ready": true,
+      "runtime_version": "3.2.0",
+      "loaded_experts_count": 27,
+      "missing_experts": [],
+      "memory_gib": 1.9933,
+      "within_vram_cap": true
+    },
+    "rollback": {
+      "rollback_verified": true,
+      "previous_registry_path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\config\\registry_v32_15b_27experts.json",
+      "expected_previous_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "actual_registry_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "sha256_matches": true,
+      "candidate_removed": true,
+      "loaded_experts_count": 27,
+      "memory_gib": 1.9933,
+      "reload_status": "reloaded",
+      "post_rollback_probe_ok": true,
+      "mechanism": "Atomic reload to the immutable registry via loader.reload_from_path with state restore on error; served through the registry reload endpoint in runtime/server/api.py."
+    },
+    "candidate_manifest": {
+      "schema_version": 1,
+      "adapter_id": "project_sme_qa",
+      "adapter_version": "1.0.0",
+      "state": "retired",
+      "created_at": "2026-12-10T10:50:00Z",
+      "previous_registry_path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\config\\registry_v32_15b_27experts.json",
+      "previous_registry_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "staged_registry_path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\staged_p3\\staged_registry_v32_28experts_shadow.json",
+      "staged_registry_sha256": "3e8273f09810b23285a8c69bf0ea09d3c0b820e7a01b2e8b6dca769ba7dc654c",
+      "adapter_dir": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\checkpoints\\staged_p3\\project_sme_qa_v1",
+      "artifact_sha256": "f597dd4bf08fcde98945cb3b7f3de3962b4cd636862a09b1001dfed28fe90e16",
+      "history": [
+        {
+          "state": "candidate",
+          "timestamp": "2026-12-10T10:50:00Z"
+        },
+        {
+          "state": "shadow",
+          "timestamp": "2026-12-10T11:04:20Z",
+          "reason": "Live shadow evaluation on port 8765"
+        },
+        {
+          "state": "retired",
+          "timestamp": "2026-12-10T11:23:00Z",
+          "reason": "P3 outcome: evidence_based_retention (rolled back cleanly to immutable 27-expert registry)"
+        }
+      ],
+      "metadata": {
+        "corpus_manifest_sha256": "50921a0a644c5afb1cf766270c2eb4ca2de05e964a768ba7032717022f949a2c",
+        "training_stats": {
+          "expert": "project_sme_qa",
+          "records": 217,
+          "final_loss": 0.855
+        },
+        "train_wall_s": 70.79
+      }
+    }
+  },
+  "verdict": {
+    "recommendation": "evidence_based_retention",
+    "lora_gates": {
+      "min_blind_cases_ge_30": true,
+      "min_families_ge_3": true,
+      "domain_pass_ge_85pct": false,
+      "paired_lift_vs_baseline_ge_5pp": false,
+      "false_positive_rate_le_10pct": false,
+      "incumbent_regression_le_2pp": true,
+      "shadow_vram_within_cap": true,
+      "rollback_verified": true,
+      "auto_router_remediated": true
+    },
+    "lora_gates_passed": 6,
+    "lora_gates_total": 9,
+    "retrieval_passes_domain_gates": false,
+    "incumbent_regression_pp": -1.43,
+    "retained_registry": "registry_v32_15b_27experts.json",
+    "candidate_manifest_state": "retired",
+    "interpretation": "Neither the retrieval-backed SME nor the fresh QLoRA adapter cleared the promotion gates. The adapter did not regress the incumbent, stayed within the VRAM cap and rolled back cleanly, so project_sme_qa v1.0.0 is retained as evidence for a future attempt but retired from the live registry; the immutable 27-expert registry remains active."
+  },
+  "open_items_and_disclosures": {
+    "sysmlv2tool_available": false,
+    "sysmlv2tool_note": "sysmlv2tool is not installed on this host; no OMG SysML v2 tool execution is claimed. The deterministic pure-Python trace checks remain authoritative.",
+    "open_items": [
+      {
+        "id": "OPEN-P0-CONTAINMENT",
+        "severity": "blocking_before_shared_hosting",
+        "status": "open",
+        "description": "Non-loopback verifier containment (isolated workers + pinned tsc --noEmit) remains open before any shared or multi-user hosting; the runtime remains trusted-loopback only. Carried forward from P0."
+      },
+      {
+        "id": "OPEN-P2-SUPERVISED-ARCHITECT",
+        "severity": "blocking_for_autonomous_architect",
+        "status": "open",
+        "description": "No local Architect candidate passed all 12 blind promotion gates; supervised fallback remains active with the deterministic controller retained. The blind suite must be rerun on newly held-out families after revisions. Carried forward from P2."
+      },
+      {
+        "id": "OPEN-P3-SME-PILOT-RETENTION",
+        "severity": "non_blocking_retention",
+        "status": "open",
+        "description": "project_sme_qa 1.0.0 did not qualify (6/9 gates) and was retained as evidence and retired from the shadow; the immutable registry_v32_15b_27experts.json remains active. No SME specialist is promoted in production; any future attempt needs newly held-out blind families and a cleaner false-positive profile."
+      }
+    ],
+    "closed_p2_remediations": [
+      {
+        "id": "OPEN-P2-P1-INBOX-COUNT-TEST",
+        "closed_by": "ncm_platform/tests/test_workflow_p1_controls.py",
+        "status": "resolved",
+        "note": "Lower-bound processed assertion preserves the P0/P1 prefix, 40-hex cursor and all P1 receipt/hash checks; focused and 57/64-suite reruns pass."
+      },
+      {
+        "id": "OPEN-P2-AUTO-ROUTER",
+        "closed_by": "ncm_platform/runtime/engine/mixture_orchestrator.py and ncm_platform/runtime/engine/verifiers.py",
+        "status": "resolved",
+        "note": "Live before 0.0% / 10 routing errors versus after 83.33% / 0 routing errors, matching oracle 10/12."
+      }
+    ],
+    "errata": [
+      {
+        "id": "ERRATA-P2-02-AUD-P2-01",
+        "addresses": [
+          "QA-P2-02",
+          "AUD-P2-01"
+        ],
+        "status": "resolved_by_errata",
+        "summary": "blind120 ran with llama.cpp ctx_size 36864 / parallel 2; dev24 ran with ctx_size 16384 / parallel 1. P2 frozen manifest/README recorded the dev24 configuration. Raw artifacts stay authoritative; no P2 evidence was mutated."
+      }
+    ],
+    "p2_evidence_mutated": false
+  },
+  "p4_pilot_scope_proposal": {
+    "approval_requested_from": "Architect",
+    "approval_point": "P3 exit",
+    "authority": "ncm_platform/docs/engineering_cycle/implementation_plan.md line 38",
+    "authority_text": "For internally sequenced pilot increments, issue a separate phase-start and phase acceptance for each under P4A and P4B in the phase inventory. Confirm their detailed project scopes at P3 exit. Until the workflow implementation passes its gates, use the existing Software Engineering Workflow for intake and keep phase dispatch supervised.",
+    "rationale": "P4 is sequenced as two independently accepted increments so the second increment starts only after audited acceptance of the first, and so a deliberate rework and restart exercise is demonstrated before closeout.",
+    "increments": {
+      "P4A": {
+        "label": "Increment 1: Core API contract + hardened routing + baseline SME check",
+        "predecessor": "P3",
+        "requirements": [
+          "EC-01",
+          "EC-02",
+          "EC-03",
+          "EC-07"
+        ],
+        "checks": [
+          "VC-01",
+          "VC-02",
+          "VC-03",
+          "VC-07"
+        ],
+        "gate": "First pilot increment accepted independently.",
+        "scope": [
+          "Representative core API contract project delivered through the full engineering cycle.",
+          "Hardened routing on the retained 27-expert registry, including the remediated single-function router path.",
+          "Baseline SME check against the accepted unit_test_synth baseline, reusing the P3 blind suite discipline on new held-out families where applicable.",
+          "Independent QA/QC and audit for the increment before any P4B start."
+        ],
+        "exit_criteria": "Accepted increment evidence with SysML trace, QA/QC report, audit report, registered versions and replay disposition."
+      },
+      "P4B": {
+        "label": "Increment 2: CLI/data pipeline extension + deliberate rework & monitor restart exercise + baseline vs NCM comparison",
+        "predecessor": "P4A",
+        "requirements": [
+          "EC-01",
+          "EC-02",
+          "EC-03",
+          "EC-06",
+          "EC-07"
+        ],
+        "checks": [
+          "VC-01",
+          "VC-02",
+          "VC-03",
+          "VC-06",
+          "VC-07"
+        ],
+        "gate": "Second increment accepted, rework and restart demonstrated, closeout ready.",
+        "scope": [
+          "CLI/data-pipeline extension project delivered only after audited P4A acceptance.",
+          "Deliberate rework cycle with a restart/monitor exercise, including rollback and replay disposition.",
+          "Comparison of the selected system against the approved baseline on acceptance, time, review effort and resource use.",
+          "Independent QA/QC and audit for the second increment and final closeout acknowledgment after the project complete push."
+        ],
+        "exit_criteria": "Accepted second increment, demonstrated rework and restart, baseline-vs-NCM comparison and closeout-ready evidence."
+      }
+    },
+    "supervised_operation": "Phase dispatch remains supervised until the workflow implementation passes its gates; P4A/P4B are proposed, not started, by this delivery."
+  },
+  "notes": [
+    "All values above are sanitized transcriptions of the two protected live result JSONs; no raw weights, adapters or result files are copied into the repository.",
+    "The live artifacts have mock_mode=false, so these are real GPU run measurements; this delivery step did not run GPU workloads.",
+    "The 36-case blind suite and the 70-task incumbent suite remain the independent evidence basis for the retention decision.",
+    "Only P3 evidence is written; qa_report.json, audit_report.json, phase_acceptance and phase_rework are authored by their own roles, not by delivery."
+  ]
+}

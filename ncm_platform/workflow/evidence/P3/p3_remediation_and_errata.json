@@ -1,0 +1,176 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P3",
+  "event_id": "P3-start-001",
+  "event_commit_sha": "d111bd6ef683804274ed5547ff62c3eeb8ce810b",
+  "event_blob_sha256": "166dc17e8183f0175812deaecb9bcd559bd8cfdf9554ed1a0884974d45b49685",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "generated_at": "2026-12-10T11:28:07Z",
+  "hash_basis": "canonical_lf_git_blob",
+  "hash_basis_note": "sha256 is computed over raw file bytes with CRLF normalized to LF; bytes is the length of that LF-normalized blob.",
+  "p2_evidence_mutation": {
+    "modified": false,
+    "statement": "No P2 evidence file was edited, replaced, rewritten or deleted. P2 findings are addressed by new P3 code/tests and by non-destructive errata recorded here; the P2 qa_report.json, audit_report.json, decision and manifest remain byte-for-byte as accepted.",
+    "p2_evidence_paths_untouched": [
+      "ncm_platform/workflow/evidence/P2/acknowledgment.json",
+      "ncm_platform/workflow/evidence/P2/p2_architecture_and_roster_decision.json",
+      "ncm_platform/workflow/evidence/P2/p2_qualification_manifest.json",
+      "ncm_platform/workflow/evidence/P2/qa_report.json",
+      "ncm_platform/workflow/evidence/P2/audit_report.json",
+      "ncm_platform/workflow/evidence/P2/README.md"
+    ]
+  },
+  "remediations": [
+    {
+      "open_item_id": "OPEN-P2-P1-INBOX-COUNT-TEST",
+      "corroborating_findings": [
+        "QA-P2-01",
+        "AUD-P2-02"
+      ],
+      "status": "resolved",
+      "resolution_summary": "The inbox-count drift was fixed in the file now owned by the P3 write_paths. The hardcoded equality check was replaced by a lower-bound assertion that tolerates later phase-start events while preserving every P1 receipt/hash check and the accepted P0-start -> P0-acceptance -> P1-start prefix.",
+      "file": "ncm_platform/tests/test_workflow_p1_controls.py",
+      "test": "test_vc02_readonly_dry_run_against_real_repository",
+      "test_body_lines": "690-719",
+      "original_drift_line": 698,
+      "original_assertion": "assert summary[\"processed\"] == 3",
+      "fixed_assertion_line": 699,
+      "fixed_assertion": "assert summary[\"processed\"] >= 3",
+      "preserved_checks": [
+        "summary[\"blocked\"] == 0",
+        "first three statuses are P0-start-001, P0-acceptance-001, P1-start-001",
+        "every status in the summary is accepted",
+        "cursor_after matches the 40-hex commit pattern [0-9a-f]{40}",
+        "summary[\"sysmlv2tool_available\"] is False (no fabricated tool execution)",
+        "P1 receipt event_id == P1-start-001",
+        "P1 receipt event_commit_sha == dc717ae3c478b53e53d29e12f1a2d32879523a9f",
+        "P1 receipt event_blob_sha256 == REAL_P1_BLOB_SHA256",
+        "P1 receipt baseline_git_sha == REAL_BASELINE",
+        "P1 receipt model_sha256 == REAL_MODEL_SHA256",
+        "P1 receipt model_sha256_verified is True",
+        "P1 receipt status == accepted",
+        "read-only dry run leaves git status unchanged (before == after)"
+      ],
+      "verification": {
+        "focused_suite": {
+          "command": "python -m pytest ncm_platform/tests/test_p3_specialist_factory.py ncm_platform/tests/test_workflow_p1_controls.py -q -o cache_dir=%TEMP%\\pytest_p3_deliv",
+          "collected": 28,
+          "passed": 28,
+          "failed": 0,
+          "duration_seconds": 26.38,
+          "interpreter": "Python 3.14.6 (System Python)",
+          "env": {
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "offline": true
+          }
+        },
+        "canonical_lf_sha256": "5a6b6e1b081f6afcb9be9668d7610ad0a19ee7662a52fe125ad8d1081b0dbdfe",
+        "canonical_lf_bytes": 32575
+      }
+    },
+    {
+      "open_item_id": "OPEN-P2-AUTO-ROUTER",
+      "status": "resolved",
+      "resolution_summary": "The P2 single-function auto-router failure was remediated in the orchestrator and verifier. Single-function Python goals are routed deterministically by intent to the best available specialist, with a safe fallback to the engine router and then to an available expert when task_planner_router is unavailable; DAG verification now accepts the dynamically available expert set in addition to the canonical 27-expert set.",
+      "files_and_symbols": [
+        {
+          "file": "ncm_platform/runtime/engine/mixture_orchestrator.py",
+          "symbols": [
+            "_SINGLE_FN_DEF_RE",
+            "_MULTI_STEP_OR_NON_SINGLE_FN_RE",
+            "_is_single_function_goal",
+            "_route_single_function_expert",
+            "MixtureOfSpecialistsOrchestrator._available_experts",
+            "MixtureOfSpecialistsOrchestrator.plan"
+          ],
+          "change": "Adds deterministic single-function routing plus fallback when the planner expert is not loaded; passes the live available expert set into plan verification.",
+          "canonical_lf_sha256": "29ad3b223e2490a3590abd6c71da6f1b7f4d722d998aaef551ca62ce971f7d0b",
+          "canonical_lf_bytes": 42005
+        },
+        {
+          "file": "ncm_platform/runtime/engine/verifiers.py",
+          "symbols": [
+            "VALID_NCM_27_EXPERTS",
+            "verify_task_planner_candidate(..., valid_experts=...)"
+          ],
+          "change": "verify_task_planner_candidate gains an optional valid_experts set; when supplied, allowed experts are the live available set, otherwise the canonical 27-expert set is used.",
+          "canonical_lf_sha256": "bc10787ee11be94d27ed9c2f5824ce1041a408899bbe761f993bf39efa8692d7",
+          "canonical_lf_bytes": 79529
+        }
+      ],
+      "before": {
+        "source": "P2 cluster ablation / P2 open item OPEN-P2-AUTO-ROUTER",
+        "auto_router_success_pct": 0.0,
+        "routing_errors": 10,
+        "oracle_success_pct": 83.33,
+        "interpretation": "Routing error dominated (10 routing errors = 83.33% of 12 projects; 2 execution errors = 16.67%)."
+      },
+      "after": {
+        "source_artifact": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\benchmarks\\results\\p3_auto_router_remediation_live.json",
+        "source_artifact_sha256": "1c4456b2dc4de9bf9ea72eb07d6151ef875e769f8f334fc76e2a3f912d24f58d",
+        "source_artifact_bytes": 5480,
+        "generated_at": "2026-12-10T11:23:00Z",
+        "total_projects": 12,
+        "auto_router_success_pct": 83.33,
+        "auto_router_passed": 10,
+        "auto_router_failures": 2,
+        "oracle_success_pct": 83.33,
+        "oracle_passed": 10,
+        "matches_oracle": true,
+        "routing_errors": 0,
+        "routing_error_rate_pct": 0.0,
+        "execution_errors": 2,
+        "execution_error_rate_pct": 16.67,
+        "lift_vs_p2_pp": 83.33,
+        "registry_path": "C:\\Git\\LLM_to_NCM_Platform-worktrees\\2.5gb-model\\ncm_platform\\config\\registry_v32_15b_27experts.json",
+        "registry_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac"
+      },
+      "verification_note": "Auto-router now matches oracle routing exactly on the 12-project cluster-ablation set with zero routing errors; the remaining 2 failures are execution failures shared with the oracle rows (api_slugify)."
+    }
+  ],
+  "errata": [
+    {
+      "errata_id": "ERRATA-P2-02-AUD-P2-01",
+      "addresses_findings": [
+        "QA-P2-02",
+        "AUD-P2-01"
+      ],
+      "classification": "non_destructive_provenance_clarification",
+      "status": "resolved_by_errata",
+      "subject": "P2 Architect blind120 vs dev24 llama.cpp serving configuration in the frozen manifest and README",
+      "clarification": "The protected raw blind120 qualification artifact p2_architect_blind120_top2.json records server_config ctx_size 36864 / parallel 2 (per-model launch_args also use --ctx-size 36864 --parallel 2, e.g. Qwen3-4B on port 62823). The protected raw dev24 artifact p2_architect_dev24_all5.json records ctx_size 16384 / parallel 1. The P2 frozen_manifests server block and README header recorded 16384 / parallel 1, which matches dev24 but not the blind120 qualifying run. The blind120 metrics were produced with 36864 / 2.",
+      "scope_of_impact": "Provenance/serving-config labeling only. All 621 corroborated metrics match the protected raw artifacts exactly; no numeric result changes.",
+      "authoritative_source": "The protected raw artifacts remain authoritative: p2_architect_blind120_top2.json (sha256 6f388a861a6ee123f0932b2cba89ed44880929193c5c336aacc3b01c60de8ae3) for the blind120 run and p2_architect_dev24_all5.json for the dev24 run.",
+      "mutation_policy": "This errata does not alter, rewrite or supersede any P2 evidence file. It records the true serving configuration in P3 evidence so later phases can cite correct provenance without falsifying history.",
+      "disposition": "closed_non_blocking; future revisions of any frozen manifest should restate the true per-run serving config."
+    }
+  ],
+  "remediation_verification": {
+    "system_python_offline": {
+      "interpreter": "Python 3.14.6 (System Python)",
+      "command": "python -m pytest ncm_platform/tests/test_p3_specialist_factory.py ncm_platform/tests/test_workflow_p1_controls.py ncm_platform/tests/test_p2_qualification_harness.py -q -o cache_dir=%TEMP%\\pytest_p3_deliv",
+      "collected": 57,
+      "passed": 57,
+      "failed": 0,
+      "duration_seconds": 30.64,
+      "network_used": false
+    },
+    "worktree_venv_offline": {
+      "interpreter": "C:/Git/LLM_to_NCM_Platform-worktrees/2.5gb-model/ncm_platform/.venv/Scripts/python.exe",
+      "python_version": "3.12.14",
+      "command": "python -m pytest ncm_platform/tests/test_p3_specialist_factory.py ncm_platform/tests/test_workflow_p1_controls.py ncm_platform/tests/test_p2_qualification_harness.py ncm_platform/tests/test_mixture_orchestrator.py -q -o cache_dir=%TEMP%\\pytest_p3_deliv",
+      "collected": 64,
+      "passed": 64,
+      "failed": 0,
+      "duration_seconds": 28.88,
+      "network_used": false
+    },
+    "no_gpu_workload_run_by_delivery_evidence_step": true
+  },
+  "notes": [
+    "Both P2 open items are closed by code/test changes inside P3 write_paths; no P2 evidence was mutated.",
+    "The errata is intentionally published only in P3 evidence, because P2 evidence is immutable.",
+    "All pytest runs were offline and used PYTHONDONTWRITEBYTECODE=1 with cache_dir under %TEMP%."
+  ]
+}

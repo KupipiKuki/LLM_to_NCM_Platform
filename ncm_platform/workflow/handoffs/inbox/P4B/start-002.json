@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P4B-start-002",
+  "kind": "phase_start",
+  "phase_id": "P4B",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-11T00:48:48Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-01",
+    "EC-02",
+    "EC-03",
+    "EC-06",
+    "EC-07"
+  ],
+  "verification_ids": [
+    "VC-01",
+    "VC-02",
+    "VC-03",
+    "VC-06",
+    "VC-07"
+  ],
+  "payload": {
+    "summary": "Resume P4B Pilot Increment 2 (attempt 2 following P4B-rework-001): remediate REWORK-P4B-01 in pilot/pipeline.py and pilot/cli.py, complete disjoint blind-18 harness and offline tests across System Python and .venv, execute live GPU comparison and /v1/ncm/reload rollback proof, and publish closeout-ready P4B evidence with independent QA/QC and Audit.",
+    "attempt": 2,
+    "preceding_acceptance_id": "P4A-acceptance-001",
+    "rework_id": "P4B-rework-001",
+    "read_paths": [
+      "ncm_platform/docs/engineering_cycle/**",
+      "ncm_platform/workflow/**",
+      "ncm_platform/config/**",
+      "ncm_platform/pilot/**",
+      "ncm_platform/runtime/**",
+      "ncm_platform/training/**",
+      "ncm_platform/benchmarks/**",
+      "ncm_platform/tests/**"
+    ],
+    "write_paths": [
+      "ncm_platform/pilot/**",
+      "ncm_platform/benchmarks/eval_p4b_*.jsonl",
+      "ncm_platform/benchmarks/run_p4b_*.py",
+      "ncm_platform/tests/test_p4b_*.py",
+      "ncm_platform/workflow/evidence/P4B/**"
+    ],
+    "deliverables": [
+      "Resolve REWORK-P4B-01 in pilot/pipeline.py and pilot/cli.py (reject staged_only=false and auto_reload=true when require_staged_only=True, returning staged_only_violations and CLI exit code 2).",
+      "Complete disjoint 18-case blind suite (eval_p4b_pilot_blind_18.jsonl), P4B harness (run_p4b_pilot_increment.py), and offline tests (test_p4b_pilot_increment.py) passing 100% across System Python and .venv with zero skipped tests.",
+      "Execute live GPU baseline vs NCM comparison (including compact AST-safe retrieval SME check for P4A-F4) and live /v1/ncm/reload rollback back to immutable registry_v32_15b_27experts.json with zero_pollution=true and staged_only=true.",
+      "Publish sanitized P4B and closeout-readiness evidence under workflow/evidence/P4B/ and collect independent QA/QC and Audit reports before Architect P4B acceptance."
+    ]
+  }
+}

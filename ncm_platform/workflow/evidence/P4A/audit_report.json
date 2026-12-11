@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4A",
+  "report_type": "independent_workflow_sysml_audit",
+  "authoring_role": "ncm-auditor",
+  "generated_at": "2026-12-11T00:59:00Z",
+  "audited_commit": "3b569c5ba80ff709a56e2e91dd381ea7f2621c67",
+  "verdict": "PASS_WITH_FINDINGS",
+  "write_scope_compliant": true,
+  "verification": {
+    "git_ancestry": {
+      "P3-acceptance-001_commit": "3779f17",
+      "P4A-start-001_commit": "a950cbf",
+      "delivery_commit": "3b569c5ba80ff709a56e2e91dd381ea7f2621c67",
+      "p3_acceptance_is_ancestor_of_p4a_start": true,
+      "p4a_start_is_ancestor_of_delivery": true,
+      "delivery_parent_is_p4a_start_commit": true,
+      "start_event_blob_unchanged_at_delivery": true,
+      "baseline_git_sha_0b5ebf3_is_ancestor_of_start_commit": true,
+      "handoff_event_ids_verified": [
+        "P3-acceptance-001",
+        "P4A-start-001"
+      ]
+    },
+    "write_scope": {
+      "validator": "workflow.schema_validator.validate_write_scope",
+      "changed_files_in_delivery": 9,
+      "violations": [],
+      "files": [
+        "ncm_platform/benchmarks/eval_p4a_pilot_blind_18.jsonl",
+        "ncm_platform/benchmarks/run_p4a_pilot_increment.py",
+        "ncm_platform/pilot/__init__.py",
+        "ncm_platform/pilot/contracts.py",
+        "ncm_platform/pilot/service.py",
+        "ncm_platform/tests/test_p4a_pilot_increment.py",
+        "ncm_platform/workflow/evidence/P4A/p4a_pilot_decision.json",
+        "ncm_platform/workflow/evidence/P4A/p4a_pilot_increment_report.json",
+        "ncm_platform/workflow/evidence/P4A/p4a_pilot_manifest.json"
+      ]
+    },
+    "protected_zones": {
+      "window_checked": "a950cbf..3b569c5",
+      "edits_to_docs_engineering_cycle": 0,
+      "edits_to_config": 0,
+      "edits_to_evidence_P0_P3": 0,
+      "edits_to_handoffs_inbox": 0
+    },
+    "blind_suite_disjointness": {
+      "p4a_cases": 18,
+      "prior_eval_suites_compared": 9,
+      "prior_total_case_ids": 354,
+      "overlapping_ids": [],
+      "disjoint": true
+    },
+    "evidence_sanitization": {
+      "files_scanned": [
+        "p4a_pilot_decision.json",
+        "p4a_pilot_increment_report.json",
+        "p4a_pilot_manifest.json",
+        "qa_report.json"
+      ],
+      "unsanitized_path_hits": 0
+    },
+    "traceability": {
+      "requirement_ids": [
+        "EC-01",
+        "EC-02",
+        "EC-03",
+        "EC-07"
+      ],
+      "verification_ids": [
+        "VC-01",
+        "VC-02",
+        "VC-03",
+        "VC-07"
+      ],
+      "sysml_trace_handler_result": "ok=True coverage_pct=100.0 phase P4A requirement_ids match P4A-start-001",
+      "note": "handle_trace verified live offline; EC/VC pairing consistent with handoff event and phase inventory"
+    },
+    "code_review": {
+      "_resolve_contained_path": "rejects empty paths, '..' components pre-resolution, and post-resolve escapes outside repo_root via relative_to (resolve() follows symlinks); live probe rejected '../../outside.json'",
+      "strict_sha256_regex": "^[0-9a-f]{64}$ present in contracts.py; see finding AUD-P4A-01 trailing-newline quirk",
+      "lazy_fastapi_parity": "create_pilot_app() imports fastapi only inside the factory with explicit ImportError guidance; module top-level imports are stdlib/pure-Python; workflow/schema_validator.py and workflow/sysml_trace.py contain zero fastapi references; handlers ran end-to-end on System Python without fastapi (fastapi_available=False) for health/evaluate-gate/verify-artifacts/trace",
+      "reuse": "wraps workflow.schema_validator (collect_validation_errors, validate_event_paths, inventory alignment), workflow.sysml_trace (parse_model_file, check_full_coverage, run_optional_sysmlv2tool) and training.specialist_factory.canonical_lf_sha256 without duplicated logic"
+    },
+    "evidence_integrity": {
+      "manifest_entries": 8,
+      "canonical_lf_sha256_and_byte_recomputations_matched": 8,
+      "mismatches": []
+    },
+    "qa_report_exact_match": {
+      "qa_tested_commit_equals_audited_commit": true,
+      "qa_verdict": "PASS_WITH_FINDINGS",
+      "qa_checks": "47/47",
+      "qa_blocking_findings": 0,
+      "qa_nonblocking_ids": [
+        "QA-P4A-01",
+        "QA-P4A-02",
+        "QA-P4A-03"
+      ],
+      "audit_recomputation_consistent_with_qa": true
+    },
+    "hygiene": {
+      "audit_runtime": "python -B with PYTHONDONTWRITEBYTECODE=1; no live GPU workloads executed by auditor",
+      "new_cache_files_created_by_audit": 0,
+      "working_tree_at_audit": [
+        "?? ncm_platform/workflow/evidence/P4A/qa_report.json"
+      ]
+    }
+  },
+  "blocking_findings": [],
+  "non_blocking_findings": [
+    {
+      "id": "AUD-P4A-01",
+      "severity": "low",
+      "area": "pilot/contracts.py",
+      "statement": "validate_sha256_hex uses re.match with pattern '^[0-9a-f]{64}$'; Python '$' also matches immediately before a trailing newline, so a 64-lowercase-hex digest followed by '\\n' is accepted (verified live). No evidence impact: all 8 manifest digests are exactly 64 chars and recomputation matched. Recommend re.fullmatch for strictness parity with the documented contract."
+    },
+    {
+      "id": "AUD-P4A-02",
+      "severity": "informational",
+      "area": "evidence/handoff hygiene",
+      "statement": "At audit time the working tree contains untracked ncm_platform/workflow/evidence/P4A/qa_report.json (generated 2026-12-11T00:15:32Z, after delivery commit 3b569c5). It falls inside the P4A-start-001 write_paths scope and is an expected post-delivery QA artifact pending orchestrator commit; it is not a scope violation."
+    },
+    {
+      "id": "AUD-P4A-03",
+      "severity": "informational",
+      "area": "cache hygiene",
+      "statement": "Four pre-existing gitignored __pycache__/.pytest_cache directories remain under ncm_platform/ with mtimes predating the P4A window (consistent with QA-P4A-02). The audit introduced zero new cache files (python -B, PYTHONDONTWRITEBYTECODE=1, no GPU workloads)."
+    }
+  ],
+  "summary": "Independent workflow/SysML audit of P4A delivery 3b569c5ba80ff709a56e2e91dd381ea7f2621c67 (repo HEAD). Ancestry P3-acceptance-001 (3779f17) -> P4A-start-001 (a950cbf) -> delivery verified via git merge-base and blob provenance; the start-001 handoff event is unchanged at delivery. All 9 files changed in the delivery fall inside the P4A-start-001 write_paths globs with zero validate_write_scope violations and zero edits to docs/engineering_cycle, config, evidence/P0-P3, or handoffs/inbox in the P4A window. The 18-case blind suite shares zero case ids with the 9 prior eval_*.jsonl suites (354 ids). evidence/P4A/*.json contain zero unsanitized local paths; all 8 manifest entries reproduce exactly under canonical LF SHA-256 and byte counts. Live offline probes of pilot.service confirm path-traversal rejection, handler determinism, 100% SysML EC/VC traceability for P4A, and strict lazy-FastAPI parity with workflow.schema_validator/sysml_trace. My independent recomputation matches qa_report.json exactly (tested_commit, 47/47 checks, zero blocking, findings QA-P4A-01..03 consistent with observations). Verdict PASS_WITH_FINDINGS: zero blocking, three non-blocking notes (regex trailing-newline strictness quirk, expected untracked qa_report.json, pre-existing gitignored caches)."
+}

@@ -97,6 +97,7 @@ def main() -> None:
     latencies: List[float] = []
 
     with httpx.Client(base_url=args.daemon_url, timeout=120.0, trust_env=not is_local) as client:
+        health = client.get("/health", headers=headers).json()
         for row in ds:
             q_doc = row["question"].strip().replace('"""', "'''")
             expected_num = _parse_gsm_answer(row["answer"])
@@ -146,6 +147,7 @@ def main() -> None:
     out: Dict[str, Any] = {
         "benchmark": f"gsm8k_math_pot_0shot_k{args.num_samples}",
         "model": "ncm-math_pot",
+        "memory_gb": health.get("memory_gb"),
         "tasks": n,
         "num_samples": args.num_samples,
         "ast_valid": greedy_ast_ok,

@@ -1,0 +1,145 @@
+{
+  "runtime_version": "3.0.0",
+  "max_vram_gb": 2.5,
+  "entropy_branch_threshold": 4.5,
+  "knowledge_db_path": "ncm_knowledge.db",
+  "pools": {
+    "pool_coder_15b": {
+      "enabled": true,
+      "backend": "hf_lora",
+      "quantization": "4bit",
+      "adapter_dtype": "bfloat16",
+      "base_model": "checkpoints/coder_15b_instruct/base",
+      "seq_len": 512,
+      "description": "Shared Qwen2.5-Coder-1.5B-Instruct 4-bit NF4 Double-Quant Backbone (~1.07 GB) + 14 BF16 Domain LoRA Adapters (~1.56 GB Total)"
+    }
+  },
+  "experts": {
+    "core": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/core",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "General Python algorithms, data structures, control flow, and standard library routines."
+    },
+    "algo_competitive": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/algo_competitive",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.35,
+      "fallback_expert": "core",
+      "description": "Competitive Python algorithms, dynamic programming, graph search, string manipulation, and edge-case-hardened coding benchmarks."
+    },
+    "data": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/data",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.4,
+      "fallback_expert": "core",
+      "description": "Pandas / Polars DataFrame transformations, joins, grouping, and time-series indexing."
+    },
+    "scimath": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/scimath",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.35,
+      "fallback_expert": "core",
+      "description": "Numerical computing, linear algebra, ODEs, and optimization with NumPy, SciPy, and SymPy."
+    },
+    "grid": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/grid",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.4,
+      "fallback_expert": "core",
+      "description": "Power system analysis (pandapower, PyPSA, Y-bus matrices, power flow)."
+    },
+    "godot_4_7": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/godot_4_7",
+      "verifier": "gdscript_static_headless",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Strictly typed Godot 4.7 GDScript functions, physics, navigation, and UI routines."
+    },
+    "web_ui": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/web_ui",
+      "verifier": "web_ui",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Self-contained responsive HTML + CSS UI components (Flexbox/Grid cards, forms, modals)."
+    },
+    "web_js": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/web_js",
+      "verifier": "web_js",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Interactive JavaScript, DOM/Canvas rendering, event helpers, and async handlers."
+    },
+    "java_core": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/java_core",
+      "verifier": "java_core",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Java 17+ typed utility methods, Stream pipelines, collections, and algorithm kernels."
+    },
+    "matlab_sim": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/matlab_sim",
+      "verifier": "matlab_sim",
+      "default_temperature": 0.35,
+      "fallback_expert": null,
+      "description": "MATLAB / GNU Octave numerical routines (FFT, RK4 ODEs, LU/Cholesky, Y-bus assembly)."
+    },
+    "logic_reasoner": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/logic_reasoner",
+      "verifier": "logic_qa",
+      "default_temperature": 0.2,
+      "fallback_expert": null,
+      "description": "Deductive logic, multi-step arithmetic reasoning, boolean evaluation, ordering constraints, and structured STEM QA."
+    },
+    "math_pot": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/math_pot",
+      "verifier": "python_ast_exec",
+      "default_temperature": 0.25,
+      "fallback_expert": "logic_reasoner",
+      "description": "Program-of-Thought (PoT) mathematical reasoning synthesizing executable def solve() Python routines."
+    },
+    "stem_mcq_cot": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/stem_mcq_cot",
+      "verifier": "logic_qa",
+      "default_temperature": 0.2,
+      "fallback_expert": "logic_reasoner",
+      "description": "STEM multiple-choice QA specialist generating concise Reasoning steps before final Answer selection."
+    },
+    "sql_analytics": {
+      "enabled": true,
+      "pool": "pool_coder_15b",
+      "adapter_path": "checkpoints/coder_15b_instruct/adapters/sql_analytics",
+      "verifier": "sql_sqlite",
+      "default_temperature": 0.4,
+      "fallback_expert": null,
+      "description": "Read-only SQLite analytical queries (CTEs, joins, GROUP BY/HAVING, window functions, and rollups)."
+    }
+  }
+}

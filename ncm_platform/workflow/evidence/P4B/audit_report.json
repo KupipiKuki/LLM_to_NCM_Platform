@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4B",
+  "event_id": "P4B-start-002",
+  "report_type": "independent_workflow_sysml_audit",
+  "generated_at": "2026-12-11T02:05:00Z",
+  "authoring_role": "ncm-auditor",
+  "model": "alibaba-token-plan/qwen3.8-flash",
+  "audited_commit": "091143e61b66d4db56af7b47a47333371af8a73c",
+  "verdict": "PASS_WITH_FINDINGS",
+  "write_scope_compliant": true,
+  "blocking_findings": [],
+  "non_blocking_findings": [
+    {
+      "id": "AUD-P4B-NB1",
+      "severity": "low",
+      "statement": "core.autocrlf=true materializes the 11 manifest files with CRLF in the working tree while the committed blobs at 091143e are pure canonical-LF with trailing newlines; all 11/11 LF SHA-256 digests and LF byte counts match the committed blobs and the handoff event chain digests (df4f4e50, 773cd29f, d80e2e11, 272680fa). This is a checkout-environment artifact consistent with the manifest hash_basis canonical_lf_blob, not a delivery integrity defect."
+    },
+    {
+      "id": "AUD-P4B-NB2",
+      "severity": "low",
+      "statement": "At audit time qa_report.json is present but untracked (authoring postdates delivery commit 091143e and it is intentionally outside the self-hashed 11-file manifest). git status shows zero modified tracked files, the qa_report tested_commit equals the audited commit and its content cross-checks exactly, and the artifact sits inside P4B-start-002 write_paths. It should be committed together with the audit report before Architect acceptance."
+    },
+    {
+      "id": "AUD-P4B-NB3",
+      "severity": "low",
+      "statement": "Confirmed the three QA non-blocking findings as accurate disclosures, not defects: QA-P4B-NB1 p50 upper-middle order-statistic convention (descriptive metric only, applied identically across arms), QA-P4B-NB2 transient externally-reverted P4A qa_report worktree drift (P4A qa_report now matches its committed LF blob and the digest referenced by P4A-acceptance-001; verified firsthand), QA-P4B-NB3 Command-3 venv re-run subset of 12 of the claimed 76 (static 69+7 decomposition consistent; this audit independently re-ran only the 5-test P4B file on System Python 3.14.6, 5 passed, zero skips, no cache dirs)."
+    },
+    {
+      "id": "AUD-P4B-NB4",
+      "severity": "low",
+      "statement": "pilot/cli.py exposes an explicit --allow-non-staged opt-out of the require_staged_only gate in ingest-telemetry. The safe default (require_staged_only=True rejecting staged_only=false and auto_reload=true with staged_only_violations and exit code 2) is correctly enforced per REWORK-P4B-01; the opt-out is a documented operator affordance outside the enforced path and is noted for future hardening only."
+    }
+  ],
+  "verified_checks": {
+    "git_ancestry": "P4A-acceptance-001 cf86db0 -> P4B-start-001 770b28d -> attempt-1 b25e9d7 -> P4B-rework-001 6986f7c -> P4B-start-002 51cdb43 -> delivery 091143e strictly linear (merge-base --is-ancestor); HEAD equals the audited commit; all four handoff commits add their respective inbox event file",
+    "handoff_schema": "validate_handoff_event and validate_event_paths pass for P4A/acceptance-001, P4B/start-001, P4B/rework-001, P4B/start-002; canonical-LF blob digests equal the chain digests recorded in the manifest and decision; phase_inventory valid (EC/VC pairing, predecessor chain); start-002 EC-01/02/03/06/07 and VC-01/02/03/06/07 match the P4B inventory entry",
+    "write_scope": "validate_write_scope: attempt 1 changed 5 files and attempt 2 changed 8 files (union 12), every path inside the governing start-event payload.write_paths (identical to manifest.write_paths); zero violations; zero edits by either candidate commit to docs/engineering_cycle/**, config/**, evidence/P0..P4A/** or handoffs/inbox/**",
+    "manifest": "11/11 entries match committed-blob LF byte counts, canonical LF SHA-256 digests, LF-only endings with trailing newline; manifest self-excluded; p4b_attempt1_candidate.json byte-identical b25e9d7..091143e with digest triple-match to manifest, rework evidence_sha256 and b24c533f",
+    "blind18_disjointness": "eval_p4b_pilot_blind_18.jsonl: 18 unique cases, 3 families x 6; id_overlap and fn_name_overlap empty against all 10 prior eval_*.jsonl suites",
+    "path_sanitization": "zero drive-letter, /users/, /home/ or username matches across all evidence/P4B/*.json including qa_report.json; protected live artifact p4b_pilot_increment_live.json absent from the delivery repo, gitignored, digest 78e4750f and 24680 LF bytes recorded in manifest (not read into audit context)",
+    "aud_p4a_01_closed": "contracts.py uses re.compile r\\A[0-9a-f]{64}\\Z with .fullmatch; behaviorally accepts lowercase 64-hex and rejects uppercase, trailing newline, trailing CRLF and padded inputs",
+    "rework_p4b_01_closed": "ingest_telemetry_jsonl under require_staged_only=True quarantines staged_only=false and auto_reload=true into staged_only_violations (ok=false, valid_count=1 of 3); good input ok=true; pilot.cli ingest-telemetry exit code 2 on bad, 0 on good; 5 offline P4B tests pass on System Python 3.14.6",
+    "traceability_closeout": "pilot.pipeline.verify_closeout_readiness recomputed at the audited commit: SysML trace coverage 100.0 percent, retained registry immutable at f2829a9c, all prior phases P0..P4A accepted, ready_for_final_acceptance=true; matches decision, closeout-readiness and qa_report values exactly",
+    "qa_report_conformance": "qa_report tested_commit equals the audited commit; verdict PASS_WITH_FINDINGS in both QA and decision gate; 169/169 checks with breakdown 88+69+12=169; zero blocking findings; three low NB ids match; key aggregates (-50.0 pp blind delta with CI [-77.78,-22.22], effort +74.7554s, 4.900 GiB reload peak, 2.293 GiB steady state, 27/27 rollback parity, 78e4750f/24680 live artifact) identical between qa_report, decision and closeout evidence",
+    "disclosure": "negative blind-18 delta stated as headline with explicit non-claim that NCM does not outperform the 4B Architect; reload-transient 4.900 GiB VRAM spike flagged within_2_5_gib_cap_on_reload_peak=false and carried as high-severity P4B-F5 in closeout operational findings without suppression; no acceptance or project_complete claimed or authored"
+  },
+  "summary": "Independent workflow/SysML audit of P4B attempt 2 candidate 091143e61b66d4db56af7b47a47333371af8a73c: PASS_WITH_FINDINGS with zero blocking findings. The P4A-acceptance-001 -> P4B-start-001 -> attempt 1 -> P4B-rework-001 -> P4B-start-002 -> delivery lineage is strictly linear with all four handoff events schema-valid and chain-digest-matched; validate_write_scope passes for all 12 changed files across both attempts with zero edits to docs/engineering_cycle, config, evidence P0..P4A or the handoff inbox; all 11 manifest LF digests match the committed canonical-LF blobs; the blind-18 suite is fully disjoint (ids and fn_names) against all 10 prior suites; AUD-P4A-01 and REWORK-P4B-01 closures were verified firsthand in source and behavior including CLI exit codes 2 and 0; SysML trace coverage recomputes at 100.0 percent with the immutable registry digest and all prior acceptances intact; evidence contains zero unsanitized paths; the negative -50.0 pp blind delta and the 4.900 GiB reload-transient VRAM overrun are disclosed transparently as P4B-F1/F5 without suppression; qa_report.json cross-checks exactly against the decision and closeout evidence. Four low-severity non-blocking findings are recorded (core.autocrlf checkout artifact, untracked post-delivery qa_report awaiting commit, confirmation of the three QA NB observations, and the documented --allow-non-staged operator opt-out). P4B acceptance remains Architect-owned and is not claimed here."
+}

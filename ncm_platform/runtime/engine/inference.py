@@ -71,6 +71,15 @@ class NCMInferenceEngine:
                 return fallback
             return next(iter(available_experts))
 
+        if available_experts is None or "task_planner_router" in available_experts:
+            if re.search(r"(?:^|\n)\s*#\s*(?:Plan DAG|Task Plan)\s*:", text, re.IGNORECASE):
+                return _pick("task_planner_router")
+        if available_experts is None or "code_review_critique" in available_experts:
+            if re.search(r"(?:^|\n)\s*#\s*Code Review\s*:", text, re.IGNORECASE):
+                return _pick("code_review_critique")
+        if available_experts is None or "git_workflow_ops" in available_experts:
+            if re.search(r"(?:^|\n)\s*#\s*Git\s*:", text, re.IGNORECASE):
+                return _pick("git_workflow_ops")
         if available_experts is None or "shell_cli_ops" in available_experts:
             if (
                 re.search(r"(?:^|\n)\s*#\s*(?:PowerShell|Bash|Command|Shell)\s*:", text, re.IGNORECASE)
@@ -87,11 +96,21 @@ class NCMInferenceEngine:
                 or "github actions" in low
             ):
                 return _pick("devops_config_yaml")
+        if available_experts is None or "typescript_strict" in available_experts:
+            if (
+                re.search(r"(?:^|\n)\s*(?://|#)\s*TypeScript\s*:", text, re.IGNORECASE)
+                or re.search(r"\b(?:interface|type)\s+[A-Z]\w*", text)
+                or re.search(
+                    r"(?:export\s+)?(?:async\s+)?function\s+\w+\s*\([^)]*:\s*(?:string|number|boolean|void|unknown|never|Record|Array|Promise|Set|Map|readonly|[A-Z]\w*|\w+\[\])",
+                    text,
+                )
+            ):
+                return _pick("typescript_strict")
         if re.search(r"^\s*(?:<!--[\s\S]*?-->\s*)?<[a-z][a-z0-9-]*(?:\s+[^>]*)?>", text, re.IGNORECASE):
             return _pick("web_ui")
         if re.search(r"\bpublic\s+static\b|\bsystem\.out\b|\bint\[\]", text):
             return _pick("java_core")
-        if re.search(r"^\s*function\s+(?:(?:\[[^\]]+\]|[a-z_]\w*)\s*=\s*)?[a-z_]\w*\s*\(", text, re.MULTILINE) and not re.search(r"\)\s*\{", text) and (
+        if re.search(r"^\s*function\s+(?:(?:\[[^\]]+\]|[a-z_]\w*)\s*=\s*)?[a-z_]\w*\s*\(", text, re.MULTILINE) and not re.search(r"\)\s*(?::[^{]+)?\{", text) and (
             "\n%" in text or re.search(r"\bend\b", low) or "matlab" in low
         ):
             return _pick("matlab_sim")
@@ -139,6 +158,14 @@ class NCMInferenceEngine:
                 or "sanitize_path" in low
             ):
                 return _pick("security_sast_hardening")
+        if available_experts is None or "fastapi_backend" in available_experts:
+            if (
+                re.search(r"(?:^|\n)\s*#\s*FastAPI\s*:", text, re.IGNORECASE)
+                or "from fastapi import" in low
+                or "fastapi(" in low
+                or re.search(r"@(?:app|router)\.(?:get|post|put|delete|patch)\b", low)
+            ):
+                return _pick("fastapi_backend")
         if available_experts is None or "api_schema_contracts" in available_experts:
             if (
                 re.search(r"(?:^|\n)\s*#\s*API Schema\s*:", text, re.IGNORECASE)
@@ -153,8 +180,17 @@ class NCMInferenceEngine:
                 or "csv.dictreader" in low
             ):
                 return _pick("structured_data_extract")
+        if available_experts is None or "regex_parsing" in available_experts:
+            if re.search(r"(?:^|\n)\s*#\s*Regex\s*:", text, re.IGNORECASE):
+                return _pick("regex_parsing")
         if re.search(r"(?:^|\n)\s*def\s+solve\s*\(\s*\)", text):
             return _pick("math_pot")
+        if available_experts is None or "unit_test_synth" in available_experts:
+            if (
+                re.search(r"(?:^|\n)\s*#\s*(?:Pytest|UnitTests)\s*:", text, re.IGNORECASE)
+                or re.search(r"(?:^|\n)\s*def\s+test_\w+\s*\(", text)
+            ):
+                return _pick("unit_test_synth")
         if any(
             k in low
             for k in (
@@ -282,14 +318,14 @@ class NCMInferenceEngine:
         cond_tokens: torch.Tensor,
         temperature: float,
     ) -> Tuple[torch.Tensor, torch.Tensor]:
-        with pool.lock:
-            vq = pool.vq_model
-            gen = expert.model
-            B, L = cond_tokens.shape
-            cond_memory = gen.encode_condition(cond_tokens)
-            z_hat = torch.zeros((B, L, gen.cfg.dim), device=cond_tokens.device)
-            final_entropy = torch.zeros((B, L), device=cond_tokens.device)
+        vq = pool.vq_model
+        gen = expert.model
+        B, L = cond_tokens.shape
+        cond_memory = gen.encode_condition(cond_tokens)
+        z_hat = torch.zeros((B, L, gen.cfg.dim), device=cond_tokens.device)
+        final_entropy = torch.zeros((B, L), device=cond_tokens.device)
 
+        with pool.lock:
             # Skip 8-scale NCM planner forward pass if learned plan_gate is inactive (< 1e-2) to save ~100ms
             plan_active = abs(float(gen.plan_gate.item())) >= 1e-2 if hasattr(gen, "plan_gate") else True
             if plan_active:
@@ -319,10 +355,10 @@ class NCMInferenceEngine:
                 z_hat,
                 cond_memory,
                 temperature=temperature,
-                top_p=0.90,
-                greedy_first_row=(B > 1),
-            )
-            return tokens, final_entropy
+            top_p=0.90,
+            greedy_first_row=(B > 1),
+        )
+        return tokens, final_entropy
 
     @staticmethod
     def _decode_token_row(pool: LatentPoolSpec, token_ids: List[int], min_eos_idx: int = 0) -> str:
@@ -357,6 +393,11 @@ class NCMInferenceEngine:
             "security_sast",
             "structured_data_extract",
             "structured_extract",
+            "unit_test_synth",
+            "pytest_synth",
+            "unit_tests",
+            "regex_parsing",
+            "regex",
         ):
             kept: List[str] = []
             in_triple: Optional[str] = None
@@ -415,7 +456,7 @@ class NCMInferenceEngine:
                         i += 1
             return (prefix + "\n".join(kept)).rstrip(), hit_boundary
 
-        if vtype in ("web_js", "javascript", "js", "java_core", "java"):
+        if vtype in ("web_js", "javascript", "js", "java_core", "java", "typescript_strict", "typescript", "ts"):
             full = prefix + comp
             depth = 0
             found = False
@@ -423,7 +464,7 @@ class NCMInferenceEngine:
             in_block_comment = False
             quote: Optional[str] = None
             escape = False
-            allow_backtick = vtype in ("web_js", "javascript", "js")
+            allow_backtick = vtype in ("web_js", "javascript", "js", "typescript_strict", "typescript", "ts")
             i = 0
             n = len(full)
             while i < n:
@@ -460,7 +501,7 @@ class NCMInferenceEngine:
                         found = True
                     elif ch == "}":
                         depth -= 1
-                        if found and depth <= 0:
+                        if found and depth <= 0 and i >= len(prefix):
                             return full[: i + 1].rstrip(), True
                 i += 1
             return full.rstrip(), False
@@ -580,7 +621,41 @@ class NCMInferenceEngine:
                 i += 1
             return full.rstrip(), False
 
-        if vtype in ("shell_cli_ops", "shell_cli", "devops_config_yaml", "devops_config"):
+        if vtype in ("fastapi_backend", "fastapi"):
+            for marker in ("\n# END", "\nif __name__", "\nprint(", "\nassert "):
+                idx = comp.find(marker)
+                if idx >= 0:
+                    return (prefix + comp[:idx]).rstrip(), True
+            return (prefix + comp).rstrip(), False
+
+        if vtype in ("task_planner_router", "task_planner", "code_review_critique", "code_review"):
+            full = prefix + comp
+            depth = 0
+            found = False
+            in_str = False
+            esc = False
+            for idx in range(len(prefix), len(full)):
+                ch = full[idx]
+                if in_str:
+                    if esc:
+                        esc = False
+                    elif ch == "\\":
+                        esc = True
+                    elif ch == '"':
+                        in_str = False
+                else:
+                    if ch == '"':
+                        in_str = True
+                    elif ch == "{":
+                        depth += 1
+                        found = True
+                    elif ch == "}":
+                        depth -= 1
+                        if found and depth <= 0:
+                            return full[: idx + 1].rstrip(), True
+            return full.rstrip(), False
+
+        if vtype in ("shell_cli_ops", "shell_cli", "devops_config_yaml", "devops_config", "git_workflow_ops", "git_ops", "git"):
             stripped_comp = comp.lstrip("\n")
             if "# END" in stripped_comp:
                 cut = stripped_comp.find("# END")
@@ -930,6 +1005,7 @@ class NCMInferenceEngine:
             elif hasattr(hf_model, "disable_adapter"):
                 ctx = hf_model.disable_adapter()
 
+            # Multiple-choice A..D fast path: score present option letters using base model next-token logits
             if (
                 not cond.is_infill
                 and expert.verifier_type.lower() in ("logic_qa", "logic_reasoner", "logic")
@@ -941,7 +1017,8 @@ class NCMInferenceEngine:
                     lbl for lbl in ("A", "B", "C", "D") if re.search(rf"(?:^|\n){lbl}\.\s+", cond.prefix_text)
                 ]
                 if present_labels:
-                    scored = self._score_mcq_letters(hf_model, hf_tok, cond.prefix_text, present_labels, self.registry.device)
+                    with ctx:
+                        scored = self._score_mcq_letters(hf_model, hf_tok, cond.prefix_text, present_labels, self.registry.device)
                     return [cond.prefix_text + f" {lbl}" for _, lbl in scored[:B]]
 
             stopping = (
@@ -1106,25 +1183,16 @@ class NCMInferenceEngine:
                 ver_results.append(fb_ver)
                 branched_to = fallback_spec.name
 
-        executed_by_idx = [resolved_name] * len(decoded_candidates)
-        if pool.backend == "hf_lora":
-            fallback_start = len(decoded_candidates) - (1 if branched_to else 0)
-        else:
-            fallback_start = len(decoded_candidates) - (1 if branched_to else 0)
-        if branched_to and fallback_start >= 0:
-            executed_by_idx[fallback_start] = branched_to
-
         best_code = ""
         last_ver = VerificationResult(ast_valid=False, tests_passed=False, error="No candidates")
         selected_idx = 0
-        executed_expert = resolved_name
 
         for idx, (candidate_code, ver) in enumerate(zip(decoded_candidates, ver_results)):
+            cand_expert = branched_to if (branched_to is not None and idx == len(decoded_candidates) - 1) else resolved_name
             if idx == 0 or (ver.ast_valid and not last_ver.ast_valid):
                 best_code = candidate_code
                 last_ver = ver
                 selected_idx = idx
-                executed_expert = executed_by_idx[idx]
             if ver.ast_valid and ver.tests_passed:
                 elapsed_ms = (time.perf_counter() - t0) * 1000.0
                 return GenerationResponse(
@@ -1137,10 +1205,11 @@ class NCMInferenceEngine:
                     latency_ms=round(elapsed_ms, 2),
                     candidate_index=idx,
                     pool_id=expert.pool_id,
-                    executed_expert=executed_by_idx[idx],
+                    executed_expert=cand_expert,
                 )
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        selected_expert = branched_to if (branched_to is not None and selected_idx == len(decoded_candidates) - 1) else resolved_name
         return GenerationResponse(
             code=best_code,
             ast_valid=last_ver.ast_valid,
@@ -1151,7 +1220,7 @@ class NCMInferenceEngine:
             latency_ms=round(elapsed_ms, 2),
             candidate_index=selected_idx,
             pool_id=expert.pool_id,
-            executed_expert=executed_expert,
+            executed_expert=selected_expert,
         )
 
     def generate_candidate_pool(
@@ -1362,6 +1431,7 @@ class NCMInferenceEngine:
                         "resolved_expert": resolved_expert,
                     }
 
+                # Multiple-choice A..D fast path for max_tokens > 0 when logprobs aren't explicitly requested
                 if (
                     logprobs is None
                     and expert is not None
@@ -1444,6 +1514,7 @@ class NCMInferenceEngine:
                     finish_reasons.append(fr)
                     logprobs_list.append(lp_data)
 
+                # Duplicate greedy sample to satisfy n > 1 when temperature <= 1e-5
                 if len(texts_out) == 1 and n_samples > 1:
                     texts_out = texts_out * n_samples
                     finish_reasons = finish_reasons * n_samples

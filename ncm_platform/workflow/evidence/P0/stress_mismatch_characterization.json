@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P0",
+  "event_id": "P0-start-001",
+  "generated_at": "2026-12-09T03:09:19Z",
+  "defect_summary": {
+    "historical_commit": "4adfcd5",
+    "fixed_in_commit": "b937bab348a0c76623edd6b72e9d79983dc94e4e",
+    "root_cause": [
+      "OrchestratorStepResult previously omitted per-step executed_expert identity.",
+      "stress_concurrent_runtime._send_one previously treated any non-empty step_results list on HTTP 200 /v1/ncm/orchestrate as OK without checking per-step executed_expert == expert, expected_step_experts coverage, plan_valid, success, or step status == 'passed'."
+    ],
+    "remediation": [
+      "Added executed_expert to OrchestratorStepResult in ncm_platform/runtime/engine/mixture_orchestrator.py.",
+      "Updated ncm_platform/benchmarks/stress_concurrent_runtime.py to validate per-step executed_expert == expert (wrong_adapter), expected_step_experts coverage, and separate plan_valid / success / step status == 'passed' outcome assertions (outcome_failed -> total_outcome_failures).",
+      "Added unit tests in ncm_platform/tests/test_remediation_p0_p1.py and re-ran the full 1,000-request Gate #2 stress harness on commit b937bab."
+    ]
+  },
+  "offline_fixture_probes_on_b937bab": {
+    "valid_pass": {
+      "ok": true,
+      "status_code": 200,
+      "4xx": false,
+      "5xx": false,
+      "wrong_adapter": false,
+      "outcome_failed": false,
+      "executed_expert": [
+        "core",
+        "unit_test_synth"
+      ],
+      "latency_ms": 0.14,
+      "error": null
+    },
+    "empty_steps": {
+      "ok": false,
+      "status_code": 200,
+      "4xx": false,
+      "5xx": false,
+      "wrong_adapter": true,
+      "outcome_failed": false,
+      "executed_expert": [],
+      "latency_ms": 0.03,
+      "error": "Adapter mismatch: expected=orchestrate got=[]"
+    },
+    "failed_step_outcome": {
+      "ok": false,
+      "status_code": 200,
+      "4xx": false,
+      "5xx": false,
+      "wrong_adapter": false,
+      "outcome_failed": true,
+      "executed_expert": [
+        "core",
+        "unit_test_synth"
+      ],
+      "latency_ms": 0.03,
+      "error": "Orchestrate outcome failed: plan_valid=True success=False"
+    },
+    "wrong_step_executed_expert": {
+      "ok": false,
+      "status_code": 200,
+      "4xx": false,
+      "5xx": false,
+      "wrong_adapter": true,
+      "outcome_failed": false,
+      "executed_expert": [
+        "sql_analytics",
+        "unit_test_synth"
+      ],
+      "latency_ms": 0.02,
+      "error": "Adapter mismatch: expected=orchestrate got=['sql_analytics', 'unit_test_synth']"
+    }
+  },
+  "rerun_disposition_table": [
+    {
+      "artifact": "v321_concurrent_stress_report.json",
+      "prior_commit": "4adfcd5",
+      "prior_status": "superseded_defect_permissive_orchestrate_check",
+      "current_commit": "b937bab348a0c76623edd6b72e9d79983dc94e4e",
+      "disposition": "rerun_completed_passed",
+      "current_result": "1000/1000 OK, total_wrong_adapter=0, total_outcome_failures=0, peak_cuda_reserved_gib=2.1719"
+    },
+    {
+      "artifact": "v321_gate3_matched_comparison.json",
+      "prior_commit": "e9f0c34",
+      "prior_status": "superseded_failed_dag_003_7_of_8",
+      "current_commit": "b64aef53ce71ecd763cc26244321dd5cd5d8516a",
+      "disposition": "rerun_completed_passed",
+      "current_result": "gate3_passed=true (9/9 checks), blinded_dag=8/8, wave2_70=56/70 assisted & 48/70 blind"
+    },
+    {
+      "artifact": "v321_blinded_dag_eval.json",
+      "prior_commit": "0e6653c",
+      "prior_status": "superseded_failed_dag_003_7_of_8",
+      "current_commit": "b64aef53ce71ecd763cc26244321dd5cd5d8516a",
+      "disposition": "rerun_completed_passed",
+      "current_result": "8/8 (e2e=5/5, blocking=3/3), DAG-003 review_verdict=PASS"
+    },
+    {
+      "artifact": "qaqc/reports/gate4_gate5_signoff_report.json",
+      "prior_commit": "19ccab5 (20-expert older roster)",
+      "prior_status": "superseded_older_roster",
+      "current_commit": "b64aef53ce71ecd763cc26244321dd5cd5d8516a",
+      "disposition": "rerun_completed_passed",
+      "current_result": "VERDICT: PASS on 27-expert registry_v32_15b_27experts.json (1.9933 GB, 29 OpenAI models, 100% AST)"
+    }
+  ]
+}

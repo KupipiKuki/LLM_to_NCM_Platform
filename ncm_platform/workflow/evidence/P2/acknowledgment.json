@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P2-start-001",
+  "event_commit_sha": "7bc5fed88d1f14d82ee4927b4a0e04f7a8b9574e",
+  "event_blob_sha256": "9d07c6d6e938fec4665e956906625eaa75594dca4d36d104e9c4ede2615ab709",
+  "kind": "phase_start",
+  "phase_id": "P2",
+  "attempt": 1,
+  "rework_id": null,
+  "preceding_acceptance_id": "P1-acceptance-001",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "model_sha256_verified": true,
+  "model_blob_bytes": 7481,
+  "requirement_ids": [
+    "EC-03",
+    "EC-04"
+  ],
+  "verification_ids": [
+    "VC-03",
+    "VC-04"
+  ],
+  "acknowledged_status": "accepted",
+  "acknowledged_at": "2026-12-10T04:53:13Z",
+  "role": "delivery",
+  "agent": "ncm-delivery",
+  "model": "alibaba-token-plan/deepseek-v4.1-flash",
+  "delivery_branch": "codex/ncm-p2-delivery",
+  "source_branch": "codex/ncm-engineering-cycle",
+  "workflow_version": "ncm-workflow/1.0.0",
+  "run_id": "p2-delivery-20261210T045313Z",
+  "live_ledger_id": "8c75f707-011b-4334-9964-f811036b9049",
+  "write_paths": [
+    "ncm_platform/benchmarks/eval_p2_*.jsonl",
+    "ncm_platform/benchmarks/run_p2_*.py",
+    "ncm_platform/benchmarks/stress_concurrent_runtime.py",
+    "ncm_platform/benchmarks/run_local_validation.py",
+    "ncm_platform/runtime/engine/mixture_orchestrator.py",
+    "ncm_platform/tests/test_p2_*.py",
+    "ncm_platform/workflow/evidence/P2/**"
+  ],
+  "read_paths": [
+    "ncm_platform/docs/engineering_cycle/**",
+    "ncm_platform/workflow/**",
+    "ncm_platform/benchmarks/**",
+    "ncm_platform/config/**",
+    "ncm_platform/runtime/**",
+    "ncm_platform/qaqc/**",
+    "ncm_platform/tests/**"
+  ],
+  "sysmlv2tool_available": false,
+  "notes": [
+    "event_blob_sha256 is the SHA-256 of the exact committed LF blob resolved with git cat-file at event commit 7bc5fed88d1f14d82ee4927b4a0e04f7a8b9574e.",
+    "baseline_git_sha is the accepted P1 baseline commit; model_sha256 is the canonical LF Git blob of ncm_platform/docs/engineering_cycle/EngineeringCycle.sysml at that baseline.",
+    "sysmlv2tool is not installed on this host; no OMG tool execution is fabricated.",
+    "This delivery writes only P2 evidence under ncm_platform/workflow/evidence/P2/ and does not emit qa_report.json, audit_report.json, phase_acceptance or phase_rework."
+  ]
+}

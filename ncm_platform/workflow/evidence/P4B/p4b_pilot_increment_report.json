@@ -1,0 +1,516 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4B",
+  "phase_name": "Pilot Increment 2",
+  "event_id": "P4B-start-002",
+  "attempt": 2,
+  "preceding_acceptance_id": "P4A-acceptance-001",
+  "rework_id": "P4B-rework-001",
+  "generated_at": "2026-12-11T01:12:00Z",
+  "handoff_chain": {
+    "hash_basis": "SHA-256 over exact LF-normalized event bytes (CRLF -> LF)",
+    "predecessor_acceptance": {
+      "event_id": "P4A-acceptance-001",
+      "path": "ncm_platform/workflow/handoffs/inbox/P4A/acceptance-001.json",
+      "event_commit_sha": "cf86db08ea3801ebd889c89dfcc10c79bb58cc87",
+      "event_blob_sha256": "df4f4e5098066d3c4f98517d6b2fb5f88679ce3b6b68f9622c6b81517b7a6f05",
+      "event_blob_bytes": 1740
+    },
+    "attempt_1_start": {
+      "event_id": "P4B-start-001",
+      "path": "ncm_platform/workflow/handoffs/inbox/P4B/start-001.json",
+      "event_commit_sha": "770b28d5726fec34a5c88ba39c20922a3a777bbf",
+      "event_blob_sha256": "773cd29f488f03422c9066c0e7b7eb43ba41ef24b75bdceb4d14b76cd64fc786",
+      "event_blob_bytes": 2519
+    },
+    "attempt_1_candidate": {
+      "git_sha": "b25e9d79e83e236fd7a4428374a6e8a72f2a2177",
+      "evidence_path": "ncm_platform/workflow/evidence/P4B/p4b_attempt1_candidate.json",
+      "lf_bytes": 1193,
+      "lf_sha256": "b24c533f685e7bb14b6f8f8b32ea45f0b8980f07e15b450ea2cd4c568eaf6180"
+    },
+    "rework": {
+      "event_id": "P4B-rework-001",
+      "path": "ncm_platform/workflow/handoffs/inbox/P4B/rework-001.json",
+      "event_commit_sha": "6986f7c01fd18330839e8d2b85326954e76b6182",
+      "event_blob_sha256": "d80e2e1115a640d164d5743a645398615d980fc889031cec00cb12bdc4f00c8e",
+      "event_blob_bytes": 1445,
+      "blocking_finding": "REWORK-P4B-01"
+    },
+    "attempt_2_start": {
+      "event_id": "P4B-start-002",
+      "path": "ncm_platform/workflow/handoffs/inbox/P4B/start-002.json",
+      "event_commit_sha": "51cdb437323e4a44458f09410e9023462d37709e",
+      "event_blob_sha256": "272680fa30fc22061fcf427a79f291adc5bb91ec250e2472034d6c8874ba69c6",
+      "event_blob_bytes": 2476
+    },
+    "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+    "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+    "requirement_ids": [
+      "EC-01",
+      "EC-02",
+      "EC-03",
+      "EC-06",
+      "EC-07"
+    ],
+    "verification_ids": [
+      "VC-01",
+      "VC-02",
+      "VC-03",
+      "VC-06",
+      "VC-07"
+    ]
+  },
+  "delivery": {
+    "branch": "codex/ncm-p4b-delivery",
+    "authoring_role": "ncm-delivery",
+    "authoring_model": "alibaba-token-plan/deepseek-v4.1-flash",
+    "write_paths": [
+      "ncm_platform/pilot/**",
+      "ncm_platform/benchmarks/eval_p4b_*.jsonl",
+      "ncm_platform/benchmarks/run_p4b_*.py",
+      "ncm_platform/tests/test_p4b_*.py",
+      "ncm_platform/workflow/evidence/P4B/**"
+    ],
+    "engineering_files": [
+      {
+        "path": "ncm_platform/pilot/__init__.py",
+        "role": "Package exports; contract version, handlers, canonical LF hashing and lazy FastAPI factory (reused P4A surface)"
+      },
+      {
+        "path": "ncm_platform/pilot/contracts.py",
+        "role": "Frozen stdlib-only contracts; AUD-P4A-01 strict SHA-256 validation via re.compile(r\"\\A[0-9a-f]{64}\\Z\") with .fullmatch()"
+      },
+      {
+        "path": "ncm_platform/pilot/pipeline.py",
+        "role": "P4B telemetry JSONL ingestion, evidence bundle and closeout readiness; REWORK-P4B-01 staged-only enforcement"
+      },
+      {
+        "path": "ncm_platform/pilot/cli.py",
+        "role": "Stdlib argparse CLI: health, evaluate-gate, verify-artifacts, trace, ingest-telemetry, bundle-manifest, closeout-check"
+      },
+      {
+        "path": "ncm_platform/benchmarks/eval_p4b_pilot_blind_18.jsonl",
+        "role": "Disjoint 18-case blind suite (3 families x 6 cases)"
+      },
+      {
+        "path": "ncm_platform/benchmarks/run_p4b_pilot_increment.py",
+        "role": "P4B mock/live GPU harness: disjointness, CLI/pipeline checks, live reload rollback proof and compact AST-safe SME framing"
+      },
+      {
+        "path": "ncm_platform/tests/test_p4b_pilot_increment.py",
+        "role": "Five offline tests: AUD-P4A-01, REWORK-P4B-01, bundle/closeout, blind disjointness with compact SME framing, and mock harness"
+      }
+    ],
+    "reused_unchanged": [
+      {
+        "path": "ncm_platform/pilot/service.py",
+        "note": "Reused unchanged from P4A (P4A manifest and the attempt-1 candidate record both cite LF sha256 324da06e8290b28454191460ed0fe1d38705e9ccf5e209a72eca719aa829449d, 15254 LF bytes); not a P4B-authored deliverable and therefore not enumerated in the P4B manifest."
+      }
+    ]
+  },
+  "engineering": {
+    "contract_version": "p4a-pilot/1.0.0",
+    "cli_subcommands": [
+      "health",
+      "evaluate-gate",
+      "verify-artifacts",
+      "trace",
+      "ingest-telemetry",
+      "bundle-manifest",
+      "closeout-check"
+    ],
+    "closures": {
+      "AUD-P4A-01": {
+        "file": "ncm_platform/pilot/contracts.py",
+        "symbols": [
+          "_SHA256_RE",
+          "validate_sha256_hex"
+        ],
+        "implementation": "_SHA256_RE = re.compile(r\"\\A[0-9a-f]{64}\\Z\"); validate_sha256_hex requires isinstance(str) and _SHA256_RE.fullmatch(digest)",
+        "behavior": "Accepts only lowercase 64-character hex; rejects a trailing '\\n' or '\\r\\n' because fullmatch anchors the whole string",
+        "verified_by": "ncm_platform/tests/test_p4b_pilot_increment.py::test_aud_p4a_01_trailing_newline_rejected",
+        "live_check": "cli_and_pipeline_checks.aud_p4a_01_trailing_nl_rejected = true"
+      },
+      "REWORK-P4B-01": {
+        "files": [
+          "ncm_platform/pilot/pipeline.py",
+          "ncm_platform/pilot/cli.py"
+        ],
+        "symbols": [
+          "ingest_telemetry_jsonl",
+          "cli.main"
+        ],
+        "implementation": "When require_staged_only=True, records whose staged_only is not True or whose auto_reload is True are diverted to staged_only_violations and excluded from records, forcing ok=false",
+        "cli_behavior": "ingest-telemetry returns exit code 2 when the pipeline reports ok=false, and 0 only when ok=true",
+        "verified_by": "ncm_platform/tests/test_p4b_pilot_increment.py::test_rework_p4b_01_ingest_enforces_staged_only",
+        "live_checks": {
+          "rework_p4b_01_bad_rejected": true,
+          "rework_p4b_01_good_accepted": true,
+          "cli_bad_telemetry_exit_code": 2,
+          "cli_good_telemetry_exit_code": 0
+        }
+      },
+      "P4A-F4": {
+        "file": "ncm_platform/benchmarks/run_p4b_pilot_increment.py",
+        "symbol": "compact_ast_safe_sme_header",
+        "implementation": "Emits a single-line '# Hint: <snippet>' comment directly above case['header'] instead of a multi-line retrieval preamble",
+        "measured_effect_on_p4b_sme_6": {
+          "unhinted_unit_test_synth_baseline": {
+            "raw_ast_valid_pct": 33.33,
+            "defect_detection_recall_pct": 0.0,
+            "defect_caught": "0/4",
+            "clean_false_positive_rate_pct": 50.0
+          },
+          "ast_safe_retrieval_sme": {
+            "raw_ast_valid_pct": 50.0,
+            "defect_detection_recall_pct": 25.0,
+            "defect_caught": "1/4",
+            "clean_false_positive_rate_pct": 100.0
+          }
+        }
+      }
+    }
+  },
+  "offline_test_parity": {
+    "policy": "PYTHONDONTWRITEBYTECODE=1 with pytest cache provider disabled; no __pycache__ or .pytest_cache left in ncm_platform/",
+    "system_python": {
+      "version": "3.14.6",
+      "command_scope": [
+        "P1",
+        "P2",
+        "P3",
+        "P4A",
+        "P4B"
+      ],
+      "passed": 69,
+      "failed": 0,
+      "skipped": 0
+    },
+    "venv_python": {
+      "version": "3.12.14",
+      "venv": "ncm_platform/.venv of the runtime worktree",
+      "command_scope": [
+        "P1",
+        "P2",
+        "P3",
+        "P4A",
+        "P4B",
+        "mixture_orchestrator"
+      ],
+      "passed": 76,
+      "failed": 0,
+      "skipped": 0
+    },
+    "delivery_side_observed": {
+      "command": "python -B -m pytest ncm_platform/tests/test_p4b_pilot_increment.py -p no:cacheprovider -o addopts=\"\" -q",
+      "interpreter": "System Python 3.14.6",
+      "result": "5 passed in 2.13s",
+      "failed": 0,
+      "skipped": 0
+    },
+    "parity_result": "Both interpreters pass 100% with zero failures and zero skips; the .venv run adds the mixture-orchestrator suite on top of the shared P1/P2/P3/P4A/P4B files."
+  },
+  "mock_mode_check": {
+    "command": "python ncm_platform/benchmarks/run_p4b_pilot_increment.py --mock-mode --out <temporary path outside the repository>",
+    "seed": 402,
+    "mode": "mock",
+    "zero_pollution": true,
+    "rollback_ok": true,
+    "note": "Mock-mode numbers are deterministic synthetic placeholders used only to exercise harness plumbing and workspace hygiene. They are not capability evidence and are excluded from the live comparison below."
+  },
+  "live_gpu_benchmark": {
+    "source_artifact": {
+      "path": "ncm_platform/benchmarks/results/p4b_pilot_increment_live.json",
+      "location": "runtime worktree (2.5gb-model); gitignored and not copied into the delivery repository",
+      "lf_sha256": "78e4750f40d98cb5987b1c1870c288b5e7ba599d26df6cbba1f1f70d97b091fa",
+      "lf_bytes": 24680,
+      "mode": "live",
+      "generated_at": "2026-12-11T01:04:33Z",
+      "seed": 402
+    },
+    "serving_config": {
+      "architect_model": "unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M",
+      "architect_gguf_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+      "ctx_size": 16384,
+      "cache_type_k": "q8_0",
+      "cache_type_v": "q8_0",
+      "parallel": 1,
+      "sequential_gpu_isolation": true
+    },
+    "ncm_runtime": {
+      "retained_registry": "ncm_platform/config/registry_v32_15b_27experts.json",
+      "retained_registry_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "loaded_experts_count": 27,
+      "gpu_peak_used_gib": 5.24,
+      "gpu_delta_used_gib": 4.9,
+      "within_2_5_gib_cap": false,
+      "isolated_knowledge_db": "ncm_platform/checkpoints/staged_p4b/p4b_isolated_knowledge.db (isolated runtime workspace outside the delivery repository)"
+    },
+    "vram_telemetry_mib": {
+      "gpu_total_mib": 16303,
+      "baseline_idle_used_mib": 348,
+      "architect_peak_used_mib": 4359,
+      "post_architect_idle_used_mib": 317,
+      "ncm_loaded_used_mib": 2696,
+      "ncm_peak_used_mib": 5366,
+      "final_idle_used_mib": 317,
+      "ncm_loaded_delta_gib": 2.293,
+      "ncm_peak_delta_gib": 4.9,
+      "within_2_5_gib_cap_on_loaded": true,
+      "within_2_5_gib_cap_on_reload_peak": false,
+      "sequential_isolation_observed": true
+    },
+    "vram_operational_finding": {
+      "id": "P4B-F5",
+      "severity": "high",
+      "statement": "Steady-state ncm_loaded is 2696 MiB (2.293 GiB above the 348 MiB idle baseline) and stays within the 2.5 GiB cap, but ncm_peak after two /v1/ncm/reload calls reached 5366 MiB (4.900 GiB delta, within_2_5_gib_cap=false) and the GPU returned to 317 MiB at final idle. The reload-transient hot-swap peak therefore exceeds the 2.5 GiB cap.",
+      "operational_implication": "Provision ~4.9 GiB of hot-swap headroom for registry reload/rollback transients; the 2.5 GiB cap describes steady-state serving, not reload peaks.",
+      "suppressed": false
+    },
+    "blind_18_overall": {
+      "total_cases": 18,
+      "disjoint_prior_suites": 10,
+      "disjoint_ok": true,
+      "architect_only": {
+        "passed": 12,
+        "pass_pct": 66.67
+      },
+      "ncm_three_group_plus_sme": {
+        "passed": 3,
+        "pass_pct": 16.67
+      },
+      "paired_success_delta_pp": {
+        "mean": -50.0,
+        "ci_low": -77.78,
+        "ci_high": -22.22,
+        "n": 18,
+        "families": [
+          "pilot_cli_pipeline",
+          "pilot_rework_and_rollback",
+          "pilot_sme_ast_safe"
+        ]
+      }
+    },
+    "synthesis_and_routing_12": {
+      "total_cases": 12,
+      "architect_only": {
+        "passed": 9,
+        "pass_pct": 75.0
+      },
+      "three_group": {
+        "passed": 2,
+        "pass_pct": 16.67
+      },
+      "oracle_routed": {
+        "passed": 2,
+        "pass_pct": 16.67
+      },
+      "auto_router": {
+        "passed": 1,
+        "pass_pct": 8.33
+      },
+      "failure_attribution": {
+        "routing_errors": 1,
+        "execution_errors": 10
+      },
+      "performance": {
+        "architect_mean_effort_s": 31.551,
+        "three_group_mean_effort_s": 106.307,
+        "paired_effort_delta_s": {
+          "mean": 74.7554,
+          "ci_low": 37.882,
+          "ci_high": 106.9003,
+          "n": 12
+        }
+      }
+    },
+    "baseline_sme_6": {
+      "architect_only": {
+        "passed": 3,
+        "overall_pass_pct": 50.0,
+        "raw_ast_valid_pct": 100.0,
+        "defect_total": 4,
+        "defect_caught": 1,
+        "defect_detection_recall_pct": 25.0,
+        "clean_controls_total": 2,
+        "clean_false_positives": 0,
+        "false_positive_rate_pct": 0.0,
+        "p50_latency_ms": 1946.33
+      },
+      "unit_test_synth_baseline": {
+        "passed": 1,
+        "overall_pass_pct": 16.67,
+        "raw_ast_valid_pct": 33.33,
+        "defect_total": 4,
+        "defect_caught": 0,
+        "defect_detection_recall_pct": 0.0,
+        "clean_controls_total": 2,
+        "clean_false_positives": 1,
+        "false_positive_rate_pct": 50.0,
+        "p50_latency_ms": 7831.94
+      },
+      "ast_safe_retrieval_sme": {
+        "passed": 1,
+        "overall_pass_pct": 16.67,
+        "raw_ast_valid_pct": 50.0,
+        "defect_total": 4,
+        "defect_caught": 1,
+        "defect_detection_recall_pct": 25.0,
+        "clean_controls_total": 2,
+        "clean_false_positives": 2,
+        "false_positive_rate_pct": 100.0,
+        "p50_latency_ms": 6371.59
+      }
+    },
+    "rollback_verification": {
+      "staged_reload_sha256": "2f6d29a6b5c0fd1e93c08ba5e001832a8a863d6820646f3d31999100d0706499",
+      "rollback_registry_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+      "experts_parity": true,
+      "experts_parity_count": "27/27",
+      "post_rollback_generate_ast_valid": true,
+      "post_rollback_generate_tests_passed": true,
+      "rollback_ok": true
+    },
+    "contract_checks": {
+      "aud_p4a_01_trailing_nl_rejected": true,
+      "rework_p4b_01_bad_rejected": true,
+      "rework_p4b_01_good_accepted": true,
+      "cli_health_exit_code": 0,
+      "cli_bad_telemetry_exit_code": 2,
+      "cli_good_telemetry_exit_code": 0,
+      "bundle_file_count": 3,
+      "trace_ok": true,
+      "trace_coverage_pct": 100.0,
+      "registry_immutable": true,
+      "registry_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac"
+    }
+  },
+  "rework_and_cold_monitor_restart": {
+    "rework_event_id": "P4B-rework-001",
+    "steps": [
+      {
+        "step": 1,
+        "label": "rework monitor after P4B-rework-001",
+        "command": "workflow.monitor --once",
+        "processed": 1,
+        "blocked": 0,
+        "incidents": 0
+      },
+      {
+        "step": 2,
+        "label": "cold monitor restart (second --once, no durable state reuse)",
+        "command": "workflow.monitor --once",
+        "processed": 0,
+        "blocked": 0,
+        "incidents": 0,
+        "cursor": "6986f7c01fd18330839e8d2b85326954e76b6182",
+        "cursor_unchanged": true
+      },
+      {
+        "step": 3,
+        "label": "attempt 2 start P4B-start-002",
+        "command": "workflow.monitor --once",
+        "processed": 1,
+        "blocked": 0,
+        "incidents": 0
+      }
+    ],
+    "note": "The deliberate cold restart proves the durable ledger cursor was not double-advanced: the second --once run reprocessed nothing and the cursor stayed at 6986f7c01fd18330839e8d2b85326954e76b6182 before P4B-start-002 advanced it once."
+  },
+  "disjointness": {
+    "blind_suite": "ncm_platform/benchmarks/eval_p4b_pilot_blind_18.jsonl",
+    "scanned_suite_count": 10,
+    "scanned_prior_suites": [
+      "eval_domains_pool_a_b.jsonl",
+      "eval_logic_reasoner.jsonl",
+      "eval_p2_architect_blind_120.jsonl",
+      "eval_p2_architect_dev_24.jsonl",
+      "eval_p3_sme_blind_36.jsonl",
+      "eval_p4a_pilot_blind_18.jsonl",
+      "eval_specialists_v25.jsonl",
+      "eval_v26_new_specialists_60.jsonl",
+      "eval_v32_wave2_70.jsonl",
+      "eval_v33_blinded_dag_suite.jsonl"
+    ],
+    "total_cases": 18,
+    "unique_ids": 18,
+    "unique_fn_names": 18,
+    "family_distribution": {
+      "pilot_cli_pipeline": 6,
+      "pilot_rework_and_rollback": 6,
+      "pilot_sme_ast_safe": 6
+    },
+    "id_overlap": [],
+    "fn_name_overlap": [],
+    "disjoint_ok": true
+  },
+  "zero_pollution": {
+    "live_run": true,
+    "mock_run": true,
+    "method": "Byte-length plus canonical LF SHA-256 fingerprint of every file under ncm_platform/ before and after the run, excluding __pycache__ and .pytest_cache",
+    "before_equals_after": true,
+    "observed": "No repository file, cache directory or runtime state was created or modified by either run; delivery-side pytest invocations also left no __pycache__ or .pytest_cache under ncm_platform/."
+  },
+  "replay_disposition": {
+    "staged_only": true,
+    "auto_reload_blocked": true,
+    "live_registry_immutable": true,
+    "retained_registry": "registry_v32_15b_27experts.json",
+    "retained_registry_lf_sha256": "f2829a9ce14faff67fc06c30559494250355b809d63f59ca4f88780327b943ac",
+    "statement": "No candidate was promoted, no auto-reload path was enabled, and the live 27-expert registry remained byte-identical to the retained immutable blob throughout the run."
+  },
+  "sanitization": {
+    "applied": true,
+    "rules": [
+      "No machine-absolute paths (drive letters, user profile directories or worktree roots) are published",
+      "All repository paths are repo-relative POSIX paths",
+      "Raw per-case Python tracebacks from the live JSON (which embed absolute temporary paths) were excluded; only aggregate metrics and sanitized descriptors are copied",
+      "The gitignored live result remains in the runtime worktree; evidence records only its LF SHA-256, LF byte count and aggregate numbers"
+    ]
+  },
+  "findings": [
+    {
+      "id": "P4B-F1",
+      "severity": "high",
+      "statement": "On the disjoint 18-case pilot blind suite NCM three_group + SME underperforms the 4B Architect: 3/18 (16.67%) versus 12/18 (66.67%), paired delta -50.0 pp with 95% CI [-77.78, -22.22]."
+    },
+    {
+      "id": "P4B-F2",
+      "severity": "high",
+      "statement": "The synthesis gap is execution-dominated: three_group 2/12 (16.67%), oracle_routed 2/12 (16.67%) and auto_router 1/12 (8.33%), with 10 execution errors versus 1 routing error; correct oracle expert selection does not close the capability gap on these specs."
+    },
+    {
+      "id": "P4B-F3",
+      "severity": "medium",
+      "statement": "NCM synthesis is slower: mean effort 106.307s versus 31.551s for architect_only, paired delta +74.7554s (95% CI [37.882, 106.9003])."
+    },
+    {
+      "id": "P4B-F4",
+      "severity": "medium",
+      "statement": "The P4A-F4 compact single-line '# Hint: ...' framing improves raw AST validity on P4B SME-6 from 33.33% (un-hinted unit_test_synth baseline) to 50.0% and defect detection recall from 0.0% (0/4) to 25.0% (1/4), but clean-control false positives rise to 100.0% (2/2, versus 50.0% un-hinted), and absolute SME-6 pass stays at 1/6 (16.67%)."
+    },
+    {
+      "id": "P4B-F5",
+      "severity": "high",
+      "statement": "VRAM operational closeout finding: steady-state ncm_loaded is 2696 MiB (2.293 GiB above idle) and within the 2.5 GiB cap, but ncm_peak after two /v1/ncm/reload calls reached 5366 MiB (4.900 GiB delta, within_2_5_gib_cap=false). The reload-transient hot-swap headroom (~4.9 GiB delta) exceeds the cap and is disclosed without suppression."
+    },
+    {
+      "id": "P4B-F6",
+      "severity": "low",
+      "statement": "The blind suite remains spec-level function synthesis rather than full-repository engineering tasks; external validity for production NCM delivery work is limited and should be expanded in later increments."
+    }
+  ],
+  "conclusion": {
+    "contracts_and_containment": "verified (AUD-P4A-01 and REWORK-P4B-01 closures exercised offline and live)",
+    "rework_cycle": "completed: attempt 1 candidate b25e9d7 -> P4B-rework-001 -> cold monitor restart (cursor unchanged at 6986f7c) -> P4B-start-002 -> attempt 2 remediation",
+    "offline_parity": "verified (69 passed System Python 3.14.6; 76 passed .venv Python 3.12.14; zero failed, zero skipped)",
+    "live_run": "executed with sequential_gpu_isolation=true, zero_pollution=true and immutable retained registry",
+    "rollback": "staged reload sha256 2f6d29a6... -> rollback sha256 f2829a9c... with 27/27 expert parity and post-rollback generate ast_valid=true, tests_passed=true",
+    "empirical_delta": "negative on overall pilot-suite pass rate (three_group 16.67% vs architect_only 66.67%); partial SME-6 improvement (AST validity and defect recall) offset by 100% clean false positives",
+    "vram": "steady-state within the 2.5 GiB cap, but the reload-transient peak (4.900 GiB delta) exceeds the cap and is disclosed without suppression",
+    "gate_recommendation": "pass_with_findings for Architect review; P4B acceptance remains Architect-owned and is not claimed here",
+    "decision_file": "ncm_platform/workflow/evidence/P4B/p4b_pilot_decision.json"
+  }
+}

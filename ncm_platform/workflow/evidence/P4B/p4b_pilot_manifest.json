@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4B",
+  "phase_name": "Pilot Increment 2",
+  "event_id": "P4B-start-002",
+  "attempt": 2,
+  "preceding_acceptance_id": "P4A-acceptance-001",
+  "preceding_acceptance_commit_sha": "cf86db08ea3801ebd889c89dfcc10c79bb58cc87",
+  "preceding_acceptance_blob_sha256": "df4f4e5098066d3c4f98517d6b2fb5f88679ce3b6b68f9622c6b81517b7a6f05",
+  "attempt_1_start_event_id": "P4B-start-001",
+  "attempt_1_start_commit_sha": "770b28d5726fec34a5c88ba39c20922a3a777bbf",
+  "attempt_1_start_blob_sha256": "773cd29f488f03422c9066c0e7b7eb43ba41ef24b75bdceb4d14b76cd64fc786",
+  "rework_event_id": "P4B-rework-001",
+  "rework_commit_sha": "6986f7c01fd18330839e8d2b85326954e76b6182",
+  "rework_blob_sha256": "d80e2e1115a640d164d5743a645398615d980fc889031cec00cb12bdc4f00c8e",
+  "attempt_1_candidate_git_sha": "b25e9d79e83e236fd7a4428374a6e8a72f2a2177",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "delivery_branch": "codex/ncm-p4b-delivery",
+  "authoring_role": "ncm-delivery",
+  "authoring_model": "alibaba-token-plan/deepseek-v4.1-flash",
+  "generated_at": "2026-12-11T01:12:00Z",
+  "hash_basis": "canonical_lf_blob",
+  "hash_basis_note": "lf_sha256 is computed over raw file bytes with CRLF normalized to LF; lf_bytes is the length of that LF-normalized blob. Every file was written UTF-8 with LF line endings and a trailing newline.",
+  "write_paths": [
+    "ncm_platform/pilot/**",
+    "ncm_platform/benchmarks/eval_p4b_*.jsonl",
+    "ncm_platform/benchmarks/run_p4b_*.py",
+    "ncm_platform/tests/test_p4b_*.py",
+    "ncm_platform/workflow/evidence/P4B/**"
+  ],
+  "file_count": 11,
+  "files": [
+    {
+      "path": "ncm_platform/pilot/__init__.py",
+      "lf_bytes": 1707,
+      "lf_sha256": "352733c8cc348ab0109ddb680c4243cd83b5ab639f46c89cb51a926914e62912",
+      "role": "pilot_package_exports_reused_p4a_surface"
+    },
+    {
+      "path": "ncm_platform/pilot/contracts.py",
+      "lf_bytes": 8280,
+      "lf_sha256": "dbfb34ffc0e96fa3da78cee8d5d11a03d7d656f949a2211dfecf139a5aaff030",
+      "role": "stdlib_request_response_contracts_with_aud_p4a_01_fullmatch"
+    },
+    {
+      "path": "ncm_platform/pilot/pipeline.py",
+      "lf_bytes": 6245,
+      "lf_sha256": "12c9e8f5ed6a2981b54b6aadb347473045c2733f813e700adfd9b290fd14f297",
+      "role": "telemetry_jsonl_evidence_bundle_and_closeout_with_rework_p4b_01"
+    },
+    {
+      "path": "ncm_platform/pilot/cli.py",
+      "lf_bytes": 4100,
+      "lf_sha256": "33823c98717cbe078f94e23ed2ac1fc3014fa8026f179ba8f3a05ba647cb3040",
+      "role": "stdlib_cli_ingest_and_release_gates"
+    },
+    {
+      "path": "ncm_platform/benchmarks/eval_p4b_pilot_blind_18.jsonl",
+      "lf_bytes": 24870,
+      "lf_sha256": "5d41f412dda6ff667199abd13c1dfd5d71d5e2b3fee5bde6e07ece419d3eb553",
+      "role": "disjoint_18_case_blind_suite"
+    },
+    {
+      "path": "ncm_platform/benchmarks/run_p4b_pilot_increment.py",
+      "lf_bytes": 35186,
+      "lf_sha256": "66f2ef63bb42f8352b5de052104d3bf88232a6b19752087bce5443adb8dc0c36",
+      "role": "mock_and_live_gpu_evaluation_harness"
+    },
+    {
+      "path": "ncm_platform/tests/test_p4b_pilot_increment.py",
+      "lf_bytes": 5547,
+      "lf_sha256": "65e5b0cbad0e589edfc1334b97fdf01455690161cb01f4e65c6dc5bba84dc1e1",
+      "role": "offline_p4b_tests"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P4B/p4b_attempt1_candidate.json",
+      "lf_bytes": 1193,
+      "lf_sha256": "b24c533f685e7bb14b6f8f8b32ea45f0b8980f07e15b450ea2cd4c568eaf6180",
+      "role": "historical_attempt_1_pre_rework_evidence_unmodified"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P4B/p4b_pilot_increment_report.json",
+      "lf_bytes": 21549,
+      "lf_sha256": "86626a25d139eaf62783dc473fbda78f8a6a2f009f1fd099ed0679f33c0028d5",
+      "role": "sanitized_p4b_engineering_and_benchmark_report"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P4B/p4b_pilot_decision.json",
+      "lf_bytes": 11456,
+      "lf_sha256": "1525bf66c280a923cc12f8928b4c0cebf823b7e9f9f96704c2bd1b8cfa384c51",
+      "role": "p4b_gate_and_acceptance_readiness_decision"
+    },
+    {
+      "path": "ncm_platform/workflow/evidence/P4B/p4b_closeout_readiness.json",
+      "lf_bytes": 5403,
+      "lf_sha256": "32911ced639bcc6f12b16727f7d266b3494e83c5b1ee32843c6b684deb7d99e1",
+      "role": "p4b_closeout_readiness_assessment"
+    }
+  ],
+  "files_excluded_from_self_hash": [
+    "ncm_platform/workflow/evidence/P4B/p4b_pilot_manifest.json"
+  ],
+  "self_exclusion_note": "This manifest cannot contain its own digest. All other P4B delivery files are listed and hashed after the report, decision and closeout-readiness records were finalized; lf_bytes and lf_sha256 above reflect the final UTF-8 LF blobs with trailing newline.",
+  "protected_live_artifact": {
+    "path": "ncm_platform/benchmarks/results/p4b_pilot_increment_live.json",
+    "location": "runtime worktree (2.5gb-model); gitignored and not copied into the delivery repository",
+    "lf_sha256": "78e4750f40d98cb5987b1c1870c288b5e7ba599d26df6cbba1f1f70d97b091fa",
+    "lf_bytes": 24680,
+    "mode": "live",
+    "generated_at": "2026-12-11T01:04:33Z",
+    "seed": 402
+  },
+  "acceptance_status": {
+    "acceptance_claimed": false,
+    "acceptance_owner": "Architect",
+    "p4b_acceptance_path": "ncm_platform/workflow/handoffs/inbox/P4B/acceptance-001.json",
+    "p4b_acceptance_exists": false,
+    "project_complete_exists": false,
+    "note": "P4B acceptance and project_complete remain Architect-owned. This delivery does not create, edit or claim either."
+  },
+  "write_path_conformance": "All eleven deliverables map to P4B-start-002 payload.write_paths; the historical p4b_attempt1_candidate.json was preserved byte-identical, no source file outside those globs was modified, and no handoff inbox event was created, edited or deleted."
+}

@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 import hmac
 import os
+from pathlib import Path
 import re
 import time
 import uuid
@@ -12,6 +13,7 @@ from pydantic import BaseModel, Field
 from runtime.engine.inference import NCMInferenceEngine, WindowExceededError
 from runtime.engine.loader import NCMModelRegistry
 from runtime.server.api_ensemble_route import create_ensemble_router
+from runtime.server.api_orchestrator_route import create_orchestrator_router
 from runtime.telemetry.knowledge_db import NCMKnowledgeDB
 
 
@@ -51,6 +53,10 @@ class ReloadRequest(BaseModel):
     expert: Optional[str] = Field(
         default=None,
         description="Optional single expert name to hot-swap without reloading the shared backbone.",
+    )
+    registry_path: Optional[str] = Field(
+        default=None,
+        description="Optional staged or rollback registry JSON path to load atomically.",
     )
 
 
@@ -191,11 +197,18 @@ def create_app(
 
     app = FastAPI(
         title="NCM Multi-Pool Specialist Inference Runtime",
-        version="2.5.0",
+        version="3.2.0",
         lifespan=lifespan,
     )
     app.include_router(
         create_ensemble_router(
+            get_engine=lambda: getattr(app.state, "engine", None),
+            get_db=lambda: getattr(app.state, "knowledge_db", None),
+            should_log_fn=_should_log_telemetry,
+        )
+    )
+    app.include_router(
+        create_orchestrator_router(
             get_engine=lambda: getattr(app.state, "engine", None),
             get_db=lambda: getattr(app.state, "knowledge_db", None),
             should_log_fn=_should_log_telemetry,
@@ -213,7 +226,9 @@ def create_app(
         return {
             "status": "ok",
             "ready": len(missing) == 0 and len(reg.experts) > 0,
-            "runtime_version": str(reg.raw_registry.get("runtime_version", "2.6.0")),
+            "runtime_version": str(reg.raw_registry.get("runtime_version", "3.2.0")),
+            "registry_path": str(reg.registry_path),
+            "registry_sha256": reg.canonical_registry_sha256(),
             "device": reg.device,
             "loaded_pools": list(reg.pools.keys()),
             "loaded_experts": list(reg.experts.keys()),
@@ -232,10 +247,14 @@ def create_app(
         _authorize_admin_reload(request)
         reg: NCMModelRegistry = app.state.registry
         try:
-            if req and req.expert:
+            if req and req.registry_path:
+                reg.reload_from_path(req.registry_path, skip_missing_experts=skip_missing_experts)
+            elif req and req.expert:
                 reg.load_single_expert(req.expert, skip_missing_experts=skip_missing_experts)
             else:
                 reg.load_all(skip_missing_experts=skip_missing_experts)
+        except FileNotFoundError as e:
+            raise HTTPException(status_code=404, detail=str(e))
         except KeyError as e:
             raise HTTPException(status_code=404, detail=str(e))
         except Exception as e:
@@ -243,7 +262,13 @@ def create_app(
         mem_gib = round(reg.get_memory_footprint_gb(), 4)
         return {
             "status": "reloaded",
-            "reloaded_expert": req.expert if (req and req.expert) else "all",
+            "reloaded_expert": (
+                f"registry:{Path(req.registry_path).name}"
+                if (req and req.registry_path)
+                else (req.expert if (req and req.expert) else "all")
+            ),
+            "registry_path": str(reg.registry_path),
+            "registry_sha256": reg.canonical_registry_sha256(),
             "device": reg.device,
             "loaded_pools": list(reg.pools.keys()),
             "loaded_experts": list(reg.experts.keys()),
