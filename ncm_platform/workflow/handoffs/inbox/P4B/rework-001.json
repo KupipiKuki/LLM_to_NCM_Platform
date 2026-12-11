@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P4B-rework-001",
+  "kind": "phase_rework",
+  "phase_id": "P4B",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-11T00:48:34Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-01",
+    "EC-02",
+    "EC-03",
+    "EC-06",
+    "EC-07"
+  ],
+  "verification_ids": [
+    "VC-01",
+    "VC-02",
+    "VC-03",
+    "VC-06",
+    "VC-07"
+  ],
+  "payload": {
+    "summary": "Architect issues deliberate P4B rework exercise after inspecting attempt 1 candidate b25e9d7: enforce staged-only replay disposition inside pilot/pipeline.py and verify CLI exit code 2 rejection.",
+    "candidate_git_sha": "b25e9d79e83e236fd7a4428374a6e8a72f2a2177",
+    "evidence_sha256": "b24c533f685e7bb14b6f8f8b32ea45f0b8980f07e15b450ea2cd4c568eaf6180",
+    "blocking_findings": [
+      "REWORK-P4B-01: pilot/pipeline.py ingest_telemetry_jsonl fails to reject non-staged_only (staged_only=false or auto_reload=true) replay telemetry records when require_staged_only=True, violating EC-06/VC-06 staged-only replay disposition enforcement."
+    ],
+    "correction_paths": [
+      "ncm_platform/pilot/pipeline.py",
+      "ncm_platform/pilot/cli.py",
+      "ncm_platform/tests/test_p4b_pilot_increment.py",
+      "ncm_platform/workflow/evidence/P4B/**"
+    ]
+  }
+}
