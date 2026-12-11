@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P4A-acceptance-001",
+  "kind": "phase_acceptance",
+  "phase_id": "P4A",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-11T00:47:36Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-01",
+    "EC-02",
+    "EC-03",
+    "EC-07"
+  ],
+  "verification_ids": [
+    "VC-01",
+    "VC-02",
+    "VC-03",
+    "VC-07"
+  ],
+  "payload": {
+    "summary": "Architect accepts P4A candidate commit 19f77b40f9c671ecff99a50287f999000740c68b (delivery 3b569c5ba80ff709a56e2e91dd381ea7f2621c67 plus committed independent QA/QC and Audit reports). Both ncm-qaqc (alibaba-token-plan/glm-5.3, 47/47 checks) and ncm-auditor (alibaba-token-plan/qwen3.8-flash, write_scope_compliant: true) returned PASS_WITH_FINDINGS with zero blocking findings. Verified pilot/ contracts and handlers, 64/64 (System Python) + 71/71 (.venv) passing offline tests, zero_pollution: true, staged_only: true, 2.447 GiB NCM VRAM on 27 experts, and honest live 18-case blind results (architect_only 50.0% vs NCM 33.33%; SME retrieval clean FP 50% -> 0%). Non-blocking polish items AUD-P4A-01 (validate_sha256_hex re.fullmatch strictness) and P4A-F4 (AST-safe retrieval SME prompt framing) are carried into P4B.",
+    "candidate_git_sha": "19f77b40f9c671ecff99a50287f999000740c68b",
+    "evidence_sha256": "88864fb0bbeaa67f7c34f80dbdc248998c2f690927a97a1a41ec67a6cceaf36d",
+    "qa_evidence_sha256": "608ba56c0b63ecb8618607f1c55eb3935aa0d5029e847efb713e20b344b806e2",
+    "audit_evidence_sha256": "c11a083f88bd0f1d0c80e83b5448c06206a5173a14e50d2f693fa63be8dbcb57"
+  }
+}
