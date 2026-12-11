@@ -704,7 +704,9 @@ def test_vc02_readonly_dry_run_against_real_repository(temp_env):
         "P0-acceptance-001",
         "P1-start-001",
     ]
-    assert all(item[1] == "accepted" for item in statuses)
+    for receipt in summary["receipts"]:
+        expected_status = "closed" if receipt["kind"] == "project_complete" else "accepted"
+        assert receipt["status"] == expected_status
     assert re.fullmatch(r"[0-9a-f]{40}", summary["cursor_after"])
     assert summary["sysmlv2tool_available"] is False
 
