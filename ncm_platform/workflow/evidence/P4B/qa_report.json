@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4B",
+  "event_id": "P4B-start-002",
+  "report_type": "independent_qa_qc_verification",
+  "generated_at": "2026-12-11T01:29:48Z",
+  "authoring_role": "ncm-qaqc",
+  "model": "alibaba-token-plan/glm-5.3",
+  "tested_commit": "091143e61b66d4db56af7b47a47333371af8a73c",
+  "verdict": "PASS_WITH_FINDINGS",
+  "checks_passed": 169,
+  "checks_total": 169,
+  "checks_breakdown": {
+    "command1_evidence_verification": 88,
+    "command2_system_python_offline_tests": 69,
+    "command3_venv_offline_tests": 12
+  },
+  "blocking_findings": [],
+  "non_blocking_findings": [
+    {
+      "id": "QA-P4B-NB1",
+      "severity": "low",
+      "statement": "SME-6 p50_latency_ms values are computed as the upper-middle order statistic (sorted samples at index n//2) rather than the interpolated median for the six-sample arms: architect_only p50 is reported as 1946.33 ms while the interpolated median of the six live samples is 1819.755 ms (unit_test_synth_baseline 7831.94 vs 6618.81; ast_safe_retrieval_sme 6371.59 vs 5533.875). The convention is applied identically across all three arms, is faithfully copied from the live artifact into the report and decision, and latency is a descriptive metric with no effect on any gate, verdict or acceptance criterion."
+    },
+    {
+      "id": "QA-P4B-NB2",
+      "severity": "low",
+      "statement": "At QA session start the delivery working tree briefly contained an uncommitted modification to ncm_platform/workflow/evidence/P4A/qa_report.json (report metadata attributed to a different model, glm-5.4). It was reverted by an external process before evidence verification; at verification time git status is clean, the file is byte-identical to the 091143e committed blob, and its LF SHA-256 matches the qa_evidence_sha256 referenced by P4A-acceptance-001. No P4B candidate file was ever affected."
+    },
+    {
+      "id": "QA-P4B-NB3",
+      "severity": "low",
+      "statement": "Command 3 re-verified the .venv (Python 3.12.14) subset prescribed for this QA (test_p4b_pilot_increment.py plus test_mixture_orchestrator.py, 12 tests, 12 passed, zero failed, zero skipped) rather than the full claimed 76-test venv scope (P1..P4B plus mixture_orchestrator). The claim is consistent with static test counts (69 shared offline tests plus 7 mixture-orchestrator tests) and the re-run subset passed 100 percent."
+    }
+  ],
+  "summary": "Independent QA/QC of P4B attempt 2 candidate 091143e61b66d4db56af7b47a47333371af8a73c: 169 of 169 checks passed with zero blocking findings. Command 1 (88/88): all four handoff events (P4A/acceptance-001, P4B/start-001, P4B/rework-001, P4B/start-002) pass validate_handoff_event, phase-inventory alignment and canonical-LF git blob chain digests; validate_write_scope confirms every file changed across attempt 1 (b25e9d7, 5 files) and attempt 2 (091143e, 8 files; union 12 files) is inside P4B-start-002 payload.write_paths with zero violations, and no handoff inbox file was authored by either candidate commit; all 11 manifest entries match their LF byte counts and SHA-256 digests and are byte-identical to the committed blobs at 091143e with trailing newlines; the protected live artifact p4b_pilot_increment_live.json (24680 LF bytes) matches the manifest digest 78e4750f40d98cb5987b1c1870c288b5e7ba599d26df6cbba1f1f70d97b091fa; zero unsanitized local paths (drive-letter prefixes or user-profile fragments) in evidence/P4B/*.json. Every published aggregate was independently recomputed from the raw per-case records of the live artifact and corroborates: the honest blind-18 shortfall (architect_only 12/18 at 66.67 percent versus NCM three_group plus SME 3/18 at 16.67 percent, paired delta -50.0 pp with 95 percent CI [-77.78, -22.22]); the execution-limited synthesis-12 gap (three_group 2/12, oracle_routed 2/12, auto_router 1/12, 1 routing error, 10 execution errors; mean effort 31.551 s versus 106.307 s, paired delta +74.7554 s CI [37.882, 106.9003]); the SME-6 arms (architect 3/6, false positives 0.0 percent, AST 100.0 percent; unit_test_synth 1/6, false positives 50.0 percent, AST 33.33 percent, recall 0/4; ast_safe_retrieval 1/6, false positives 100.0 percent, AST 50.0 percent, recall 1/4); the reload-transient VRAM finding (ncm_peak 5366 MiB, 4.900 GiB delta, within_2_5_gib_cap false, disclosed as P4B-F5 without suppression while steady-state 2696 MiB / 2.293 GiB stays within the cap); rollback_ok true with 27/27 expert parity, post-rollback generate success and immutable registry digests (staged 2f6d29a6..., retained f2829a9c... verified against the runtime worktree files); zero_pollution true; staged_only true with auto_reload blocked; and closeout readiness trace 100.0 percent with all prior phases accepted. AUD-P4A-01 (re.fullmatch on the 64-hex regex, trailing newline and uppercase rejected) and REWORK-P4B-01 (ingest_telemetry_jsonl rejects staged_only false and auto_reload true under require_staged_only with staged_only_violations, CLI ingest-telemetry exit code 2 on bad and 0 on good) were verified firsthand in source, behavior and live cli_and_pipeline_checks. The blind-18 suite holds 18 unique cases in three 6-case families with id and fn_name overlap empty against all 10 prior suites. Commands 2 and 3: 69 passed on System Python (matching the claimed 69 with zero failures and zero skips) and 12 passed in the runtime worktree .venv subset. Verdict PASS_WITH_FINDINGS: no blocking findings; three low-severity non-blocking observations (p50 order-statistic convention, a transient externally-reverted P4A worktree drift outside P4B scope, and the venv subset scope of Command 3). P4B acceptance remains Architect-owned and is not claimed here."
+}
