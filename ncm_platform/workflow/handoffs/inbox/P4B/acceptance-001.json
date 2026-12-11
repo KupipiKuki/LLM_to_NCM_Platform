@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "event_id": "P4B-acceptance-001",
+  "kind": "phase_acceptance",
+  "phase_id": "P4B",
+  "issued_by": "Architect",
+  "issued_at": "2026-12-11T01:45:47Z",
+  "baseline_git_sha": "0b5ebf3e5075e2e3f1c8bf185dfad9efd1b9edea",
+  "model_sha256": "a44e403b58ea0f8c9159e2aba5bb9fa90e671b3c669accee914419238d1ba97c",
+  "requirement_ids": [
+    "EC-01",
+    "EC-02",
+    "EC-03",
+    "EC-06",
+    "EC-07"
+  ],
+  "verification_ids": [
+    "VC-01",
+    "VC-02",
+    "VC-03",
+    "VC-06",
+    "VC-07"
+  ],
+  "payload": {
+    "summary": "Architect accepts P4B candidate commit 1c5958efd7a58f4e04ec2133c053c2716e70bd2a (delivery 091143e61b66d4db56af7b47a47333371af8a73c plus committed independent QA/QC and Audit reports). Both ncm-qaqc (alibaba-token-plan/glm-5.3, 169/169 checks) and ncm-auditor (alibaba-token-plan/qwen3.8-flash, write_scope_compliant: true) returned PASS_WITH_FINDINGS with zero blocking findings. Verified full Attempt 1 -> P4B-rework-001 -> cold monitor restart -> P4B-start-002 Attempt 2 remediation (AUD-P4A-01 strict fullmatch, REWORK-P4B-01 staged-only CLI exit 2), 69/69 (System Python) + 76/76 (.venv) passing offline tests, live /v1/ncm/reload rollback proof back to immutable registry_v32_15b_27experts.json (27/27 parity, zero_pollution), and transparent disclosure of the blind-18 empirical delta (architect 66.67% vs NCM 16.67%) and reload-transient VRAM spike (2.293 GiB steady state vs 4.900 GiB reload peak, P4B-F5).",
+    "candidate_git_sha": "1c5958efd7a58f4e04ec2133c053c2716e70bd2a",
+    "evidence_sha256": "0d6e8df71911d467d2865c09223478a3e9bbf0b372cd11f76ca238b3b4c1a040",
+    "qa_evidence_sha256": "93e2d4ad849339a534a9f90ba68fb9d93aced831fafff3c9ccef9e4b432acd4d",
+    "audit_evidence_sha256": "3b2c7c4da2047e13ea9ee4beaed4d5e2e60b45ed00acfabfab7ab957b6a4598f"
+  }
+}
