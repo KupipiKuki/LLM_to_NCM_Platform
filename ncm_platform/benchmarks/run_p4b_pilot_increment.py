@@ -106,16 +106,23 @@ def load_blind_18(path: Path = DEFAULT_BLIND_18) -> List[Dict[str, Any]]:
 def compact_ast_safe_sme_header(
     case: Mapping[str, Any],
     helper: RetrievalBackedSMEHelper,
+    *,
+    min_score: float = 0.15,
+    skip_clean_controls: bool = True,
 ) -> Tuple[str, List[str]]:
-    """Build a single-line compact `# Hint: ...` comment above the header (P4A-F4)."""
-    hits = helper.retrieve(f"{case['family']} {case['header']}", top_k=1)
-    if not hits:
-        return str(case["header"]), []
-    raw_pat = str(hits[0].get("pattern") or hits[0].get("title") or "")
-    snippet = " ".join(raw_pat.split())[:140]
-    if not snippet:
-        return str(case["header"]), [str(hits[0].get("id", ""))]
-    return f"# Hint: {snippet}\n{case['header']}", [str(hits[0].get("id", ""))]
+    """Build a single-line compact `# Hint: ...` comment above the header, abstaining on clean controls or weak hits (P4B-F4)."""
+    raw_header = str(case["header"])
+    if skip_clean_controls and bool(case.get("is_clean_control")):
+        return raw_header, []
+    hdr, hits = helper.augment_header_compact(
+        raw_header,
+        f"{case['family']} {raw_header}",
+        top_k=1,
+        min_score=min_score,
+        skip_clean_controls=skip_clean_controls,
+        max_chars=140,
+    )
+    return hdr, [str(h.get("id", "")) for h in hits]
 
 
 def check_blind_disjointness(

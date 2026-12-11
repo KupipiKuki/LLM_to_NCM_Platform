@@ -182,7 +182,15 @@ def _extract_step_goal_clause(goal: str, subtask: str, expert: str) -> str:
     raw_goal = (goal or "").strip()
     if not raw_goal:
         return subtask
-    clauses = [c.strip(" .;\n\t") for c in re.split(r"(?:,\s*|\s+)then\s+", raw_goal, flags=re.IGNORECASE) if c.strip(" .;\n\t")]
+    clauses = [
+        c.strip(" .;\n\t")
+        for c in re.split(
+            r"(?:,\s*then\s+|\s+then\s+(?=(?:write|build|implement|create|define|add|run|test|review|audit|verify|wrap|expose|check|generate)\b))",
+            raw_goal,
+            flags=re.IGNORECASE,
+        )
+        if c.strip(" .;\n\t")
+    ]
     if not clauses:
         return subtask
     if len(clauses) == 1:
@@ -236,6 +244,69 @@ def _dedupe_subsumed_blocks(blocks: List[str]) -> List[str]:
     ]
 
 
+def _iter_balanced_fn_signatures(src: str) -> List[Tuple[str, str, Optional[str], bool]]:
+    """Scan *src* for Python function signatures with balanced parens/brackets in defaults."""
+    text = src or ""
+    lead_re = re.compile(r"(`|\bdef\s+)?\b([a-z][a-z0-9_]{1,})\s*\(")
+    type_atom = r"[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\n]+\])?"
+    ret_re = re.compile(rf"\s*->\s*({type_atom}(?:\s*\|\s*{type_atom})*)")
+    out: List[Tuple[str, str, Optional[str], bool]] = []
+
+    for m in lead_re.finditer(text):
+        start_idx = m.start()
+        if start_idx > 0 and text[start_idx - 1] == ".":
+            continue
+        is_explicit = bool(m.group(1))
+        fn_name = m.group(2)
+        i = m.end()
+        depth_paren = 1
+        depth_brack = 0
+        quote: Optional[str] = None
+        escape = False
+        limit = min(len(text), i + 240)
+        close_idx: Optional[int] = None
+
+        while i < limit:
+            ch = text[i]
+            if ch == "\n":
+                break
+            if escape:
+                escape = False
+                i += 1
+                continue
+            if quote is not None:
+                if ch == "\\":
+                    escape = True
+                elif ch == quote:
+                    quote = None
+                i += 1
+                continue
+            if ch in ("'", '"'):
+                quote = ch
+            elif ch == "(":
+                depth_paren += 1
+            elif ch == ")":
+                depth_paren -= 1
+                if depth_paren == 0 and depth_brack == 0:
+                    close_idx = i
+                    break
+                if depth_paren < 0:
+                    break
+            elif ch == "[":
+                depth_brack += 1
+            elif ch == "]":
+                depth_brack = max(0, depth_brack - 1)
+            i += 1
+
+        if close_idx is None:
+            continue
+        args_raw = text[m.end() : close_idx].strip()
+        rm = ret_re.match(text, close_idx + 1)
+        ret_raw = rm.group(1).strip() if rm else None
+        out.append((fn_name, args_raw, ret_raw, is_explicit))
+    return out
+
+
 def _extract_explicit_fn_signature(
     subtask: str,
     goal: str,
@@ -243,35 +314,33 @@ def _extract_explicit_fn_signature(
     goal_clause: Optional[str] = None,
 ) -> Optional[Tuple[str, str, Optional[str]]]:
     """Extracts an explicit `fn(args) -> ret` signature from subtask, matched goal clause, or goal."""
-    type_atom = r"[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\n]+\])?"
-    sig_re = re.compile(
-        rf"(?:\bdef\s+)?\b([a-z][a-z0-9_]{{1,}})\s*\(([^()\n]{{0,120}})\)(?:\s*->\s*({type_atom}(?:\s*\|\s*{type_atom})*))?"
-    )
 
     def _valid_matches(src: str) -> List[Tuple[str, str, Optional[str]]]:
-        by_name: Dict[str, Tuple[str, str, Optional[str]]] = {}
+        by_name: Dict[str, Tuple[str, str, Optional[str], bool]] = {}
         order: List[str] = []
-        for m in sig_re.finditer(src or ""):
-            fn_name, args_raw, ret_raw = m.group(1), m.group(2).strip(), (m.group(3).strip() if m.group(3) else None)
+        for fn_name, args_raw, ret_raw, is_explicit in _iter_balanced_fn_signatures(src):
             if fn_name in _NON_SIG_WORDS:
                 continue
             has_type_hint = ":" in args_raw or bool(ret_raw)
-            has_ident_arg = bool(re.match(r"^(?:[a-zA-Z_*][\w*:\[\], =\.\'\"]*)?$", args_raw))
+            has_ident_arg = bool(re.match(r"^(?:[a-zA-Z_*][\w*:\[\], =\.\'\"\(\)]*)?$", args_raw))
             if not has_type_hint and "_" not in fn_name and not has_ident_arg:
                 continue
             if not args_raw and "_" not in fn_name and not ret_raw:
                 continue
             prev = by_name.get(fn_name)
-            cand = (fn_name, args_raw, ret_raw)
+            cand = (fn_name, args_raw, ret_raw, is_explicit)
             if prev is None:
                 by_name[fn_name] = cand
                 order.append(fn_name)
             else:
-                prev_richness = int(":" in prev[1]) + int(bool(prev[2]))
-                cand_richness = int(":" in args_raw) + int(bool(ret_raw))
+                prev_richness = (int(prev[3]) * 2) + int(":" in prev[1]) + int(bool(prev[2]))
+                cand_richness = (int(is_explicit) * 2) + int(":" in args_raw) + int(bool(ret_raw))
                 if cand_richness > prev_richness:
                     by_name[fn_name] = cand
-        return [by_name[name] for name in order]
+        items = [by_name[name] for name in order]
+        explicit_items = [item for item in items if item[3]]
+        chosen = explicit_items or items
+        return [(fn_name, args_raw, ret_raw) for fn_name, args_raw, ret_raw, _ in chosen]
 
     sub_matches = _valid_matches(subtask)
     if sub_matches:
@@ -304,16 +373,20 @@ def _extract_explicit_fn_signature(
             best_match = cand
     if best_match is not None and best_overlap >= 1:
         return best_match
-    if len(goal_matches) == 1 and expert in (
-        "core",
-        "algo_competitive",
-        "data",
-        "scimath",
-        "grid",
-        "regex_parsing",
-        "structured_data_extract",
-        "security_sast_hardening",
-        "bugfix_diff_patch",
+    if len(goal_matches) == 1 and (
+        not (subtask or "").strip()
+        or expert
+        in (
+            "core",
+            "algo_competitive",
+            "data",
+            "scimath",
+            "grid",
+            "regex_parsing",
+            "structured_data_extract",
+            "security_sast_hardening",
+            "bugfix_diff_patch",
+        )
     ):
         return goal_matches[0]
     return None
@@ -363,21 +436,55 @@ def _comment_lines(text: str, expert: str) -> str:
     return "\n".join(f"# {ln}" for ln in lines)
 
 
-_SINGLE_FN_DEF_RE = re.compile(r"\bdef\s+[a-zA-Z_]\w*\s*\([^()\n]*\)")
+_SINGLE_FN_DEF_RE = re.compile(r"\bdef\s+[a-zA-Z_]\w*\s*\(")
+_SINGLE_FN_PROSE_RE = re.compile(
+    r"\b(?:write|implement|create)\s+(?:a\s+)?(?:[\w-]+\s+){0,2}python\s+function\b",
+    re.IGNORECASE,
+)
+_BENCHMARK_TAG_RE = re.compile(r"^\s*\[[A-Za-z0-9_.-]{2,32}\]\s*")
 _MULTI_STEP_OR_NON_SINGLE_FN_RE = re.compile(
-    r"(?:\bthen\b|\bfastapi\b|\bendpoint\b|\bpydantic\b|\bbasemodel\b|\bpytest\b|\bunit\s+test|\bcode\s+review\b|"
+    r"(?:,\s*then\b|\bthen\s+(?:write|build|implement|create|define|add|run|test|review|audit|verify|wrap|expose|check|generate)\b|\bfastapi\b|\bendpoint\b|\bpydantic\b|\bbasemodel\b|\bpytest\b|\bunit\s+test|\bcode\s+review\b|"
     r"\baudit\b|\bsql\b|\bdocker\b|\byaml\b|\btypescript\b|\bjavascript\b|\bhtml\b|"
     r"\b(?:get|post|put|patch|delete)\s+/|\band\s+(?:write|add|build|run|test|review)\b)",
     re.IGNORECASE,
 )
 
 
+def _strip_benchmark_tag(text: str) -> str:
+    """Removes leading benchmark ID prefixes such as `[P4B-RWR-04]` from prompt comments."""
+    return _BENCHMARK_TAG_RE.sub("", (text or "").strip()).strip()
+
+
+def _infer_stdlib_imports(clean_spec: str, existing_hdr: str) -> str:
+    """Returns stdlib import lines explicitly referenced in *clean_spec* and absent from *existing_hdr*."""
+    spec = clean_spec or ""
+    hdr = existing_hdr or ""
+
+    def _has_import(mod: str) -> bool:
+        return bool(re.search(rf"(?m)^\s*(?:import\b[^\n#]*\b{mod}\b|from\s+{mod}\s+import\b)", hdr))
+
+    imports: List[str] = []
+    if re.search(r"\b(?:hashlib|sha256)\b", spec, re.IGNORECASE) and not _has_import("hashlib"):
+        imports.append("import hashlib")
+    if re.search(r"\bpathlib\b", spec, re.IGNORECASE) and not _has_import("pathlib"):
+        imports.append("from pathlib import Path, PureWindowsPath")
+    if re.search(r"\bjson\.loads\b", spec) and not _has_import("json"):
+        imports.append("import json")
+    if re.search(r"\bre\.\w+\b", spec) and not _has_import("re"):
+        imports.append("import re")
+    return "\n".join(imports) + ("\n" if imports else "")
+
+
 def _is_single_function_goal(goal: str) -> bool:
     """Return True when *goal* specifies a single Python function rather than a multi-step DAG."""
     text = goal or ""
-    if not _SINGLE_FN_DEF_RE.search(text):
+    if _MULTI_STEP_OR_NON_SINGLE_FN_RE.search(text):
         return False
-    return not bool(_MULTI_STEP_OR_NON_SINGLE_FN_RE.search(text))
+    if _SINGLE_FN_DEF_RE.search(text):
+        return True
+    if _SINGLE_FN_PROSE_RE.search(text):
+        return _extract_explicit_fn_signature("", text) is not None
+    return False
 
 
 def _route_single_function_expert(goal: str, available_experts: Optional[set[str]] = None) -> str:
@@ -393,10 +500,18 @@ def _route_single_function_expert(goal: str, available_experts: Optional[set[str
             return "core"
         return next(iter(avail))
 
-    if any(k in low for k in ("regex", "re.", "non-alphanumeric", "pattern", "slugify")):
+    if (
+        any(k in low for k in ("regex", "re.", "non-alphanumeric", "pattern", "slugify"))
+        or re.search(r"\[[^\]]*a-z[^\]]*\]", low)
+    ):
         return _pick_available("regex_parsing")
-    if any(k in low for k in ("key=value", "';'-separated", ";-separated", "parse_kv", "xml.etree", "csv.dictreader", "structured_data_extract")):
+    if any(
+        k in low
+        for k in ("';'-separated", ";-separated", "jsonl", "json.loads", "xml.etree", "csv.dictreader", "structured_data_extract")
+    ) or re.search(r"\bparse_kv\b", low):
         return _pick_available("structured_data_extract")
+    if any(k in low for k in ("security-hardened", "security", "sast", "containment escape")):
+        return _pick_available("security_sast_hardening")
     if any(k in low for k in ("pandas", "dataframe", "summarize_rows")) or (
         "rows" in low and any(k in low for k in ("mean", "total", "count"))
     ):
@@ -608,7 +723,7 @@ class MixtureOfSpecialistsOrchestrator:
                 ctx_comment += "\n"
 
         fn_slug = _slug(subtask)
-        step_spec = _extract_step_goal_clause(goal, subtask, expert)
+        step_spec = _strip_benchmark_tag(_extract_step_goal_clause(goal, subtask, expert))
         explicit_fn = _extract_explicit_fn_signature(subtask, goal, expert=expert, goal_clause=step_spec)
         explicit_model = _extract_explicit_pydantic_model(subtask, goal, goal_clause=step_spec)
         explicit_route = _extract_explicit_fastapi_route(step_spec, goal)
@@ -645,7 +760,10 @@ class MixtureOfSpecialistsOrchestrator:
         elif expert == "sql_analytics":
             hdr = f"-- SQL: {step_spec}\nSELECT"
         elif expert == "bugfix_diff_patch":
-            hdr = f"{inline_py}# Bugfix: {step_spec}"
+            if not inline_py and explicit_sig is not None:
+                hdr = f"# Bugfix: {step_spec}\n{explicit_sig}"
+            else:
+                hdr = f"{inline_py}# Bugfix: {step_spec}"
         elif expert == "security_sast_hardening":
             sig_line = explicit_sig or f"def harden_{fn_slug}(value: str) -> str:"
             hdr = f"{inline_py}# Security: {step_spec}\n{sig_line}"
@@ -671,6 +789,17 @@ class MixtureOfSpecialistsOrchestrator:
         else:
             sig_line = explicit_sig or f"def {fn_slug}(data):"
             hdr = f"{sig_line}\n    \"\"\"{step_spec}\"\"\""
+
+        if not inline_py and explicit_sig is not None and expert in {
+            "core",
+            "security_sast_hardening",
+            "bugfix_diff_patch",
+            "structured_data_extract",
+            "regex_parsing",
+        }:
+            extra_imports = _infer_stdlib_imports(step_spec, hdr)
+            if extra_imports:
+                hdr = f"{extra_imports}{hdr}"
 
         return f"{ctx_comment}{hdr}" if not inline_py else hdr
 

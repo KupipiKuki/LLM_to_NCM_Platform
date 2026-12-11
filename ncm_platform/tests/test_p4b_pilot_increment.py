@@ -113,9 +113,15 @@ def test_p4b_blind_18_disjoint_and_compact_sme_framing() -> None:
             assert ok, f"Reference failed {c['id']}: {err}"
         else:
             hdr, hits = compact_ast_safe_sme_header(c, helper)
-            assert len(hits) == 1
             lines = hdr.splitlines()
-            assert lines[0].startswith("# Hint: ")
+            if c.get("is_clean_control"):
+                assert hits == []
+                assert hdr == c["header"]
+            elif hits:
+                assert len(hits) == 1
+                assert lines[0].startswith("# Hint: ")
+            else:
+                assert hdr == c["header"]
             assert lines[-1].startswith("def ")
 
     assert families == {

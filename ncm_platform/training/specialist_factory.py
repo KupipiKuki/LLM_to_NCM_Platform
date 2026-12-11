@@ -516,6 +516,29 @@ def promote_and_freeze_corpus(
     return manifest
 
 
+_SME_STOPWORDS: Set[str] = {
+    "a", "an", "and", "any", "all", "are", "as", "at", "be", "by", "for", "from",
+    "if", "iff", "in", "is", "it", "no", "not", "of", "on", "or", "the", "to", "with",
+    "test", "pytest", "def", "return", "returning", "true", "false", "none",
+    "clean", "control", "controls", "pilot", "sme", "ast", "safe", "p3", "p4a", "p4b",
+}
+
+_SME_PLURAL_MAP: Dict[str, str] = {
+    "bools": "bool",
+    "ints": "int",
+    "keys": "key",
+    "files": "file",
+    "checks": "check",
+    "inputs": "input",
+    "sets": "set",
+    "hashes": "hash",
+    "boundaries": "boundary",
+    "licenses": "license",
+    "containers": "container",
+    "controls": "control",
+}
+
+
 class RetrievalBackedSMEHelper:
     """Pure-Python BM25/TF-IDF retrieval over approved repo-owned SME oracle patterns."""
 
@@ -534,9 +557,24 @@ class RetrievalBackedSMEHelper:
 
     @staticmethod
     def _tokenize(text: str) -> List[str]:
-        return [tok for tok in re.split(r"[^a-z0-9_]+", (text or "").lower()) if len(tok) >= 2]
+        camel_split = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text or "")
+        tokens: List[str] = []
+        for raw in re.split(r"[^a-z0-9]+", camel_split.lower()):
+            tok = _SME_PLURAL_MAP.get(raw, raw)
+            if len(tok) < 2 or tok in _SME_STOPWORDS:
+                continue
+            tokens.append(tok)
+        return tokens
 
-    def retrieve(self, query: str, top_k: int = 2) -> List[Dict[str, Any]]:
+    @staticmethod
+    def is_clean_control_query(text: str) -> bool:
+        raw = text or ""
+        return bool(
+            re.search(r"\bclean\s+control\b", raw, re.IGNORECASE)
+            or re.search(r"\bclean_[a-z0-9_]+\b", raw)
+        )
+
+    def retrieve(self, query: str, top_k: int = 2, min_score: float = 0.0) -> List[Dict[str, Any]]:
         q_cnt = Counter(self._tokenize(query))
         if not q_cnt or not self.entries:
             return []
@@ -548,12 +586,22 @@ class RetrievalBackedSMEHelper:
             q_norm = math.sqrt(sum((v * self._idf.get(t, 1.0)) ** 2 for t, v in q_cnt.items()))
             d_norm = math.sqrt(sum((v * self._idf.get(t, 1.0)) ** 2 for t, v in doc_cnt.items()))
             score = dot / max(1e-9, q_norm * d_norm)
-            scored.append((score, self.entries[idx]))
+            if score >= min_score:
+                scored.append((score, self.entries[idx]))
         scored.sort(key=lambda pair: pair[0], reverse=True)
         return [dict(item, score=round(score, 4)) for score, item in scored[:top_k]]
 
-    def augment_header(self, header: str, query: str, top_k: int = 2) -> Tuple[str, List[Dict[str, Any]]]:
-        hits = self.retrieve(query, top_k=top_k)
+    def augment_header(
+        self,
+        header: str,
+        query: str,
+        top_k: int = 2,
+        min_score: float = 0.0,
+        skip_clean_controls: bool = False,
+    ) -> Tuple[str, List[Dict[str, Any]]]:
+        if skip_clean_controls and self.is_clean_control_query(f"{query}\n{header}"):
+            return header, []
+        hits = self.retrieve(query, top_k=top_k, min_score=min_score)
         if not hits:
             return header, []
         lines = ["# Grounded SME Reference Patterns (approved repo specs):"]
@@ -561,6 +609,27 @@ class RetrievalBackedSMEHelper:
             lines.append(f"# - [{hit.get('id', 'spec')}] {hit.get('pattern', '').strip()}")
         prefix = "\n".join(lines) + "\n"
         return prefix + header, hits
+
+    def augment_header_compact(
+        self,
+        header: str,
+        query: str,
+        *,
+        top_k: int = 1,
+        min_score: float = 0.15,
+        skip_clean_controls: bool = True,
+        max_chars: int = 140,
+    ) -> Tuple[str, List[Dict[str, Any]]]:
+        if skip_clean_controls and self.is_clean_control_query(f"{query}\n{header}"):
+            return header, []
+        hits = self.retrieve(query, top_k=top_k, min_score=min_score)
+        if not hits:
+            return header, []
+        raw_pat = str(hits[0].get("pattern") or hits[0].get("title") or "")
+        snippet = " ".join(raw_pat.split())[:max_chars]
+        if not snippet:
+            return header, []
+        return f"# Hint: {snippet}\n{header}", hits
 
 
 def _directory_tree_sha256(directory: Path) -> str:
