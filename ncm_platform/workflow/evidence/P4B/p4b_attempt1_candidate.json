@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "project_id": "ncm-engineering-cycle",
+  "phase_id": "P4B",
+  "event_id": "P4B-start-001",
+  "attempt": 1,
+  "generated_at": "2026-12-11T00:48:22Z",
+  "summary": "Attempt 1 CLI/pipeline candidate built before deliberate staged-only enforcement check (AUD-P4A-01 resolved in pilot/contracts.py).",
+  "files": [
+    {
+      "path": "ncm_platform/pilot/__init__.py",
+      "lf_bytes": 1707,
+      "lf_sha256": "352733c8cc348ab0109ddb680c4243cd83b5ab639f46c89cb51a926914e62912"
+    },
+    {
+      "path": "ncm_platform/pilot/contracts.py",
+      "lf_bytes": 8280,
+      "lf_sha256": "dbfb34ffc0e96fa3da78cee8d5d11a03d7d656f949a2211dfecf139a5aaff030"
+    },
+    {
+      "path": "ncm_platform/pilot/service.py",
+      "lf_bytes": 15254,
+      "lf_sha256": "324da06e8290b28454191460ed0fe1d38705e9ccf5e209a72eca719aa829449d"
+    },
+    {
+      "path": "ncm_platform/pilot/pipeline.py",
+      "lf_bytes": 5590,
+      "lf_sha256": "1f57e104db1503e0b5949ca30e2f5fb1df70a1e1abe5d9a2f4a6ad167c44040b"
+    },
+    {
+      "path": "ncm_platform/pilot/cli.py",
+      "lf_bytes": 4100,
+      "lf_sha256": "33823c98717cbe078f94e23ed2ac1fc3014fa8026f179ba8f3a05ba647cb3040"
+    }
+  ]
+}

@@ -13,12 +13,12 @@ from typing import Any, Dict, List, Mapping, Optional
 
 CONTRACT_VERSION = "p4a-pilot/1.0.0"
 
-_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_SHA256_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 
 
 def validate_sha256_hex(digest: Any, *, field_name: str = "sha256") -> str:
     """Validate and return a lowercase 64-character SHA-256 hex digest."""
-    if not isinstance(digest, str) or not _SHA256_RE.match(digest):
+    if not isinstance(digest, str) or not _SHA256_RE.fullmatch(digest):
         raise ValueError(
             f"{field_name} must be a lowercase 64-char hex digest, got {digest!r}"
         )
