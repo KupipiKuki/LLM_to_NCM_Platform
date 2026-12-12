@@ -364,3 +364,63 @@ def test_retrieval_checks_default_return_and_error_contracts(tmp_path: Path) -> 
     assert outcome["error"] == "repair_error_contract_conflict"
     outcome = runner.run_augmented(case)
     assert outcome["passed"] and outcome["used_fallback"] and outcome["prefix_suffix_preserved"]
+
+
+
+def test_retrieval_requires_evidence_for_explicit_invalid_input_policy(tmp_path: Path) -> None:
+    from runtime.telemetry.repair_contract import request_contract
+
+    prefix = (
+        'def reading_within_tolerance(reading, target, tolerance):\n'
+        '    """Return True when the absolute reading difference is within tolerance.\n'
+        '    Unusable inputs (None, non-numeric values, booleans, NaN, or a negative tolerance)\n'
+        '    return False instead of raising TypeError.\n'
+        '    """\n'
+    )
+    public = ["assert reading_within_tolerance(6, 5, 1) is True"]
+    invalid = [
+        "assert reading_within_tolerance(None, 5, 1) is False",
+        "assert reading_within_tolerance('six', 5, 1) is False",
+        "assert reading_within_tolerance(True, 1, 1) is False",
+        "assert reading_within_tolerance(float('nan'), 5, 1) is False",
+        "assert reading_within_tolerance(6, 5, tolerance=-1) is False",
+    ]
+    expected = request_contract(prefix, public)
+    assert expected.returns == {"bool"}
+    assert expected.errors == frozenset()
+    assert expected.fallback == "false"
+    assert expected.rejected_inputs == {"none", "non_numeric", "bool", "nan", "negative"}
+    mixed = prefix.replace(
+        'instead of raising TypeError.', 'rather than raising TypeError. Raise ValueError for incompatible units.'
+    )
+    assert request_contract(mixed, public).errors == {"ValueError"}
+
+    store = LessonsLearnedStore(tmp_path / "tolerance.db")
+    incomplete = prefix.replace(
+        '    Unusable inputs (None, non-numeric values, booleans, NaN, or a negative tolerance)\n'
+        '    return False instead of raising TypeError.\n', ''
+    )
+    fixed = "    return abs(reading - target) <= tolerance\n"
+    validated = (
+        "    if any(type(value) not in (int, float) or value != value for value in (reading, target, tolerance)):\n"
+        "        return False\n"
+        "    return tolerance >= 0 and abs(reading - target) <= tolerance\n"
+    )
+    for family, context, repair, tests in (
+        ("implicit_types", incomplete, fixed, public),
+        ("untested_policy", prefix, fixed, public),
+        ("verified_policy", prefix, validated, public + invalid),
+    ):
+        result = store.record_verified_repair(
+            domain="core", family_id=family, before_code=context + "    return False\n",
+            after_code=context + repair, unit_tests=tests,
+        )
+        assert result["accepted"]
+    store.freeze_family_splits(eval_families=set())
+
+    hits = store.retrieve_lessons("AssertionError", prefix, "", domain="core", unit_tests=public)
+    assert [hit["family_id"] for hit in hits] == ["verified_policy"]
+    hits = store.retrieve_lessons(
+        "AssertionError", prefix, "", domain="core", unit_tests=public, excluded_families={"verified_policy"}
+    )
+    assert hits == []

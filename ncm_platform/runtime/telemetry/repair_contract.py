@@ -21,9 +21,12 @@ _RETURN_DOC = re.compile(
 )
 _RAISE_CLAUSE = re.compile(r"\brais(?:e|es|ing)\b[^.;\n]*", re.IGNORECASE)
 _EXCEPTION = re.compile(r"\b[A-Z]\w*(?:Error|Exception)\b|\bException\b")
-_NO_RAISE = re.compile(r"\b(?:never|do not|does not|must not)\s+rais(?:e|es)\b", re.IGNORECASE)
+_NO_RAISE = re.compile(
+    r"\b(?:never|do not|does not|must not|instead of|rather than|without)\s+rais(?:e|es|ing)\b",
+    re.IGNORECASE,
+)
 _FAILURE_CONDITION = re.compile(
-    r"\b(?:invalid|empty|inverted|malformed|disjoint|touching|no overlap|outside)\b", re.IGNORECASE,
+    r"\b(?:invalid|unusable|unsupported|empty|inverted|malformed|disjoint|touching|no overlap|outside)\b", re.IGNORECASE,
 )
 _DEFAULT_VALUE = re.compile(
     r"\b(?:returns?\s+|(?:length|count|size|result)\s+(?:of|is)\s+)"
@@ -32,11 +35,30 @@ _DEFAULT_VALUE = re.compile(
 )
 
 
-def _documented_fallback(doc: str) -> Optional[str]:
-    for sentence in re.split(r"(?<=[.;])\s+", doc):
-        if _FAILURE_CONDITION.search(sentence) and (match := _DEFAULT_VALUE.search(sentence)):
-            return {"false": "false", "none": "none"}.get(match[1].lower(), "zero")
-    return None
+_INVALID_INPUTS = {
+    "none": re.compile(r"\b(?:None|null|missing)\b", re.IGNORECASE),
+    "non_numeric": re.compile(r"\b(?:non[- ]numeric|wrong types?)\b", re.IGNORECASE),
+    "bool": re.compile(r"\b(?:bools?|booleans?|boolean values?)\b", re.IGNORECASE),
+    "nan": re.compile(r"\bNaN\b", re.IGNORECASE),
+    "negative": re.compile(r"\bnegative\b", re.IGNORECASE),
+}
+
+
+def _documented_failure(doc: str) -> tuple[Optional[str], frozenset[str]]:
+    fallback = None
+    rejected_inputs = set()
+    for sentence in re.split(r"(?<=[.;])\s+|\n\s*\n", doc):
+        if not (match := _DEFAULT_VALUE.search(sentence)):
+            continue
+        condition = sentence[:match.start()] + sentence[match.end():]
+        categories = {category for category, pattern in _INVALID_INPUTS.items() if pattern.search(condition)}
+        if _FAILURE_CONDITION.search(condition) or categories:
+            value = {"false": "false", "none": "none"}.get(match[1].lower(), "zero")
+            if fallback is None:
+                fallback = value
+            if value == fallback == "false":
+                rejected_inputs.update(categories)
+    return fallback, frozenset(rejected_inputs)
 
 
 @dataclass(frozen=True)
@@ -44,13 +66,17 @@ class RepairContract:
     returns: frozenset[str] = frozenset()
     errors: Optional[frozenset[str]] = None
     fallback: Optional[str] = None
+    rejected_inputs: frozenset[str] = frozenset()
 
     def permits_lesson(self, lesson: RepairContract) -> bool:
         if self.returns and (not lesson.returns or not lesson.returns <= self.returns):
             return False
         if self.errors is not None and self.errors != lesson.errors:
             return False
-        return self.fallback is None or self.fallback == lesson.fallback
+        return (
+            (self.fallback is None or self.fallback == lesson.fallback)
+            and self.rejected_inputs <= lesson.rejected_inputs
+        )
 
     def hint_constraint(self) -> str:
         clauses = []
@@ -143,11 +169,33 @@ def _exception_names(expr: Optional[ast.AST]) -> set[str]:
     return {"<unknown>"}
 
 
-def _test_evidence(tests: Iterable[str], name: str) -> tuple[set[str], set[str]]:
+def _invalid_input_example(value: ast.AST) -> Optional[str]:
+    if isinstance(value, ast.Constant):
+        if value.value is None:
+            return "none"
+        if isinstance(value.value, bool):
+            return "bool"
+        if isinstance(value.value, (str, bytes)):
+            return "non_numeric"
+    if isinstance(value, (ast.List, ast.Dict, ast.Set, ast.Tuple)):
+        return "non_numeric"
+    if isinstance(value, ast.UnaryOp) and isinstance(value.op, ast.USub):
+        if isinstance(value.operand, ast.Constant) and type(value.operand.value) in (int, float):
+            if value.operand.value > 0:
+                return "negative"
+    if isinstance(value, ast.Call) and isinstance(value.func, ast.Name) and value.func.id == "float":
+        if len(value.args) == 1 and isinstance(value.args[0], ast.Constant):
+            if str(value.args[0].value).lower() in {"nan", "+nan", "-nan"}:
+                return "nan"
+    return None
+
+
+def _test_evidence(tests: Iterable[str], name: str) -> tuple[set[str], set[str], set[str]]:
     kinds: set[str] = set()
     errors: set[str] = set()
+    rejected_inputs: set[str] = set()
 
-    def calls_target(expr: ast.AST) -> bool:
+    def calls_target(expr: Optional[ast.AST]) -> bool:
         return isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) and expr.func.id == name
 
     for test in tests:
@@ -155,7 +203,7 @@ def _test_evidence(tests: Iterable[str], name: str) -> tuple[set[str], set[str]]
             tree = ast.parse(test)
         except SyntaxError:
             continue
-        aliases = {target.id for node in tree.body if isinstance(node, ast.Assign) and calls_target(node.value)
+        aliases = {target.id: node.value for node in tree.body if isinstance(node, ast.Assign) and calls_target(node.value)
                    for target in node.targets if isinstance(target, ast.Name)}
         for node in ast.walk(tree):
             if isinstance(node, ast.Assert):
@@ -166,20 +214,27 @@ def _test_evidence(tests: Iterable[str], name: str) -> tuple[set[str], set[str]]
                         continue
                     left, right = comparison.left, comparison.comparators[0]
                     for subject, expected in ((left, right), (right, left)):
-                        if calls_target(subject) or isinstance(subject, ast.Name) and subject.id in aliases:
+                        call = aliases.get(subject.id) if isinstance(subject, ast.Name) else subject
+                        if calls_target(call):
                             kind = _expression_kind(expected)
                             if kind and isinstance(expected, (ast.Constant, ast.List, ast.Dict, ast.Tuple, ast.Set)):
                                 kinds.add(kind)
+                            if isinstance(expected, ast.Constant) and expected.value is False:
+                                for argument in call.args + [keyword.value for keyword in call.keywords]:
+                                    if category := _invalid_input_example(argument):
+                                        rejected_inputs.add(category)
             if isinstance(node, ast.Try) and any(calls_target(part) for stmt in node.body for part in ast.walk(stmt)):
                 for handler in node.handlers:
                     if handler.type is not None:
                         errors.update(_exception_names(handler.type))
-    return kinds, errors
+    return kinds, errors, rejected_inputs
 
 
-def _documented_contract(function: ast.FunctionDef, tests: Sequence[str]) -> RepairContract:
+def _documented_contract(
+    function: ast.FunctionDef, tests: Sequence[str], *, verify_rejections: bool = False
+) -> RepairContract:
     doc = ast.get_docstring(function) or ""
-    observed, tested_errors = _test_evidence(tests, function.name)
+    observed, tested_errors, tested_rejections = _test_evidence(tests, function.name)
     annotation = function.returns
     if isinstance(annotation, ast.Subscript):
         annotation = annotation.value
@@ -188,11 +243,12 @@ def _documented_contract(function: ast.FunctionDef, tests: Sequence[str]) -> Rep
         word = match[1].lower()
         kind = ("bool" if word in {"true", "false", "whether"} else
                 "number" if word.split()[-1] in {"length", "count", "size"} else _KINDS.get(word))
+    negated_raises = tuple(_NO_RAISE.finditer(doc))
     declared_errors = {name for match in _RAISE_CLAUSE.finditer(doc)
-                       if not _NO_RAISE.search(doc[max(0, match.start() - 12):match.end()])
+                       if not any(negated.start() <= match.start() < negated.end() for negated in negated_raises)
                        for name in _EXCEPTION.findall(match[0])}
     raises = declared_errors | tested_errors
-    fallback = _documented_fallback(doc)
+    fallback, rejected_inputs = _documented_failure(doc)
     if raises:
         errors: Optional[frozenset[str]] = frozenset(raises)
     elif _NO_RAISE.search(doc) or fallback or (
@@ -203,7 +259,9 @@ def _documented_contract(function: ast.FunctionDef, tests: Sequence[str]) -> Rep
         errors = None
     if fallback is None and kind == "bool" and errors == frozenset():
         fallback = "false"
-    return RepairContract(frozenset({kind} if kind else observed), errors, fallback)
+    if verify_rejections:
+        rejected_inputs &= tested_rejections
+    return RepairContract(frozenset({kind} if kind else observed), errors, fallback, rejected_inputs)
 
 
 def request_contract(prefix: str, tests: Sequence[str] = ()) -> RepairContract:
@@ -244,14 +302,14 @@ def lesson_contract(prefix: str, repaired: str, suffix: str, tests: Sequence[str
     function = _function(prefix + repaired + suffix, target.name) if target else None
     if function is None:
         return RepairContract()
-    description = _documented_contract(function, tests)
+    description = _documented_contract(function, tests, verify_rejections=True)
     implementation = _implementation_contract(function)
     returns = description.returns | implementation.returns
     errors = (description.errors or frozenset()) | (implementation.errors or frozenset())
     fallback = description.fallback or implementation.fallback
     if fallback is None and returns == {"bool"} and not errors:
         fallback = "false"
-    return RepairContract(returns, errors, fallback)
+    return RepairContract(returns, errors, fallback, description.rejected_inputs)
 
 
 def output_contract_conflict(code: str, prefix: str, expected: RepairContract) -> Optional[str]:
