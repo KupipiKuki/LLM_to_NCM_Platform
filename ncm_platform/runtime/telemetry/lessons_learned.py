@@ -368,7 +368,15 @@ class LessonsLearnedStore:
         prov_map = dict(source_provenance or {})
 
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             with closing(conn.cursor()) as cur:
+                existing = cur.execute(
+                    "SELECT family_id, near_dup_group, split FROM repair_lessons WHERE lesson_id = ?",
+                    (lid,),
+                ).fetchone()
+                if existing is not None and existing[:2] != (family_id, dup_grp):
+                    raise ValueError("Cannot change the family or duplicate group of an existing lesson")
+                split = existing[2] if existing is not None else "unassigned"
                 cur.execute(
                     """
                     INSERT OR REPLACE INTO repair_lessons (
@@ -377,7 +385,7 @@ class LessonsLearnedStore:
                         prefix_code, broken_span, repaired_span, suffix_code, unit_tests_json,
                         before_error, after_verified, verifier_type, package_versions_json,
                         source_frontier_id, source_provenance_json, status
-                    ) VALUES (?, ?, ?, ?, ?, ?, 'unassigned', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 'active')
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, 'active')
                     """,
                     (
                         lid,
@@ -386,6 +394,7 @@ class LessonsLearnedStore:
                         domain,
                         family_id,
                         dup_grp,
+                        split,
                         sig["signature_key"],
                         sig["signature_sha256"],
                         sig["error_type"],
@@ -491,73 +500,82 @@ class LessonsLearnedStore:
         eval_ratio: float = 0.25,
         seed: int = 42,
     ) -> Dict[str, Any]:
-        """Group verified lessons by connected ``(family_id, near_dup_group)`` components before splitting."""
+        """Group verified lessons by connected ``(family_id, near_dup_group)`` components and preserve previously frozen assignments."""
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             with closing(conn.execute(
-                "SELECT lesson_id, family_id, near_dup_group FROM repair_lessons WHERE status = 'active' AND after_verified = 1 ORDER BY lesson_id ASC"
+                "SELECT lesson_id, family_id, near_dup_group, split FROM repair_lessons WHERE after_verified = 1 AND (status = 'active' OR split != 'unassigned') ORDER BY lesson_id ASC"
             )) as cur:
                 rows = cur.fetchall()
 
-        if not rows:
-            return {"train_count": 0, "eval_count": 0, "train_families": [], "eval_families": [], "component_count": 0}
+            if not rows:
+                return {"train_count": 0, "eval_count": 0, "train_families": [], "eval_families": [], "component_count": 0}
 
-        # Union-Find over family_id nodes linked via shared near_dup_group so siblings never cross splits
-        parent: Dict[str, str] = {}
+            # Union-Find over family_id nodes linked via shared near_dup_group so siblings never cross splits
+            parent: Dict[str, str] = {}
 
-        def _find(x: str) -> str:
-            parent.setdefault(x, x)
-            while parent[x] != x:
-                parent[x] = parent[parent[x]]
-                x = parent[x]
-            return x
+            def _find(x: str) -> str:
+                parent.setdefault(x, x)
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
 
-        def _union(a: str, b: str) -> None:
-            ra, rb = _find(a), _find(b)
-            if ra != rb:
-                parent[rb] = ra
+            def _union(a: str, b: str) -> None:
+                ra, rb = _find(a), _find(b)
+                if ra != rb:
+                    parent[rb] = ra
 
-        by_dup: Dict[str, List[str]] = {}
-        for _, fam, dup in rows:
-            _find(fam)
-            by_dup.setdefault(dup, []).append(fam)
-        for fams in by_dup.values():
-            for fam in fams[1:]:
-                _union(fams[0], fam)
+            by_dup: Dict[str, List[str]] = {}
+            for _, fam, dup, _ in rows:
+                _find(fam)
+                by_dup.setdefault(dup, []).append(fam)
+            for fams in by_dup.values():
+                for fam in fams[1:]:
+                    _union(fams[0], fam)
 
-        comp_to_lessons: Dict[str, List[Tuple[str, str]]] = {}
-        for lid, fam, _ in rows:
-            comp_to_lessons.setdefault(_find(fam), []).append((lid, fam))
+            comp_to_lessons: Dict[str, List[Tuple[str, str]]] = {}
+            frozen_splits: Dict[str, Set[str]] = {}
+            for lid, fam, _, split in rows:
+                comp = _find(fam)
+                comp_to_lessons.setdefault(comp, []).append((lid, fam))
+                if split != "unassigned":
+                    frozen_splits.setdefault(comp, set()).add(split)
 
-        explicit_eval = {str(f) for f in eval_families} if eval_families is not None else None
-        eval_comps: Set[str] = set()
-        if explicit_eval is not None:
+            if any(len(splits) > 1 for splits in frozen_splits.values()):
+                raise ValueError("A duplicate group joins previously frozen train and eval families")
+
+            explicit_eval = {str(f) for f in eval_families} if eval_families is not None else None
+            eval_comps = {comp for comp, splits in frozen_splits.items() if splits == {"eval"}}
+            unassigned = set(comp_to_lessons) - set(frozen_splits)
+            if explicit_eval is not None:
+                for comp in unassigned:
+                    if any(fam in explicit_eval for _, fam in comp_to_lessons[comp]):
+                        eval_comps.add(comp)
+            else:
+                comps = sorted(unassigned)
+                rng = random.Random(seed)
+                rng.shuffle(comps)
+                total = len(comp_to_lessons)
+                target = max(1, round(total * eval_ratio)) if total >= 2 else 0
+                eval_comps.update(comps[:max(0, target - len(eval_comps))])
+
+            train_ids: List[str] = []
+            eval_ids: List[str] = []
+            train_fams: Set[str] = set()
+            eval_fams: Set[str] = set()
             for comp, items in comp_to_lessons.items():
-                if any(fam in explicit_eval for _, fam in items):
-                    eval_comps.add(comp)
-        else:
-            comps = sorted(comp_to_lessons.keys())
-            rng = random.Random(seed)
-            rng.shuffle(comps)
-            n_eval = max(1, int(round(len(comps) * eval_ratio))) if len(comps) >= 2 else 0
-            eval_comps = set(comps[:n_eval])
+                is_eval = comp in eval_comps
+                for lid, fam in items:
+                    if is_eval:
+                        eval_ids.append(lid)
+                        eval_fams.add(fam)
+                    else:
+                        train_ids.append(lid)
+                        train_fams.add(fam)
 
-        train_ids: List[str] = []
-        eval_ids: List[str] = []
-        train_fams: Set[str] = set()
-        eval_fams: Set[str] = set()
-        for comp, items in comp_to_lessons.items():
-            is_eval = comp in eval_comps
-            for lid, fam in items:
-                if is_eval:
-                    eval_ids.append(lid)
-                    eval_fams.add(fam)
-                else:
-                    train_ids.append(lid)
-                    train_fams.add(fam)
+            assert not (train_fams & eval_fams), "Family split leak detected across train and eval splits"
 
-        assert not (train_fams & eval_fams), "Family split leak detected across train and eval splits"
-
-        with self._connect() as conn:
             with closing(conn.cursor()) as cur:
                 for lid in train_ids:
                     cur.execute("UPDATE repair_lessons SET split = 'train' WHERE lesson_id = ?", (lid,))
@@ -767,6 +785,7 @@ class LessonsLearnedStore:
         all_rows = self.list_lessons()
 
         eval_families: Set[str] = {r["family_id"] for r in all_rows if r["split"] == "eval"}
+        eval_duplicate_groups = {r["near_dup_group"] for r in all_rows if r["split"] == "eval"}
         exported_rows: List[Dict[str, Any]] = []
         skipped_eval = 0
         skipped_expired = 0
@@ -776,7 +795,10 @@ class LessonsLearnedStore:
             if row["split"] != "train":
                 skipped_eval += 1
                 continue
-            if row["family_id"] in excl or row["family_id"] in eval_families:
+            if (
+                row["family_id"] in excl | eval_families
+                or row["near_dup_group"] in eval_duplicate_groups
+            ):
                 skipped_excluded += 1
                 continue
             ok, _ = self.is_lesson_active(row, active_packages=active_packages, now_ts=now_ts)

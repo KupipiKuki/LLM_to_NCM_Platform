@@ -105,7 +105,7 @@ def test_distinct_weight_digests_and_doc_update_invalidation(tmp_path: Path) -> 
     assert inv["hits"][0]["content_sha256"] == doc2["content_sha256"]
 
 
-def test_promotion_boundaries_leave_zero_orphans_and_rollback_preserves_sha(tmp_path: Path) -> None:
+def test_promotion_boundaries_leave_zero_orphans_and_rollback_preserves_sha(tmp_path: Path, monkeypatch) -> None:
     base_reg, ad1, ad2 = _setup_workspace(tmp_path)
     base_sha = canonical_lf_sha256(base_reg)
     coord = TwoTierSpecialistCoordinator(tmp_path / "state", base_reg)
@@ -201,6 +201,35 @@ def test_promotion_boundaries_leave_zero_orphans_and_rollback_preserves_sha(tmp_
     assert coord.list_promotion_history() == []
     assert coord.get_pointer_snapshot()["active_registry_sha256"] == base_sha
 
+    def fail_after_pointer_write(conn, pointer):
+        original_write_pointer(conn, pointer)
+        raise OSError("fixture pointer write failure")
+
+    original_write_pointer = coord._write_pointer
+    with monkeypatch.context() as patch:
+        patch.setattr(coord, "_write_pointer", fail_after_pointer_write)
+        with pytest.raises(OSError, match="fixture pointer write failure"):
+            coord.promote_specialist(
+                topic_id="topic_b",
+                proposal_id=prop["proposal_id"],
+                adapter_id="spec_b",
+                adapter_version="1.0.0",
+                adapter_dir=ad1,
+                doc_id="doc_b",
+                bound_doc_sha256=doc1["content_sha256"],
+                qa_evidence_sha256="a" * 64,
+                audit_evidence_sha256="b" * 64,
+                architect_approved=True,
+                gates_passed=True,
+            )
+
+    reopened = TwoTierSpecialistCoordinator(tmp_path / "state", base_reg)
+    assert reopened.get_pointer_snapshot()["pointer_generation"] == 0
+    assert Path(reopened.get_pointer_snapshot()["active_registry_path"]).is_file()
+    assert reopened.list_promotion_history() == []
+    assert reopened.watcher.get_proposal(prop["proposal_id"])["status"] == "pending_architect_review"
+    assert list((tmp_path / "state" / "versions").iterdir()) == []
+
     # Promote v1 then v2, then rollback to v1 and back to base
     p_v1 = coord.promote_specialist(
         topic_id="topic_b",
@@ -288,6 +317,13 @@ def test_concurrent_readers_and_competing_promotions_never_mix_versions(tmp_path
 
     assert inconsistent == []
     assert gens == [1, 2]
+
+
+def test_fixture_evaluator_rejects_live_reload(tmp_path: Path) -> None:
+    stage = tmp_path / "stage"
+    with pytest.raises(ValueError, match="cannot be used against a live daemon"):
+        run_eval(live_url="http://127.0.0.1:1", stage_dir=stage)
+    assert not stage.exists()
 
 
 def test_windows_sqlite_cleanup_3_of_3_and_mock_e2e(tmp_path: Path) -> None:

@@ -1,4 +1,4 @@
-"""Offline & Live Evaluation Harness for Extension #2: Two-Tier On-Demand Specialists."""
+"""Offline lifecycle fixtures for Extension #2: Two-Tier On-Demand Specialists."""
 
 from __future__ import annotations
 
@@ -10,8 +10,7 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
-from typing import Any, Callable, Dict, List, Mapping, Optional
-import urllib.request
+from typing import Any, Dict, List, Optional
 
 _BENCH_DIR = Path(__file__).resolve().parent
 _NCM_ROOT = _BENCH_DIR.parent
@@ -24,24 +23,6 @@ from training.specialist_factory import canonical_lf_sha256  # noqa: E402
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _http_post_json(url: str, payload: Mapping[str, Any], timeout_s: float = 120.0) -> Dict[str, Any]:
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(dict(payload)).encode("utf-8"),
-        headers={"Content-Type": "application/json", "X-NCM-No-Log": "1"},
-        method="POST",
-    )
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(req, timeout=timeout_s) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-
-def _http_get_json(url: str, timeout_s: float = 15.0) -> Dict[str, Any]:
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(url, timeout=timeout_s) as resp:
-        return json.loads(resp.read().decode("utf-8"))
 
 
 def _create_mock_workspace(stage_dir: Path) -> Dict[str, Path]:
@@ -81,18 +62,20 @@ def run_eval(
     out_path: Optional[Path] = None,
     stage_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
+    if live_url is not None:
+        raise ValueError("The two-tier fixture evaluator cannot be used against a live daemon")
     owns_tmp = stage_dir is None
     tmp_ctx = tempfile.TemporaryDirectory() if owns_tmp else None
     resolved_stage = Path(tmp_ctx.name) if tmp_ctx is not None else Path(stage_dir)
     resolved_stage.mkdir(parents=True, exist_ok=True)
 
     try:
-        if live_url is None and base_registry is None:
+        if base_registry is None:
             mock_ws = _create_mock_workspace(resolved_stage)
             eff_registry = mock_ws["base_registry"]
             eff_adapter = candidate_adapter_dir or mock_ws["adapter_dir"]
         else:
-            assert base_registry is not None, "base_registry required in live mode"
+            assert base_registry is not None, "base_registry is required to stage a custom registry"
             eff_registry = Path(base_registry).resolve()
             pkg_root = eff_registry.parent.parent if eff_registry.parent.name == "config" else eff_registry.parent
             if candidate_adapter_dir is not None:
@@ -173,12 +156,7 @@ def run_eval(
         assert len(list((resolved_stage / "coord_state" / "versions").iterdir())) == 0
         assert len(coord.list_promotion_history()) == 0
 
-        # 4. Promote specialist (wire live POST /v1/ncm/reload if live_url set)
-        def _live_reload_cb(reg_path: Path) -> Dict[str, Any]:
-            assert live_url is not None
-            return _http_post_json(f"{live_url.rstrip('/')}/v1/ncm/reload", {"registry_path": str(reg_path.resolve())})
-
-        cb: Optional[Callable[[Path], Mapping[str, Any]]] = _live_reload_cb if live_url else None
+        # 4. Promote the fixture candidate in the local staging directory.
         promo = coord.promote_specialist(
             topic_id="topic_auth_hex",
             proposal_id=prop1["proposal_id"],
@@ -191,30 +169,9 @@ def run_eval(
             audit_evidence_sha256="b" * 64,
             architect_approved=True,
             gates_passed=True,
-            reload_callback=cb,
         )
 
-        live_promo_check: Dict[str, Any] = {}
-        if live_url:
-            h_after = _http_get_json(f"{live_url.rstrip('/')}/health")
-            g_after = _http_post_json(
-                f"{live_url.rstrip('/')}/v1/ncm/generate",
-                {
-                    "expert": "two_tier_staged_pilot",
-                    "header": 'def staged_check(x: int) -> int:\n    """Return x + 1."""\n',
-                    "unit_tests": ["assert staged_check(4) == 5"],
-                    "num_candidates": 2,
-                    "enable_branching": False,
-                },
-            )
-            live_promo_check = {
-                "loaded_experts_count": len(h_after.get("loaded_experts", [])),
-                "has_staged_expert": "two_tier_staged_pilot" in (h_after.get("loaded_experts") or []),
-                "generate_ast_valid": bool(g_after.get("ast_valid")),
-                "generate_tests_passed": bool(g_after.get("tests_passed")),
-            }
-
-        # 5. Concurrent reads during live doc update -> invalidation check
+        # 5. Concurrent reads during doc update -> invalidation check
         read_errors: List[str] = []
         observed_tiers: set[str] = set()
         stop_evt = threading.Event()
@@ -250,22 +207,12 @@ def run_eval(
         assert post_doc_res["hits"][0]["version"] == "2.0.0"
         assert post_doc_res["hits"][0]["content_sha256"] == doc_v2["content_sha256"]
 
-        # 6. Atomic rollback back to base registry (and live daemon reload rollback)
-        rb = coord.rollback_to_previous(reload_callback=cb)
+        # 6. Atomic rollback back to base registry
+        rb = coord.rollback_to_previous()
         assert rb["active_registry_sha256"] == base_sha
-        live_rollback_check: Dict[str, Any] = {}
-        if live_url:
-            h_rb = _http_get_json(f"{live_url.rstrip('/')}/health")
-            live_rollback_check = {
-                "loaded_experts_count": len(h_rb.get("loaded_experts", [])),
-                "registry_sha256": h_rb.get("registry_sha256"),
-                "exact_base_sha_restored": h_rb.get("registry_sha256") == base_sha,
-                "staged_expert_removed": "two_tier_staged_pilot" not in (h_rb.get("loaded_experts") or []),
-            }
-
         report = {
             "schema_version": 1,
-            "mode": "live" if live_url else "mock",
+            "mode": "mock",
             "generated_at": _utc_now(),
             "gates": {
                 "tier1_initial_hit_v1": t1_res["hits"][0]["version"] == "1.0.0",
@@ -280,8 +227,8 @@ def run_eval(
             },
             "promotion": promo,
             "rollback": rb,
-            "live_promo_check": live_promo_check,
-            "live_rollback_check": live_rollback_check,
+            "live_promo_check": {},
+            "live_rollback_check": {},
             "observed_concurrent_tiers": sorted(observed_tiers),
         }
         if out_path is not None:
@@ -296,14 +243,14 @@ def run_eval(
 def main() -> int:
     parser = argparse.ArgumentParser(description="Evaluate Extension #2: Two-Tier On-Demand Specialists.")
     parser.add_argument("--mock-mode", action="store_true", help="Run offline mock lifecycle check")
-    parser.add_argument("--live-url", type=str, default=None, help="Live NCM daemon base URL for reload/rollback checks")
-    parser.add_argument("--base-registry", type=str, default=None, help="Base registry path for live mode")
+    parser.add_argument("--live-url", type=str, default=None, help=argparse.SUPPRESS)
+    parser.add_argument("--base-registry", type=str, default=None, help="Optional base registry for offline staging")
     parser.add_argument("--out", type=str, default=None, help="Optional JSON report path")
     args = parser.parse_args()
 
-    live = None if args.mock_mode else args.live_url
+    if args.live_url is not None:
+        parser.error("The two-tier fixture evaluator cannot be used against a live daemon")
     rep = run_eval(
-        live_url=live,
         base_registry=Path(args.base_registry) if args.base_registry else None,
         out_path=Path(args.out) if args.out else None,
     )

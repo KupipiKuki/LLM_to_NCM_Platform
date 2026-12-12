@@ -25,6 +25,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
@@ -84,6 +85,11 @@ CREATE TABLE IF NOT EXISTS capability_gap_proposals (
     evidence_event_ids_json TEXT NOT NULL,
     status TEXT NOT NULL,
     payload_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS specialist_pointers (
+    state_dir TEXT PRIMARY KEY,
+    snapshot_json TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS promoted_adapters (
@@ -524,24 +530,25 @@ class TwoTierSpecialistCoordinator:
         self.watcher = DemandQualityWatcher(self.db_path)
 
         self._promotion_lock = threading.RLock()
-        self._snapshot_lock = threading.RLock()
-        self._pointer_path = self.state_dir / "active_pointer.json"
         self._versions_dir = self.state_dir / "versions"
         self._versions_dir.mkdir(parents=True, exist_ok=True)
 
-        if self._pointer_path.is_file():
-            self._pointer: Dict[str, Any] = json.loads(self._pointer_path.read_text(encoding="utf-8"))
-        else:
-            self._pointer = {
-                "schema_version": 1,
-                "pointer_generation": 0,
-                "active_registry_path": str(self.base_registry_path),
-                "active_registry_sha256": canonical_lf_sha256(self.base_registry_path),
-                "mounted_topics": {},
-                "previous_pointer": None,
-                "updated_at": _utc_now(),
-            }
-            _atomic_write_json(self._pointer_path, self._pointer)
+        # Import a prior file-backed pointer once. SQLite owns subsequent pointer and history updates.
+        legacy_pointer = self.state_dir / "active_pointer.json"
+        with _sqlite_connect(self.db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT 1 FROM specialist_pointers WHERE state_dir = ?", (str(self.state_dir),)).fetchone()
+            if row is None:
+                snapshot = json.loads(legacy_pointer.read_text(encoding="utf-8")) if legacy_pointer.is_file() else {
+                    "schema_version": 1,
+                    "pointer_generation": 0,
+                    "active_registry_path": str(self.base_registry_path),
+                    "active_registry_sha256": canonical_lf_sha256(self.base_registry_path),
+                    "mounted_topics": {},
+                    "previous_pointer": None,
+                    "updated_at": _utc_now(),
+                }
+                self._write_pointer(conn, snapshot)
 
     @staticmethod
     def compute_adapter_content_digest(adapter_dir: Path) -> str:
@@ -552,8 +559,20 @@ class TwoTierSpecialistCoordinator:
         return _directory_tree_sha256(target)
 
     def get_pointer_snapshot(self) -> Dict[str, Any]:
-        with self._snapshot_lock:
-            return copy.deepcopy(self._pointer)
+        with _sqlite_connect(self.db_path) as conn:
+            return self._read_pointer(conn)
+
+    def _read_pointer(self, conn: sqlite3.Connection) -> Dict[str, Any]:
+        row = conn.execute(
+            "SELECT snapshot_json FROM specialist_pointers WHERE state_dir = ?", (str(self.state_dir),)
+        ).fetchone()
+        return json.loads(row[0])
+
+    def _write_pointer(self, conn: sqlite3.Connection, snapshot: Mapping[str, Any]) -> None:
+        conn.execute(
+            "INSERT OR REPLACE INTO specialist_pointers (state_dir, snapshot_json) VALUES (?, ?)",
+            (str(self.state_dir), json.dumps(snapshot)),
+        )
 
     @staticmethod
     def _normalize_staged_registry_paths(staged_registry_path: Path, source_registry_path: Path) -> str:
@@ -594,8 +613,7 @@ class TwoTierSpecialistCoordinator:
         doc_id: Optional[str] = None,
         top_k: int = 2,
     ) -> Dict[str, Any]:
-        with self._snapshot_lock:
-            snap = copy.deepcopy(self._pointer)
+        snap = self.get_pointer_snapshot()
 
         snap_gen = int(snap["pointer_generation"])
         snap_reg = str(snap["active_registry_path"])
@@ -646,6 +664,7 @@ class TwoTierSpecialistCoordinator:
 
     def _record_promotion_db(
         self,
+        conn: sqlite3.Connection,
         *,
         action: str,
         pointer_generation: int,
@@ -659,30 +678,28 @@ class TwoTierSpecialistCoordinator:
         staged_registry_path: str,
         staged_registry_sha256: str,
     ) -> None:
-        with _sqlite_connect(self.db_path) as conn:
-            with closing(conn.cursor()) as cur:
-                cur.execute(
-                    """
-                    INSERT INTO promoted_adapters
-                    (ts, action, pointer_generation, topic_id, proposal_id, adapter_id, adapter_version,
-                     artifact_sha256, bound_doc_id, bound_doc_sha256, staged_registry_path, staged_registry_sha256)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        time.time(),
-                        action,
-                        pointer_generation,
-                        topic_id,
-                        proposal_id,
-                        adapter_id,
-                        adapter_version,
-                        artifact_sha256,
-                        bound_doc_id,
-                        bound_doc_sha256,
-                        staged_registry_path,
-                        staged_registry_sha256,
-                    ),
-                )
+        conn.execute(
+            """
+            INSERT INTO promoted_adapters
+            (ts, action, pointer_generation, topic_id, proposal_id, adapter_id, adapter_version,
+             artifact_sha256, bound_doc_id, bound_doc_sha256, staged_registry_path, staged_registry_sha256)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                time.time(),
+                action,
+                pointer_generation,
+                topic_id,
+                proposal_id,
+                adapter_id,
+                adapter_version,
+                artifact_sha256,
+                bound_doc_id,
+                bound_doc_sha256,
+                staged_registry_path,
+                staged_registry_sha256,
+            ),
+        )
 
     def list_promotion_history(self) -> List[Dict[str, Any]]:
         with _sqlite_connect(self.db_path) as conn:
@@ -731,7 +748,13 @@ class TwoTierSpecialistCoordinator:
         default_temperature: float = 0.2,
         reload_callback: Optional[Callable[[Path], Mapping[str, Any]]] = None,
     ) -> Dict[str, Any]:
-        with self._promotion_lock:
+        """Stage a candidate and commit its pointer and history together.
+
+        An optional reload callback must either complete the reload or raise while
+        preserving the incumbent. Live qualification and approval belong to the caller.
+        """
+        with self._promotion_lock, _sqlite_connect(self.db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
             # Boundary 1: Proposal & Independent Approval Gate
             proposal = self.watcher.get_proposal(proposal_id)
             if proposal is None:
@@ -763,15 +786,19 @@ class TwoTierSpecialistCoordinator:
                 raise FileNotFoundError(f"Missing adapter weights (.safetensors or .bin) in {ad_dir}")
 
             artifact_sha = self.compute_adapter_content_digest(ad_dir)
-            prev_snap = self.get_pointer_snapshot()
+            prev_snap = self._read_pointer(conn)
             prev_reg_path = Path(prev_snap["active_registry_path"]).resolve()
 
             safe_id = re.sub(r"[^a-zA-Z0-9_.-]+", "_", adapter_id)
             safe_ver = re.sub(r"[^a-zA-Z0-9_.-]+", "_", adapter_version)
-            version_dir = self._versions_dir / f"{safe_id}_{safe_ver}_{artifact_sha[:12]}"
+            next_generation = int(prev_snap["pointer_generation"]) + 1
+            version_dir = Path(tempfile.mkdtemp(
+                prefix=f"{safe_id}_{safe_ver}_{artifact_sha[:12]}_{next_generation}_",
+                dir=self._versions_dir,
+            ))
             staged_reg_path = version_dir / "staged_registry.json"
             manifest_path = version_dir / "adapter_manifest.json"
-            existed_before = version_dir.exists()
+            reloaded = False
 
             try:
                 manifest = AdapterRegistryManager.stage_candidate_registry(
@@ -809,10 +836,6 @@ class TwoTierSpecialistCoordinator:
                     reason="Independent QA/Audit & Architect approval verified",
                 )
 
-                # Boundary 4: Reload + Atomic Visibility Switch (Zero Orphans on Error)
-                if reload_callback is not None:
-                    reload_callback(staged_reg_path)
-
                 new_mounted = copy.deepcopy(prev_snap.get("mounted_topics") or {})
                 new_mounted[topic_id] = {
                     "topic_id": topic_id,
@@ -827,7 +850,7 @@ class TwoTierSpecialistCoordinator:
                     "staged_registry_path": str(staged_reg_path),
                     "staged_registry_sha256": staged_sha,
                 }
-                new_gen = int(prev_snap["pointer_generation"]) + 1
+                new_gen = next_generation
                 new_pointer = {
                     "schema_version": 1,
                     "pointer_generation": new_gen,
@@ -843,11 +866,8 @@ class TwoTierSpecialistCoordinator:
                     },
                     "updated_at": _utc_now(),
                 }
-                _atomic_write_json(self._pointer_path, new_pointer)
-                with self._snapshot_lock:
-                    self._pointer = new_pointer
-
                 self._record_promotion_db(
+                    conn,
                     action="promote",
                     pointer_generation=new_gen,
                     topic_id=topic_id,
@@ -860,7 +880,15 @@ class TwoTierSpecialistCoordinator:
                     staged_registry_path=str(staged_reg_path),
                     staged_registry_sha256=staged_sha,
                 )
-                self.watcher.mark_proposal_status(proposal_id, "promoted")
+                conn.execute(
+                    "UPDATE capability_gap_proposals SET status = ? WHERE proposal_id = ?",
+                    ("promoted", proposal_id),
+                )
+                self._write_pointer(conn, new_pointer)
+                if reload_callback is not None:
+                    reload_callback(staged_reg_path)
+                    reloaded = True
+                conn.commit()
                 return {
                     "promoted": True,
                     "pointer_generation": new_gen,
@@ -873,8 +901,10 @@ class TwoTierSpecialistCoordinator:
                     "manifest_path": str(manifest_path),
                 }
             except Exception:
-                if not existed_before and version_dir.exists() and str(prev_reg_path) != str(staged_reg_path):
-                    shutil.rmtree(version_dir, ignore_errors=True)
+                conn.rollback()
+                if reloaded and reload_callback is not None:
+                    reload_callback(prev_reg_path)
+                shutil.rmtree(version_dir, ignore_errors=True)
                 raise
 
     def rollback_to_previous(
@@ -882,8 +912,9 @@ class TwoTierSpecialistCoordinator:
         *,
         reload_callback: Optional[Callable[[Path], Mapping[str, Any]]] = None,
     ) -> Dict[str, Any]:
-        with self._promotion_lock:
-            cur_snap = self.get_pointer_snapshot()
+        with self._promotion_lock, _sqlite_connect(self.db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            cur_snap = self._read_pointer(conn)
             prev = cur_snap.get("previous_pointer")
             if not isinstance(prev, Mapping):
                 raise ValueError("no_previous_pointer")
@@ -891,9 +922,6 @@ class TwoTierSpecialistCoordinator:
             target_reg = Path(str(prev["active_registry_path"])).resolve()
             if not target_reg.is_file():
                 raise FileNotFoundError(f"Previous registry missing: {target_reg}")
-
-            if reload_callback is not None:
-                reload_callback(target_reg)
 
             new_gen = int(cur_snap["pointer_generation"]) + 1
             restored_pointer = {
@@ -905,11 +933,8 @@ class TwoTierSpecialistCoordinator:
                 "previous_pointer": prev.get("previous_pointer"),
                 "updated_at": _utc_now(),
             }
-            _atomic_write_json(self._pointer_path, restored_pointer)
-            with self._snapshot_lock:
-                self._pointer = restored_pointer
-
             self._record_promotion_db(
+                conn,
                 action="rollback",
                 pointer_generation=new_gen,
                 topic_id="*",
@@ -922,6 +947,16 @@ class TwoTierSpecialistCoordinator:
                 staged_registry_path=str(target_reg),
                 staged_registry_sha256=str(prev["active_registry_sha256"]),
             )
+            self._write_pointer(conn, restored_pointer)
+            if reload_callback is not None:
+                reload_callback(target_reg)
+            try:
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                if reload_callback is not None:
+                    reload_callback(Path(cur_snap["active_registry_path"]))
+                raise
             return {
                 "rolled_back": True,
                 "pointer_generation": new_gen,

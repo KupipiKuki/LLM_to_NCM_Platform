@@ -168,6 +168,8 @@ def test_frontier_quarantine_split_isolation_expiry_and_windows_cleanup() -> Non
         split_info = store.freeze_family_splits(eval_families={"fam_eval_heldout"})
         assert split_info["held_out_family_overlap"] == 0
         assert "fam_eval_heldout" in split_info["eval_families"]
+        rerun = store.freeze_family_splits(eval_families=set())
+        assert rerun["eval_families"] == split_info["eval_families"]
 
         # Held-out eval lesson, expired TTL lesson, and mismatched package lesson must NOT be retrieved
         hits = store.retrieve_lessons(
