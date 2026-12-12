@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, Iterable, Iterator, List, Mapping, Optio
 
 from runtime.engine.verifiers import VerificationResult, verify_python_candidate
 from runtime.telemetry.knowledge_db import NCMKnowledgeDB
+from runtime.telemetry.repair_contract import lesson_contract, output_contract_conflict, request_contract
 
 
 LESSONS_SCHEMA_SQL = """
@@ -695,13 +696,14 @@ class LessonsLearnedStore:
         suffix_code: str,
         *,
         domain: Optional[str] = None,
+        unit_tests: Sequence[str] = (),
         active_packages: Optional[Mapping[str, str]] = None,
         excluded_families: Optional[Iterable[str]] = None,
         now_ts: Optional[float] = None,
         top_k: int = 2,
         min_score: float = 0.15,
     ) -> List[Dict[str, Any]]:
-        """Retrieve active train lessons whose context meets the similarity floor."""
+        """Retrieve active train lessons with related context and compatible known contracts."""
         with self._connect() as conn:
             with closing(conn.execute(
                 "SELECT lesson_id, created_ts, expires_ts, domain, family_id, near_dup_group, "
@@ -740,6 +742,7 @@ class LessonsLearnedStore:
         q_weights = {token: count * idf.get(token, 1.0) for token, count in q_tokens.items()}
         q_norm = math.sqrt(sum(weight * weight for weight in q_weights.values()))
         q_sig = normalize_failure_signature(error_text, domain=domain or "")
+        contract = request_contract(prefix_code, unit_tests)
 
         scored: List[Tuple[float, bool, bool, Dict[str, Any]]] = []
         for item, counts in zip(eligible, doc_tokens):
@@ -751,6 +754,12 @@ class LessonsLearnedStore:
             similarity = sum(q_weights[token] * doc_weights[token] for token in shared) / (q_norm * doc_norm)
             if similarity < min_score:
                 continue
+            if contract.returns or contract.errors is not None or contract.fallback is not None:
+                source_contract = lesson_contract(
+                    item["prefix_code"], item["repaired_span"], item["suffix_code"], item["unit_tests"],
+                )
+                if not contract.permits_lesson(source_contract):
+                    continue
             enriched = dict(
                 item,
                 score=round(similarity, 4),
@@ -920,6 +929,7 @@ class LessonAugmentedInfillRunner:
             prefix,
             suffix,
             domain=expert,
+            unit_tests=tests,
             active_packages=active_packages,
             excluded_families=excl,
             now_ts=now_ts,
@@ -931,12 +941,18 @@ class LessonAugmentedInfillRunner:
             return {**base, "lessons_used": [], "hint_applied": False}
 
         top_hit = hits[0]
-        hint_line = f"# Lesson ({top_hit['error_type']}): {top_hit['lesson_hint']}\n"
+        expected = request_contract(prefix, tests)
+        constraint = expected.hint_constraint()
+        contract_note = f" | Expected contract: {constraint}." if constraint else ""
+        hint_line = f"# Lesson ({top_hit['error_type']}): {top_hit['lesson_hint']}{contract_note}\n"
         t0 = time.perf_counter()
         resp = self.infill_fn(expert, hint_line + prefix, suffix, tests)
         aug_ms = float(resp.get("latency_ms") or round((time.perf_counter() - t0) * 1000.0, 2))
         code, preserved = self._reconstruct_exact(str(resp.get("code") or ""), hint_line, prefix, suffix)
-        if preserved:
+        conflict = output_contract_conflict(code, prefix, expected) if preserved else None
+        if conflict:
+            aug_ok, aug_ast, aug_err = False, True, conflict
+        elif preserved:
             vr = _run_platform_verifier(self.verifier_fn, code, tests, timeout_sec=2.0)
             aug_ok = bool(vr.ast_valid and vr.tests_passed)
             aug_err = vr.error

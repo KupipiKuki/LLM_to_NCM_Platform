@@ -284,3 +284,83 @@ def test_generic_failure_cannot_retrieve_an_unrelated_repair(tmp_path: Path) -> 
         "AssertionError", "def clamp_rate_probe(rate):\n", "", domain="core",
     )
     assert [hit["lesson_id"] for hit in hits] == [lesson["lesson_id"]]
+
+
+def test_retrieval_checks_default_return_and_error_contracts(tmp_path: Path) -> None:
+    store = LessonsLearnedStore(tmp_path / "contracts.db")
+    examples = (
+        (
+            "clamp",
+            'def clamp_overlap_length(value, lower, upper):\n'
+            '    """Return the numeric value clamped between the bounds."""\n',
+            "    if value > upper:\n        return value\n    return max(lower, value)\n",
+            "    if value > upper:\n        return upper\n    return max(lower, value)\n",
+            ["assert clamp_overlap_length(8, 2, 5) == 5"],
+        ),
+        (
+            "overlap_measure",
+            'def overlap_length_example(a_start, a_end, b_start, b_end):\n'
+            '    """Return the overlap length. For disjoint spans return 0."""\n',
+            "    return min(a_end, b_end) - max(a_start, b_start)\n",
+            "    length = min(a_end, b_end) - max(a_start, b_start)\n"
+            "    return length if length > 0 else 0\n",
+            ["assert overlap_length_example(0, 1, 2, 3) == 0", "assert overlap_length_example(0, 3, 2, 4) == 1"],
+        ),
+        (
+            "predicate",
+            'def interval_contains_example(start, end):\n'
+            '    """Return True iff an interval is ordered. Return False for invalid bounds."""\n',
+            "    return True\n",
+            "    return start <= end\n",
+            ["assert interval_contains_example(2, 1) is False", "assert interval_contains_example(1, 2) is True"],
+        ),
+        (
+            "raises",
+            'def interval_contains_strict(start, end):\n'
+            '    """Return True for valid bounds. Raise ValueError for an invalid interval."""\n',
+            "    return start <= end\n",
+            "    if start > end:\n        raise ValueError('invalid bounds')\n    return True\n",
+            ["try:\n    interval_contains_strict(2, 1)\nexcept ValueError:\n    rejected = True\n"
+             "else:\n    rejected = False\nassert rejected"],
+        ),
+    )
+    for family, prefix, broken, fixed, checks in examples:
+        result = store.record_verified_repair(
+            domain="core", family_id=family, before_code=prefix + broken, after_code=prefix + fixed,
+            unit_tests=checks,
+        )
+        assert result["accepted"]
+    store.freeze_family_splits(eval_families=set())
+
+    length_context = (
+        'def requested_overlap_length(a_start, a_end, b_start, b_end):\n'
+        '    """Return the length of the overlap. Disjoint spans have an overlap length of 0."""\n'
+    )
+    length_cases = ["assert requested_overlap_length(0, 1, 2, 3) == 0"]
+    hits = store.retrieve_lessons("AssertionError", length_context, "", domain="core", unit_tests=length_cases)
+    assert [hit["family_id"] for hit in hits] == ["overlap_measure"]
+
+    predicate_context = (
+        'def requested_interval_contains(start, end):\n'
+        '    """Return True iff the interval is ordered. Return False for invalid bounds."""\n'
+    )
+    case = {"prefix_code": predicate_context, "suffix_code": "", "expert": "core",
+            "before_error": "AssertionError", "unit_tests": ["assert requested_interval_contains(1, 2) is True"]}
+    hits = store.retrieve_lessons("AssertionError", predicate_context, "", domain="core", unit_tests=case["unit_tests"])
+    assert [hit["family_id"] for hit in hits] == ["predicate"]
+    strict_context = predicate_context.replace("Return False for invalid bounds.", "Raise ValueError for invalid bounds.")
+    hits = store.retrieve_lessons("AssertionError", strict_context, "", domain="core", unit_tests=case["unit_tests"])
+    assert [hit["family_id"] for hit in hits] == ["raises"]
+
+    def infill(expert, prefix, suffix, tests):
+        if prefix.startswith("# Lesson"):
+            assert "Expected contract: return bool; on failure return False" in prefix
+            return {"code": prefix + "    if start > end:\n        raise AssertionError('bad bounds')\n    return True\n"}
+        return {"code": prefix + "    return start <= end\n"}
+
+    runner = LessonAugmentedInfillRunner(store, infill_fn=infill)
+    outcome = runner.run_augmented(case, allow_fallback=False)
+    assert outcome["hint_applied"] and not outcome["passed"]
+    assert outcome["error"] == "repair_error_contract_conflict"
+    outcome = runner.run_augmented(case)
+    assert outcome["passed"] and outcome["used_fallback"] and outcome["prefix_suffix_preserved"]
