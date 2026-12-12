@@ -78,6 +78,8 @@ _LESSON_STOPWORDS: Set[str] = {
     "a", "an", "and", "any", "all", "are", "as", "at", "be", "by", "def", "else",
     "for", "from", "if", "in", "is", "it", "none", "not", "of", "on", "or",
     "pass", "return", "self", "the", "to", "true", "false", "with", "error", "failed",
+    "bool", "data", "dict", "float", "input", "int", "item", "items", "list", "output",
+    "result", "str", "val", "value",
 }
 
 
@@ -699,7 +701,7 @@ class LessonsLearnedStore:
         top_k: int = 2,
         min_score: float = 0.15,
     ) -> List[Dict[str, Any]]:
-        """Retrieve non-expired, package-compatible ``split == 'train'`` lessons (held-out eval strictly excluded)."""
+        """Retrieve active train lessons whose context meets the similarity floor."""
         with self._connect() as conn:
             with closing(conn.execute(
                 "SELECT lesson_id, created_ts, expires_ts, domain, family_id, near_dup_group, "
@@ -723,51 +725,42 @@ class LessonsLearnedStore:
         if not eligible:
             return []
 
-        q_sig = normalize_failure_signature(error_text, domain=domain or "")
-        q_tokens = Counter(
-            _tokenize_code(f"{q_sig['normalized_error']} {prefix_code} {suffix_code}")
-        )
+        q_tokens = Counter(_tokenize_code(f"{prefix_code} {suffix_code}"))
+        if not q_tokens:
+            return []
+
+        # A shared verifier symptom can break ties, but cannot qualify a lesson.
+        # Rank the contexts surrounding the gap without using the solution as a search term.
         doc_tokens = [
-            Counter(
-                _tokenize_code(
-                    f"{item['normalized_error']} {item['prefix_code']} {item['suffix_code']} {item['repaired_span']}"
-                )
-            )
+            Counter(_tokenize_code(f"{item['prefix_code']} {item['suffix_code']}"))
             for item in eligible
         ]
-        n_docs = max(1, len(doc_tokens))
-        df: Counter = Counter()
-        for cnt in doc_tokens:
-            for tok in cnt:
-                df[tok] += 1
-        idf = {tok: math.log((n_docs + 1.0) / (freq + 1.0)) + 1.0 for tok, freq in df.items()}
+        df: Counter = Counter(token for counts in doc_tokens for token in counts)
+        idf = {token: math.log((len(eligible) + 1.0) / (freq + 1.0)) + 1.0 for token, freq in df.items()}
+        q_weights = {token: count * idf.get(token, 1.0) for token, count in q_tokens.items()}
+        q_norm = math.sqrt(sum(weight * weight for weight in q_weights.values()))
+        q_sig = normalize_failure_signature(error_text, domain=domain or "")
 
-        scored: List[Tuple[float, Dict[str, Any]]] = []
-        for item, d_cnt in zip(eligible, doc_tokens):
-            sim = 0.0
-            if q_tokens and d_cnt:
-                dot = sum(q_tokens[t] * d_cnt[t] * (idf.get(t, 1.0) ** 2) for t in q_tokens if t in d_cnt)
-                if dot > 0.0:
-                    qn = math.sqrt(sum((v * idf.get(t, 1.0)) ** 2 for t, v in q_tokens.items()))
-                    dn = math.sqrt(sum((v * idf.get(t, 1.0)) ** 2 for t, v in d_cnt.items()))
-                    sim = dot / max(1e-9, qn * dn)
-            sig_bonus = 0.0
-            if item["signature_key"] == q_sig["signature_key"]:
-                sig_bonus = 0.35
-            elif item["error_type"] == q_sig["error_type"] and sim > 0.0:
-                sig_bonus = 0.15
-            dom_bonus = 0.05 if (domain and item["domain"] == domain and sim > 0.0) else 0.0
-            total = sim + sig_bonus + dom_bonus
-            if total >= min_score:
-                enriched = dict(
-                    item,
-                    score=round(total, 4),
-                    lesson_hint=_compact_lesson_hint(item["repaired_span"], item["broken_span"], item["normalized_error"]),
-                )
-                scored.append((total, enriched))
+        scored: List[Tuple[float, bool, bool, Dict[str, Any]]] = []
+        for item, counts in zip(eligible, doc_tokens):
+            shared = [token for token in q_weights if token in counts]
+            if not shared:
+                continue
+            doc_weights = {token: count * idf[token] for token, count in counts.items()}
+            doc_norm = math.sqrt(sum(weight * weight for weight in doc_weights.values()))
+            similarity = sum(q_weights[token] * doc_weights[token] for token in shared) / (q_norm * doc_norm)
+            if similarity < min_score:
+                continue
+            enriched = dict(
+                item,
+                score=round(similarity, 4),
+                lesson_hint=_compact_lesson_hint(item["repaired_span"], item["broken_span"], item["normalized_error"]),
+            )
+            scored.append((similarity, item["signature_key"] == q_sig["signature_key"],
+                           item["error_type"] == q_sig["error_type"], enriched))
 
-        scored.sort(key=lambda pair: pair[0], reverse=True)
-        return [item for _, item in scored[:top_k]]
+        scored.sort(key=lambda match: match[:3], reverse=True)
+        return [item for _, _, _, item in scored[:top_k]]
 
     def export_staged_replay(
         self,

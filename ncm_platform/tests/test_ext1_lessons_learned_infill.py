@@ -237,5 +237,42 @@ def test_prefix_suffix_tamper_detection_and_mock_eval_e2e(tmp_path: Path) -> Non
     assert rep["gates"]["exact_prefix_suffix_preserved_all"] is True
     assert rep["comparison"]["total_cases"] == 12
     assert rep["comparison"]["baseline_passed"] == 0
-    assert rep["comparison"]["augmented_passed"] == 12
-    assert rep["comparison"]["paired_lift_pp"] == 100.0
+    hinted = rep["comparison"]["hints_applied_count"]
+    assert 0 < hinted < rep["comparison"]["total_cases"]
+    assert rep["comparison"]["augmented_passed"] == hinted
+
+
+def test_generic_failure_cannot_retrieve_an_unrelated_repair(tmp_path: Path) -> None:
+    store = LessonsLearnedStore(tmp_path / "lessons.db")
+    lesson = store.record_verified_repair(
+        domain="core",
+        family_id="numeric_floor",
+        before_code="def clamp_rate(rate):\n    return rate\n",
+        after_code="def clamp_rate(rate):\n    return max(0, rate)\n",
+        unit_tests=["assert clamp_rate(-1) == 0"],
+    )
+    assert lesson["accepted"]
+    store.freeze_family_splits(eval_families=set())
+    context = (
+        'def inside_shift(start, end, instant):\n'
+        '    """Return whether the instant is in the half-open window."""\n'
+    )
+    case = {
+        "expert": "core",
+        "prefix_code": context,
+        "suffix_code": "",
+        "unit_tests": ["assert inside_shift(4, 6, 4)"],
+        "before_error": "AssertionError",
+    }
+
+    def infill(expert, prefix, suffix, tests):
+        assert prefix == context
+        return {"code": prefix + "    return start <= instant < end\n" + suffix}
+
+    runner = LessonAugmentedInfillRunner(store, infill_fn=infill)
+    outcome = runner.run_augmented(case)
+    assert outcome["passed"] and not outcome["hint_applied"]
+    hits = store.retrieve_lessons(
+        "AssertionError", "def clamp_rate_probe(rate):\n", "", domain="core",
+    )
+    assert [hit["lesson_id"] for hit in hits] == [lesson["lesson_id"]]
