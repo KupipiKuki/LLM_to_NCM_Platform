@@ -164,6 +164,9 @@ def build_platform_repair_fixture() -> Dict[str, Any]:
         },
     ]
 
+    interval_corpus = _BENCH_DIR / "interval_repair_lessons.json"
+    train_pairs.extend(json.loads(interval_corpus.read_text(encoding="utf-8")))
+
     # Disjoint held-out eval repair tasks (2 per failure family = 12 tasks)
     eval_pairs: List[Dict[str, Any]] = [
         {
@@ -480,6 +483,8 @@ def prepare_eval_workspace(stage_dir: Path, *, now_ts: Optional[float] = None) -
             after_code=item["after_code"],
             unit_tests=item["unit_tests"],
             package_versions=item.get("package_versions"),
+            near_dup_group=item.get("near_dup_group"),
+            source_provenance=item.get("source_provenance"),
             created_ts=now,
         )
         assert r["accepted"] is True, f"Train pair {item['family_id']} failed verification: {r}"

@@ -232,6 +232,14 @@ def test_prefix_suffix_tamper_detection_and_mock_eval_e2e(tmp_path: Path) -> Non
     assert rep["gates"]["frontier_missing_pair_quarantined"] is True
     assert rep["gates"]["empty_test_repair_rejected"] is True
     assert rep["gates"]["held_out_leakage_count"] == 0
+    corpus_path = Path(__file__).resolve().parents[1] / "benchmarks" / "interval_repair_lessons.json"
+    corpus = json.loads(corpus_path.read_text(encoding="utf-8"))
+    exported = [json.loads(line) for line in Path(rep["replay_manifest"]["replay_path"]).read_text(encoding="utf-8").splitlines()]
+    by_family = {row["family_id"]: row for row in exported}
+    for lesson in corpus:
+        row = by_family[lesson["family_id"]]
+        assert row["split"] == "train"
+        assert row["source_provenance"] == lesson["source_provenance"]
     assert rep["gates"]["staged_only"] is True
     assert rep["gates"]["auto_retrain_enabled"] is False
     assert rep["gates"]["exact_prefix_suffix_preserved_all"] is True

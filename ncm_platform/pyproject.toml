@@ -42,6 +42,9 @@ ncm-kb = "runtime.telemetry.knowledge_db:main"
 where = ["."]
 include = ["data_pipeline*", "runtime*", "training*", "qaqc*", "demos*", "benchmarks*", "workflow*", "pilot*"]
 
+[tool.setuptools.package-data]
+benchmarks = ["interval_repair_lessons.json"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
