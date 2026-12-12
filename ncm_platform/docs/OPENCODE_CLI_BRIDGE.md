@@ -1,5 +1,7 @@
 # OpenCode Headless CLI Bridge (`workflow.opencode_bridge` / `opencode-cli-bridge`)
 
+For direct, read-only dispatch with a Vibe-configured Mistral model, see the [Mistral Vibe CLI bridge](MISTRAL_CLI_BRIDGE.md).
+
 ## Overview
 
 The OpenCode CLI Bridge automates headless Architect-to-worker orchestration over the OpenCode Desktop CLI (`opencode-cli.exe` / `opencode-cli`) using pure Python standard library modules (zero third-party runtime dependencies).

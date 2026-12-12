@@ -38,6 +38,7 @@ ncm-signoff = "qaqc.run_signoff_gate4_gate5:main"
 ncm-replay = "training.run_continual_replay:main"
 ncm-kb = "runtime.telemetry.knowledge_db:main"
 ncm-opencode = "workflow.opencode_bridge:main"
+ncm-mistral = "workflow.mistral_bridge:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
