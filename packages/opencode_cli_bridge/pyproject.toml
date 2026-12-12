@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "opencode-cli-bridge"
+version = "1.0.0"
+description = "Zero-dependency headless Python CLI & library bridge for OpenCode Desktop CLI with NDJSON parsing, session export enrichment, timeout tree cleanup, and Git write-scope enforcement."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[project.scripts]
+opencode-bridge = "opencode_cli_bridge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["opencode_cli_bridge*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
