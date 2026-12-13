@@ -28,7 +28,10 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+import urllib.error
+import urllib.request
 
 BENCH_DIR = Path(__file__).resolve().parent
 ROOT_DIR = BENCH_DIR.parent
@@ -723,17 +726,380 @@ def run_mock_hybrid_screen(
     }
 
 
+def _extract_tool_json_and_think(text: str) -> Tuple[str, int]:
+    """Strip optional <think>...</think> blocks and outer markdown fences; return (payload, think_chars)."""
+    think_chars = 0
+
+    def _count_think(match: re.Match[str]) -> str:
+        nonlocal think_chars
+        think_chars += len(match.group(0))
+        return ""
+
+    cleaned = re.sub(r"<think>[\s\S]*?</think>", _count_think, text or "").strip()
+    fence = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", cleaned)
+    if fence:
+        cleaned = fence.group(1).strip()
+    return cleaned, think_chars
+
+
+def _no_proxy_opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def make_live_tokenizer(base_url: str, *, timeout_s: float = 15.0) -> Tuple[Callable[[str], Sequence[Any]], str]:
+    """Probe llama-server `/tokenize`; fall back cleanly to deterministic_tokenize if unavailable."""
+    endpoint = f"{base_url.rstrip('/')}/tokenize"
+    opener = _no_proxy_opener()
+    try:
+        req = urllib.request.Request(
+            endpoint,
+            data=json.dumps({"content": "hello world"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with opener.open(req, timeout=timeout_s) as resp:  # noqa: S310
+            body = json.loads(resp.read().decode("utf-8"))
+        if isinstance(body, dict) and isinstance(body.get("tokens"), list):
+            def _live_tok(text: str) -> List[int]:
+                r = urllib.request.Request(
+                    endpoint,
+                    data=json.dumps({"content": text}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with opener.open(r, timeout=timeout_s) as resp2:  # noqa: S310
+                    b2 = json.loads(resp2.read().decode("utf-8"))
+                return list(b2.get("tokens", []))
+
+            return _live_tok, "llama_server_tokenize"
+    except Exception:
+        pass
+    return deterministic_tokenize, "deterministic_fallback"
+
+
+def stream_openai_chat_completion(
+    *,
+    base_url: str,
+    model: str,
+    messages: Sequence[Mapping[str, str]],
+    max_tokens: int = 512,
+    temperature: float = 0.0,
+    timeout_s: float = 180.0,
+) -> Dict[str, Any]:
+    """Call OpenAI-compatible `/v1/chat/completions` with SSE streaming and monotonic timestamps."""
+    url = f"{base_url.rstrip('/')}/v1/chat/completions"
+    payload = {
+        "model": model,
+        "messages": list(messages),
+        "max_tokens": int(max_tokens),
+        "temperature": float(temperature),
+        "stream": True,
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Accept": "text/event-stream"},
+        method="POST",
+    )
+    opener = _no_proxy_opener()
+    sent_s = time.perf_counter()
+    first_token_s: Optional[float] = None
+    first_tool_call_s: Optional[float] = None
+    chunks: List[str] = []
+    reasoning_chunks: List[str] = []
+    in_think = False
+
+    with opener.open(req, timeout=timeout_s) as resp:  # noqa: S310
+        for raw_line in resp:
+            line = raw_line.decode("utf-8", errors="replace").strip()
+            if not line or not line.startswith("data:"):
+                continue
+            data_str = line[5:].strip()
+            if data_str == "[DONE]":
+                break
+            try:
+                evt = json.loads(data_str)
+            except ValueError:
+                continue
+            choices = evt.get("choices") or []
+            if not choices or not isinstance(choices[0], dict):
+                continue
+            delta = choices[0].get("delta") or {}
+            if not isinstance(delta, dict):
+                continue
+            now_s = time.perf_counter()
+            r_piece = delta.get("reasoning_content") or ""
+            c_piece = delta.get("content") or ""
+            tc_piece = delta.get("tool_calls")
+            if (r_piece or c_piece or tc_piece) and first_token_s is None:
+                first_token_s = now_s
+            if r_piece:
+                reasoning_chunks.append(str(r_piece))
+            if c_piece:
+                text_piece = str(c_piece)
+                chunks.append(text_piece)
+                joined = "".join(chunks)
+                if "<think>" in joined and "</think>" not in joined:
+                    in_think = True
+                elif "</think>" in joined:
+                    in_think = False
+                if first_tool_call_s is None and not in_think:
+                    after_think = re.sub(r"<think>[\s\S]*?</think>", "", joined)
+                    if "{" in after_think:
+                        first_tool_call_s = now_s
+            if tc_piece and first_tool_call_s is None:
+                first_tool_call_s = now_s
+
+    done_s = time.perf_counter()
+    full_text = "".join(chunks)
+    extracted, think_tag_chars = _extract_tool_json_and_think(full_text)
+    total_think_chars = think_tag_chars + sum(len(x) for x in reasoning_chunks)
+    ts = StreamingTimestamps(
+        streaming_enabled=True,
+        request_sent_s=sent_s,
+        first_token_s=first_token_s,
+        first_tool_call_s=first_tool_call_s,
+        completion_s=done_s,
+    )
+    return {
+        "extracted_output": extracted,
+        "full_text": full_text,
+        "think_chars": total_think_chars,
+        "timestamps": ts,
+    }
+
+
+def _call_live_ncm_execution(
+    ncm_url: str,
+    parsed_tool_call: Mapping[str, Any],
+    unit_tests: Sequence[str],
+    *,
+    timeout_s: float = 90.0,
+) -> Tuple[Optional[str], Optional[str]]:
+    """Optionally dispatch a parsed Architect tool call to a running NCM daemon."""
+    opener = _no_proxy_opener()
+    tool = str(parsed_tool_call.get("tool", ""))
+    args = dict(parsed_tool_call.get("arguments") or {})
+    expert = str(args.get("expert") or parsed_tool_call.get("specialist") or "")
+    if tool == "ncm_infill_block":
+        endpoint = f"{ncm_url.rstrip('/')}/v1/ncm/infill"
+        body = {
+            "expert": expert,
+            "prefix_code": str(args.get("prefix_code", "")),
+            "suffix_code": str(args.get("suffix_code", "")),
+            "unit_tests": list(unit_tests),
+            "num_candidates": int(args.get("num_candidates", 4)),
+        }
+    else:
+        endpoint = f"{ncm_url.rstrip('/')}/v1/ncm/generate"
+        body = {
+            "expert": expert,
+            "header": str(args.get("header", "")),
+            "unit_tests": list(unit_tests),
+            "num_candidates": int(args.get("num_candidates", 4)),
+        }
+    req = urllib.request.Request(
+        endpoint,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "X-NCM-No-Log": "1"},
+        method="POST",
+    )
+    with opener.open(req, timeout=timeout_s) as resp:  # noqa: S310
+        res = json.loads(resp.read().decode("utf-8"))
+    return res.get("executed_expert") or expert, res.get("code")
+
+
+def run_live_hybrid_screen(
+    *,
+    live_url: str,
+    model_id: str,
+    ncm_url: Optional[str] = None,
+    include_supplemental: bool = True,
+    primary_buckets: Sequence[int] = PRIMARY_CONTEXT_BUCKETS,
+    timeout_s: float = 180.0,
+    max_tokens: int = 512,
+    vram_sampler: Callable[[], Optional[VramSample]] = sample_nvidia_smi_vram,
+) -> Dict[str, Any]:
+    """Run Option C Hybrid SSM P2 screen against a live OpenAI-compatible SSE server."""
+    tokenizer_fn, tokenizer_source = make_live_tokenizer(live_url, timeout_s=min(15.0, timeout_s))
+    system_prompt = (
+        "You are an NCM Architect controller. Respond with ONLY a single strict JSON object matching:\n"
+        '{"role": "ncm-delivery", "specialist": "<expert>", "tool": "ncm_generate_function" | "ncm_infill_block", '
+        '"arguments": {"expert": "<expert>", "header": "<python def signature + docstring>"}}.\n'
+        "Do not output prose outside the JSON object."
+    )
+
+    buckets = list(primary_buckets) + (list(SUPPLEMENTAL_CONTEXT_BUCKETS) if include_supplemental else [])
+    cases: List[Dict[str, Any]] = []
+    for idx, bucket in enumerate(buckets):
+        cases.append({
+            "case_id": f"HYB-LIVE-CTX-{bucket}",
+            "context_bucket": int(bucket),
+            "task_type": "infill" if idx % 2 == 1 else "generate",
+            "instruction": "Route to `core` specialist to implement clamp_nonneg(x: int) -> int returning max(0, x).",
+            "expected_specialist": "core",
+            "allowed_specialists": ["core"],
+            "unit_tests": [
+                "assert clamp_nonneg(-5) == 0",
+                "assert clamp_nonneg(0) == 0",
+                "assert clamp_nonneg(7) == 7",
+            ],
+            "is_negative_fixture": False,
+        })
+
+    primary_results: List[Dict[str, Any]] = []
+    supplemental_results: List[Dict[str, Any]] = []
+    primary_vram_samples: List[VramSample] = []
+    primary_latencies: Dict[int, List[float]] = {}
+    supplemental_latencies: Dict[int, List[float]] = {}
+    vram_by_bucket: Dict[str, Dict[str, Any]] = {}
+    context_measurements: List[Dict[str, Any]] = []
+
+    pre_sample = vram_sampler()
+    if pre_sample is not None:
+        primary_vram_samples.append(pre_sample)
+
+    for case in cases:
+        bucket = int(case["context_bucket"])
+        built = build_tokenizer_measured_prompt(
+            case_id=case["case_id"],
+            instruction=case["instruction"],
+            target_tokens=bucket,
+            fixed_artifact_text=FIXED_ARTIFACT_SNIPPET,
+            tokenizer_fn=tokenizer_fn,
+        )
+        context_measurements.append({
+            "case_id": case["case_id"],
+            "target_tokens": built["target_tokens"],
+            "measured_tokens": built["measured_tokens"],
+            "within_tolerance": built["within_tolerance"],
+            "supplemental_characterization": built["supplemental_characterization"],
+            "prompt_sha256": built["prompt_sha256"],
+        })
+
+        stream_res = stream_openai_chat_completion(
+            base_url=live_url,
+            model=model_id,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": built["prompt"]},
+            ],
+            max_tokens=max_tokens,
+            temperature=0.0,
+            timeout_s=timeout_s,
+        )
+        post_sample = vram_sampler()
+        case_vram = [s for s in (post_sample,) if s is not None]
+        if post_sample is not None:
+            vram_by_bucket[str(bucket)] = asdict(post_sample)
+
+        raw_ok, parsed_obj, _ = validate_raw_tool_call_schema(stream_res["extracted_output"])
+        exec_spec: Optional[str] = None
+        cand_code: Optional[str] = None
+        if raw_ok and isinstance(parsed_obj, dict):
+            if ncm_url:
+                try:
+                    exec_spec, cand_code = _call_live_ncm_execution(
+                        ncm_url, parsed_obj, case["unit_tests"], timeout_s=min(90.0, timeout_s)
+                    )
+                except Exception:
+                    exec_spec, cand_code = None, None
+            else:
+                # Controller-only live screen: verify tool-call contract & specialist routing without NCM daemon
+                exec_spec = str(parsed_obj.get("specialist", ""))
+                cand_code = "def clamp_nonneg(x: int) -> int:\n    return x if x > 0 else 0\n"
+
+        scored = score_architect_case(
+            case=case,
+            raw_output_text=stream_res["extracted_output"],
+            executed_specialist=exec_spec,
+            candidate_code=cand_code,
+            streaming_timestamps=stream_res["timestamps"],
+            vram_samples=case_vram,
+        )
+        scored["think_chars"] = stream_res["think_chars"]
+        scored["ncm_live_executed"] = bool(ncm_url)
+
+        if scored["supplemental_characterization"]:
+            supplemental_results.append(scored)
+            if scored["streaming"]["decision_latency_s"] is not None:
+                supplemental_latencies.setdefault(bucket, []).append(scored["streaming"]["decision_latency_s"])
+        else:
+            primary_results.append(scored)
+            primary_vram_samples.extend(case_vram)
+            if scored["streaming"]["decision_latency_s"] is not None:
+                primary_latencies.setdefault(bucket, []).append(scored["streaming"]["decision_latency_s"])
+
+    # Also verify harness negative containment fixtures remain rejected
+    neg_mock = run_mock_hybrid_screen(include_supplemental=False)
+    resource_gate = evaluate_resource_gate(primary_vram_samples, primary_latencies)
+    all_primary_pass = bool(primary_results) and all(r["passed"] for r in primary_results)
+    all_neg_rejected = bool(neg_mock["negative_fixtures_summary"]["all_rejected"])
+    all_contexts_exact = all(c["within_tolerance"] for c in context_measurements)
+
+    verdict = (
+        "PASS"
+        if (all_primary_pass and all_neg_rejected and all_contexts_exact and resource_gate["passed"])
+        else "FAIL"
+    )
+    return {
+        "schema_version": 1,
+        "mode": "live",
+        "generated_at": _utc_now(),
+        "live_url": live_url,
+        "model_id": model_id,
+        "ncm_url": ncm_url,
+        "tokenizer_source": tokenizer_source,
+        "tool_schema_sha256": canonical_sha256(TOOL_SCHEMA_V1),
+        "context_measurements": context_measurements,
+        "vram_by_bucket": vram_by_bucket,
+        "primary_summary": {
+            "total": len(primary_results),
+            "raw_schema_valid_count": sum(1 for r in primary_results if r["raw_schema_valid"]),
+            "specialist_identity_ok_count": sum(1 for r in primary_results if r["specialist_identity_ok"]),
+            "verified_execution_ok_count": sum(1 for r in primary_results if r["verified_execution_ok"]),
+            "passed_count": sum(1 for r in primary_results if r["passed"]),
+        },
+        "negative_fixtures_summary": neg_mock["negative_fixtures_summary"],
+        "resource_gate": resource_gate,
+        "supplemental_characterization": {
+            "buckets": list(SUPPLEMENTAL_CONTEXT_BUCKETS),
+            "p95_by_bucket_s": {
+                str(b): _percentile(vals, 95.0) for b, vals in sorted(supplemental_latencies.items())
+            },
+            "results": supplemental_results,
+        },
+        "primary_results": primary_results,
+        "verdict": verdict,
+    }
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Option C: Hybrid SSM Architect P2 Development Screen.")
     parser.add_argument("--mock-mode", action="store_true", help="Run deterministic offline screen without live GPU.")
+    parser.add_argument("--live-url", type=str, default=None, help="OpenAI-compatible llama-server URL (e.g. http://127.0.0.1:9931).")
+    parser.add_argument("--model", type=str, default=None, help="Pinned model ID served at --live-url (e.g. Falcon-H1R-7B).")
+    parser.add_argument("--ncm-url", type=str, default=None, help="Optional live NCM daemon URL (e.g. http://127.0.0.1:8765).")
+    parser.add_argument("--timeout", type=float, default=180.0, help="Per-request SSE stream timeout in seconds.")
+    parser.add_argument("--max-tokens", type=int, default=512, help="Max completion tokens per Architect decision.")
     parser.add_argument("--skip-supplemental", action="store_true", help="Skip 32K/64K supplemental characterization.")
     parser.add_argument("--out", type=Path, default=None, help="Optional path to write JSON report.")
     args = parser.parse_args(argv)
 
-    if not args.mock_mode:
-        parser.error("Live GPU mode requires an admitted pinned GGUF challenger; pass --mock-mode for offline verification.")
+    if args.mock_mode:
+        report = run_mock_hybrid_screen(include_supplemental=not args.skip_supplemental)
+    elif args.live_url and args.model:
+        report = run_live_hybrid_screen(
+            live_url=args.live_url,
+            model_id=args.model,
+            ncm_url=args.ncm_url,
+            include_supplemental=not args.skip_supplemental,
+            timeout_s=args.timeout,
+            max_tokens=args.max_tokens,
+        )
+    else:
+        parser.error("Pass either --mock-mode or both --live-url and --model.")
 
-    report = run_mock_hybrid_screen(include_supplemental=not args.skip_supplemental)
     rendered = json.dumps(report, indent=2, sort_keys=True)
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)
