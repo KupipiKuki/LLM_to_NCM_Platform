@@ -165,8 +165,13 @@ def create_app(
     registry_path: Optional[str] = None,
     knowledge_db_path: Optional[str] = None,
     skip_missing_experts: bool = False,
+    enable_visual_profile: Optional[bool] = None,
+    visual_state_dir: Optional[str] = None,
 ) -> FastAPI:
     reg_file = registry_path or os.environ.get("NCM_REGISTRY_PATH", "config/registry.json")
+    from runtime.visual.contracts import is_visual_profile_enabled
+
+    visual_enabled = is_visual_profile_enabled(enable_visual_profile)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -181,6 +186,19 @@ def create_app(
             or registry.raw_registry.get("knowledge_db_path")
         )
         app.state.knowledge_db = NCMKnowledgeDB(db_path) if db_path else None
+        if visual_enabled:
+            from runtime.visual.contracts import VisualBackendRegistry
+            from runtime.visual.job_manager import VisualJobManager
+
+            v_dir = Path(
+                visual_state_dir
+                or os.environ.get("NCM_VISUAL_STATE_DIR", "")
+                or (Path(reg_file).resolve().parent.parent / "checkpoints" / "visual_state")
+            )
+            v_reg = VisualBackendRegistry(text_registry=registry, visual_profile_enabled=True)
+            app.state.visual_manager = VisualJobManager(v_dir, registry=v_reg)
+        else:
+            app.state.visual_manager = None
 
         # Warm up CUDA kernels & Python sandbox once at startup to eliminate 15-20s first-request spike
         if registry.experts:
@@ -214,6 +232,14 @@ def create_app(
             should_log_fn=_should_log_telemetry,
         )
     )
+    if visual_enabled:
+        from runtime.server.api_visual_route import create_visual_router
+
+        app.include_router(
+            create_visual_router(
+                get_visual_manager=lambda: getattr(app.state, "visual_manager", None),
+            )
+        )
 
     @app.get("/health")
     def health() -> Dict:

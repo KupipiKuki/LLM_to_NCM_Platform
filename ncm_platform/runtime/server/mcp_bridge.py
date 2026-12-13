@@ -6,9 +6,9 @@ to the local FastAPI NCM Inference Daemon (`http://127.0.0.1:8765`).
 import json
 import os
 import sys
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
-import httpx
+from runtime.visual.contracts import is_visual_profile_enabled
 
 DAEMON_URL = os.environ.get("NCM_DAEMON_URL", "http://127.0.0.1:8765")
 
@@ -99,10 +99,95 @@ MCP_TOOLS = [
     },
 ]
 
+VISUAL_MCP_TOOLS = [
+    {
+        "name": "ncm_visual_discover",
+        "description": "Lists opt-in visual backend capabilities, capacity budgets, and portfolio candidates.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"include_portfolio": {"type": "boolean", "default": True}},
+        },
+    },
+    {
+        "name": "ncm_visual_submit_job",
+        "description": "Submits a typed visual job (e.g., TEX-01-procedural-pbr or GEO-01-pbr-glb-bind) with optional DAG dependencies and idempotency key.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "capability_id": {"type": "string"},
+                "inputs": {"type": "object", "default": {}},
+                "depends_on": {"type": "array", "items": {"type": "string"}, "default": []},
+                "expected_outputs": {"type": "array", "items": {"type": "string"}, "default": []},
+                "constraints": {"type": "object", "default": {}},
+                "deadline_s": {"type": "number", "default": 30.0},
+                "idempotency_key": {"type": "string"},
+                "seed": {"type": "integer", "default": 42},
+                "run_async": {"type": "boolean", "default": False},
+            },
+            "required": ["capability_id"],
+        },
+    },
+    {
+        "name": "ncm_visual_job_status",
+        "description": "Retrieves status, identities, outcome code, and terminal artifact_id for a visual job.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"job_id": {"type": "string"}},
+            "required": ["job_id"],
+        },
+    },
+    {
+        "name": "ncm_visual_cancel_job",
+        "description": "Requests cancellation of an in-flight visual job while retaining reservation until worker exit.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"job_id": {"type": "string"}},
+            "required": ["job_id"],
+        },
+    },
+    {
+        "name": "ncm_visual_get_artifact",
+        "description": "Retrieves an immutable verified visual artifact manifest by artifact_id.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"artifact_id": {"type": "string"}},
+            "required": ["artifact_id"],
+        },
+    },
+]
 
-def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+_VISUAL_TOOL_NAMES = frozenset(t["name"] for t in VISUAL_MCP_TOOLS)
+
+
+def get_mcp_tools(visual_profile_enabled: Optional[bool] = None) -> List[Dict[str, Any]]:
+    """Return incumbent MCP tools; append visual tools only when the opt-in visual profile is active."""
+    if is_visual_profile_enabled(visual_profile_enabled):
+        return list(MCP_TOOLS) + list(VISUAL_MCP_TOOLS)
+    return list(MCP_TOOLS)
+
+
+def handle_tool_call(
+    name: str,
+    args: Dict[str, Any],
+    *,
+    visual_profile_enabled: Optional[bool] = None,
+    http_client: Optional[Any] = None,
+) -> Dict[str, Any]:
+    if name in _VISUAL_TOOL_NAMES and not is_visual_profile_enabled(visual_profile_enabled):
+        return {
+            "isError": True,
+            "content": [{"type": "text", "text": f"Visual profile is disabled; tool {name!r} unavailable"}],
+        }
+
     is_local = any(h in DAEMON_URL for h in ("127.0.0.1", "localhost", "::1"))
-    with httpx.Client(base_url=DAEMON_URL, timeout=30.0, trust_env=not is_local) as client:
+    owns_client = http_client is None
+    if http_client is None:
+        import httpx
+
+        client = httpx.Client(base_url=DAEMON_URL, timeout=30.0, trust_env=not is_local)
+    else:
+        client = http_client
+    try:
         if name == "ncm_list_experts":
             resp = client.get("/v1/ncm/roster")
         elif name == "ncm_generate_function":
@@ -111,6 +196,17 @@ def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             resp = client.post("/v1/ncm/infill", json=args)
         elif name == "ncm_ensemble_generate":
             resp = client.post("/v1/ncm/ensemble", json=args, timeout=90.0)
+        elif name == "ncm_visual_discover":
+            inc = bool(args.get("include_portfolio", True))
+            resp = client.get(f"/v1/ncm/visual/capabilities?include_portfolio={'true' if inc else 'false'}")
+        elif name == "ncm_visual_submit_job":
+            resp = client.post("/v1/ncm/visual/jobs", json=args)
+        elif name == "ncm_visual_job_status":
+            resp = client.get(f"/v1/ncm/visual/jobs/{args['job_id']}")
+        elif name == "ncm_visual_cancel_job":
+            resp = client.post(f"/v1/ncm/visual/jobs/{args['job_id']}/cancel")
+        elif name == "ncm_visual_get_artifact":
+            resp = client.get(f"/v1/ncm/visual/artifacts/{args['artifact_id']}")
         else:
             return {"isError": True, "content": [{"type": "text", "text": f"Unknown tool: {name}"}]}
 
@@ -125,6 +221,9 @@ def handle_tool_call(name: str, args: Dict[str, Any]) -> Dict[str, Any]:
             "isError": False,
             "content": [{"type": "text", "text": json.dumps(data, indent=2)}],
         }
+    finally:
+        if owns_client:
+            client.close()
 
 
 def serve_stdio() -> None:
@@ -148,7 +247,7 @@ def serve_stdio() -> None:
                 "serverInfo": {"name": "ncm-platform-mcp", "version": "3.2.0"},
             }
         elif method == "tools/list":
-            result = {"tools": MCP_TOOLS}
+            result = {"tools": get_mcp_tools()}
         elif method == "tools/call":
             result = handle_tool_call(params.get("name", ""), params.get("arguments", {}))
         elif msg_id is None:
