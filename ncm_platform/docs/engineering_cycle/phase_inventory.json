@@ -1,6 +1,14 @@
 {
   "project_id": "ncm-engineering-cycle",
-  "revision": 1,
+  "revision": 2,
+  "baseline_supersedes_revision": 1,
+  "handoff_schema_version": 1,
+  "extensions_bound": [
+    "ext1_lessons_learned_infill",
+    "ext2_two_tier_specialists",
+    "ext3_visual_foundations",
+    "ext4_hybrid_ssm_architect"
+  ],
   "phases": [
     {
       "id": "P0",
@@ -15,7 +23,11 @@
         "VC-02",
         "VC-04"
       ],
-      "gate": "Intake manifest, workflow acknowledgment and revised benchmark scope accepted."
+      "gate": "Intake manifest, workflow acknowledgment and revised benchmark scope accepted.",
+      "extension_evidence_bindings": [
+        "proposal_review.md",
+        "workflow/handoffs/inbox/P0/start-001.json"
+      ]
     },
     {
       "id": "P1",
@@ -30,7 +42,13 @@
         "VC-02",
         "VC-03"
       ],
-      "gate": "Validated SysML, trace, role isolation and event recovery."
+      "gate": "Validated SysML, trace, role isolation and event recovery.",
+      "extension_evidence_bindings": [
+        "runtime/visual/contracts.py",
+        "runtime/visual/job_manager.py",
+        "tests/test_ext3_visual_foundations.py",
+        "workflow/mistral_bridge.py"
+      ]
     },
     {
       "id": "P2",
@@ -43,7 +61,13 @@
         "VC-03",
         "VC-04"
       ],
-      "gate": "Blind Architect and roster decision, with supervised operation if no model qualifies."
+      "gate": "Blind Architect and roster decision, with supervised operation if no model qualifies.",
+      "extension_evidence_bindings": [
+        "benchmarks/run_ext4_hybrid_ssm_screen.py",
+        "tests/test_ext4_hybrid_ssm_screen.py",
+        "runtime/server/api_visual_route.py",
+        "runtime/server/mcp_bridge.py"
+      ]
     },
     {
       "id": "P3",
@@ -58,7 +82,13 @@
         "VC-05",
         "VC-06"
       ],
-      "gate": "Qualified specialist candidate or evidence-based retention, with verified rollback."
+      "gate": "Qualified specialist candidate or evidence-based retention, with verified rollback.",
+      "extension_evidence_bindings": [
+        "runtime/telemetry/lessons_learned.py",
+        "runtime/telemetry/repair_contract.py",
+        "runtime/two_tier/specialists.py",
+        "runtime/visual/intake.py"
+      ]
     },
     {
       "id": "P4A",
@@ -75,7 +105,11 @@
         "VC-03",
         "VC-07"
       ],
-      "gate": "First pilot increment accepted independently."
+      "gate": "First pilot increment accepted independently.",
+      "extension_evidence_bindings": [
+        "runtime/visual/pbr_glb_worker.py",
+        "runtime/visual/verifiers.py"
+      ]
     },
     {
       "id": "P4B",
@@ -94,7 +128,11 @@
         "VC-06",
         "VC-07"
       ],
-      "gate": "Second increment accepted, rework and restart demonstrated, closeout ready."
+      "gate": "Second increment accepted, rework and restart demonstrated, closeout ready.",
+      "extension_evidence_bindings": [
+        "tests/test_p4b_baseline_hardening.py",
+        "tests/test_ext3_visual_foundations.py"
+      ]
     }
   ],
   "final_phase": "P4B"

@@ -38,6 +38,27 @@ package EngineeringCycle {
         attribute corpusSha256 : String;
         attribute previousRegistrySha256 : String;
     }
+    item def VisualArtifactManifest {
+        attribute artifactId : String;
+        attribute mediaType : String;
+        attribute artifactSha256 : String;
+        attribute verificationDisposition : String;
+    }
+    item def RepairLessonReplay {
+        attribute candidateVersion : String;
+        attribute replaySha256 : String;
+        attribute heldOutLeakageCount : Integer;
+    }
+    item def TwoTierPromotionReceipt {
+        attribute specialistId : String;
+        attribute docContentSha256 : String;
+        attribute stagedRegistrySha256 : String;
+    }
+    item def HybridArchitectScreenReport {
+        attribute challengerModelId : String;
+        attribute toolSchemaSha256 : String;
+        attribute verdict : String;
+    }
 
     attribute def ValidStart;
     attribute def IntakeAcknowledged;
@@ -125,7 +146,8 @@ package EngineeringCycle {
 
     requirement <'EC-01'> BaselineTrace {
         subject systemUnderTest : EngineeringSystem;
-        doc /* Every accepted requirement shall map to an approved work item, verification case and immutable evidence. */
+        doc /* Every accepted requirement shall map to an approved work item, verification case and immutable evidence.
+                Revision 2 subordinate visual objective: opt-in visual job, artifact manifest and intake contracts shall trace to executable containment checks with zero profile-off regression. */
     }
     requirement <'EC-02'> HandoffLifecycle {
         subject systemUnderTest : EngineeringSystem;
@@ -134,23 +156,28 @@ package EngineeringCycle {
     }
     requirement <'EC-03'> IndependentReview {
         subject systemUnderTest : EngineeringSystem;
-        doc /* QA/QC and workflow audit shall submit separate evidence before Architect acceptance. */
+        doc /* QA/QC and workflow audit shall submit separate evidence before Architect acceptance.
+                Revision 2 operational binding: read-only QA/QC and Auditor dispatches use ncm-mistral with distinct model aliases and verified post-session Git scope checks. */
     }
     requirement <'EC-04'> ArchitectQualification {
         subject systemUnderTest : EngineeringSystem;
-        doc /* Architect and roster promotion shall pass blind capability, workflow and resource gates. */
+        doc /* Architect and roster promotion shall pass blind capability, workflow and resource gates.
+                Revision 2 subordinate objectives: opt-in visual profile compatibility with incumbent text/OpenAI/MCP suites; Hybrid SSM Architect P2 screen over tokenizer-measured 4K/8K/16K contexts (32K/64K supplemental) with independent 3-axis scoring, mandatory VRAM/8K-latency gates, and streaming timestamps. */
     }
     requirement <'EC-05'> SpecialistProvenance {
         subject systemUnderTest : EngineeringSystem;
-        doc /* Training evidence shall identify eligible data, compatible artifacts, verifier and held-out results. */
+        doc /* Training evidence shall identify eligible data, compatible artifacts, verifier and held-out results.
+                Revision 2 subordinate objectives: Lessons Learned offline repair pairs with family-frozen splits and zero replay leakage; Two-Tier pinned-doc provenance with hash invalidation; Visual source intake rights, lineage, and related-group split integrity. */
     }
     requirement <'EC-06'> SpecialistPromotion {
         subject systemUnderTest : EngineeringSystem;
-        doc /* Specialist changes shall be staged, independently verified and rolled back by registry version if needed. */
+        doc /* Specialist changes shall be staged, independently verified and rolled back by registry version if needed.
+                Revision 2 subordinate objectives: Two-Tier atomic single-writer registry visibility switching and rollback; plain PEFT retained in serving for error-infill until independently qualified. */
     }
     requirement <'EC-07'> IncrementCloseout {
         subject systemUnderTest : EngineeringSystem;
-        doc /* The pilot shall demonstrate two gated increments, rework, recovery and accepted closeout. */
+        doc /* The pilot shall demonstrate two gated increments, rework, recovery and accepted closeout.
+                Revision 2 subordinate objective: visual texture-to-GLB pilot and future visual waves remain gated behind P1-P3 exits, independent QA/QC and audit, and immutable artifact provenance. */
     }
 
     verification def <'VC-01'> CheckTrace {
