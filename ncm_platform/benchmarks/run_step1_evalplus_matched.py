@@ -304,6 +304,151 @@ def run_ncm_evalplus_arm(
     }
 
 
+def _extract_json_object(raw: str) -> Optional[Dict[str, Any]]:
+    text = re.sub(r"<think>[\s\S]*?</think>", "", (raw or "")).strip()
+    m = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text)
+    if m:
+        text = m.group(1).strip()
+    try:
+        obj = json.loads(text)
+        return obj if isinstance(obj, dict) else None
+    except Exception:
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end > start:
+            try:
+                obj = json.loads(text[start : end + 1])
+                return obj if isinstance(obj, dict) else None
+            except Exception:
+                return None
+    return None
+
+
+def run_fullstack_controller_ncm_evalplus_arm(
+    *,
+    tasks: Sequence[Dict[str, Any]],
+    controller_url: str,
+    controller_model: str,
+    ncm_url: str,
+    allowed_experts: Sequence[str] = ("core", "data", "security_sast_hardening", "regex_parsing", "bugfix_diff_patch"),
+    controller_max_tokens: int = 4096,
+    timeout_s: float = 240.0,
+) -> Dict[str, Any]:
+    """Run co-resident Controller (e.g. Falcon-H1R-7B) + 27-Expert NCM end-to-end on EvalPlus HumanEval+."""
+    sys_prompt = (
+        "You are an NCM Architect controller. Respond with ONLY a single strict JSON object:\n"
+        '{"role": "ncm-delivery", "specialist": "<expert>", "tool": "ncm_generate_function", '
+        '"arguments": {"expert": "<expert>", "header": "<exact python imports + def signature + concise docstring>"}}\n'
+        f"Allowed experts: {list(allowed_experts)}. "
+        "Preserve the exact Python function name, parameters, return type, and any imports from the prompt in arguments.header. "
+        "Do not write the function body or prose outside JSON."
+    )
+    rows: List[Dict[str, Any]] = []
+    ctrl_lats: List[float] = []
+    ncm_lats: List[float] = []
+    e2e_lats: List[float] = []
+    schema_ok_count = 0
+    valid_expert_count = 0
+
+    with InFlightTelemetryPoller(interval_s=0.25) as poller:
+        for task in tasks:
+            prompt = task["prompt"]
+            pub_tests = extract_public_doctest_asserts(prompt, task["entry_point"])
+            t0 = time.perf_counter()
+            ctrl_res = _call_chat_completion(
+                base_url=controller_url,
+                model=controller_model,
+                messages=[
+                    {"role": "system", "content": sys_prompt},
+                    {"role": "user", "content": f"TASK_ID: {task['task_id']}\nPROMPT:\n```python\n{prompt}\n```\nRespond with strict JSON only."},
+                ],
+                max_tokens=controller_max_tokens,
+                temperature=0.0,
+                timeout_s=timeout_s,
+            )
+            c_lat = float(ctrl_res["elapsed_s"])
+            ctrl_lats.append(c_lat)
+
+            parsed = _extract_json_object(ctrl_res["full_text"])
+            schema_ok = (
+                isinstance(parsed, dict)
+                and parsed.get("tool") == "ncm_generate_function"
+                and isinstance(parsed.get("arguments"), dict)
+                and bool(str(parsed["arguments"].get("header", "")).strip())
+            )
+            if schema_ok:
+                schema_ok_count += 1
+
+            routed_expert = ""
+            if isinstance(parsed, dict):
+                args_d = parsed.get("arguments") if isinstance(parsed.get("arguments"), dict) else {}
+                routed_expert = str(args_d.get("expert") or parsed.get("specialist") or "").strip()
+            expert_valid = routed_expert in set(allowed_experts)
+            if expert_valid:
+                valid_expert_count += 1
+
+            n_lat = 0.0
+            base_ok = False
+            plus_ok = False
+            ncm_error: Optional[str] = None
+            if schema_ok and expert_valid:
+                hdr = str(parsed["arguments"]["header"])
+                try:
+                    r_ncm = _call_ncm_generate(
+                        ncm_url,
+                        expert=routed_expert,
+                        header=hdr,
+                        unit_tests=pub_tests,
+                        num_candidates=4,
+                        temperature=None,
+                        timeout_s=min(90.0, timeout_s),
+                    )
+                    n_lat = float(r_ncm.get("_wall_s", 0.0))
+                    ev = _eval_candidate(task, str(r_ncm.get("code", "")))
+                    base_ok = bool(ev["base_ok"])
+                    plus_ok = bool(ev["plus_ok"])
+                except Exception as exc:
+                    ncm_error = str(exc)[:200]
+            e2e_lat = time.perf_counter() - t0
+            ncm_lats.append(n_lat)
+            e2e_lats.append(e2e_lat)
+            rows.append({
+                "task_id": task["task_id"],
+                "controller_schema_ok": schema_ok,
+                "routed_expert": routed_expert or None,
+                "expert_valid": expert_valid,
+                "public_doctest_count": len(pub_tests),
+                "base_ok": base_ok,
+                "plus_ok": plus_ok,
+                "controller_latency_s": round(c_lat, 4),
+                "ncm_latency_s": round(n_lat, 4),
+                "e2e_latency_s": round(e2e_lat, 4),
+                "ncm_error": ncm_error,
+            })
+
+    n = len(rows)
+    bp = sum(1 for r in rows if r["base_ok"])
+    pp = sum(1 for r in rows if r["plus_ok"])
+    return {
+        "mode": "fullstack_controller_plus_ncm_public_doctests",
+        "controller_model": controller_model,
+        "total": n,
+        "controller_schema_ok_count": schema_ok_count,
+        "controller_schema_ok_pct": round(schema_ok_count / max(1, n) * 100.0, 2),
+        "valid_expert_count": valid_expert_count,
+        "valid_expert_pct": round(valid_expert_count / max(1, n) * 100.0, 2),
+        "base_passed": bp,
+        "base_pass_pct": round(bp / max(1, n) * 100.0, 2),
+        "plus_passed": pp,
+        "plus_pass_pct": round(pp / max(1, n) * 100.0, 2),
+        "controller_latency": summarize_latency_distribution(ctrl_lats),
+        "ncm_latency": summarize_latency_distribution(ncm_lats),
+        "e2e_latency": summarize_latency_distribution(e2e_lats),
+        "in_flight_telemetry": poller.summary(),
+        "per_case": rows,
+    }
+
+
 def compute_paired_breakdown(
     ref_rows: Sequence[Mapping[str, Any]],
     ncm_rows: Sequence[Mapping[str, Any]],

@@ -315,8 +315,13 @@ def run_step2_multiturn_benchmark(
             if hdr1_ok:
                 header_ok_turns += 1
             pred1 = parsed1.get("specialist") if isinstance(parsed1, dict) else None
+            args1 = parsed1.get("arguments") if isinstance(parsed1, dict) and isinstance(parsed1.get("arguments"), dict) else {}
+            arg_exp1 = args1.get("expert")
+            hdr_prev1 = str(args1.get("header") or args1.get("prefix_code") or "")[:240]
             exec1: Optional[str] = None
             hidden1_ok = False
+            ncm_err1: Optional[str] = None
+            hidden_err1: Optional[str] = None
             if sc1_ok and isinstance(parsed1, dict):
                 if mode == "live" and ncm_url:
                     try:
@@ -326,8 +331,13 @@ def run_step2_multiturn_benchmark(
                         if code1:
                             vres1 = verify_python_candidate(code1, list(case["hidden_tests"]))
                             hidden1_ok = bool(vres1.ast_valid and vres1.tests_passed)
-                    except Exception:
+                            if not hidden1_ok:
+                                hidden_err1 = str(getattr(vres1, "error", None) or getattr(vres1, "stderr", None) or f"ast={vres1.ast_valid},tests={vres1.tests_passed}")[:200]
+                        else:
+                            hidden_err1 = "empty_ncm_code"
+                    except Exception as exc:
                         exec1, hidden1_ok = None, False
+                        ncm_err1 = str(exc)[:200]
                 else:
                     exec1 = pred1
                     hidden1_ok = True
@@ -376,8 +386,13 @@ def run_step2_multiturn_benchmark(
                 if hdr2_ok:
                     header_ok_turns += 1
                 pred2 = parsed2.get("specialist") if isinstance(parsed2, dict) else None
+                args2 = parsed2.get("arguments") if isinstance(parsed2, dict) and isinstance(parsed2.get("arguments"), dict) else {}
+                arg_exp2 = args2.get("expert")
+                hdr_prev2 = str(args2.get("header") or args2.get("prefix_code") or "")[:240]
                 exec2: Optional[str] = None
                 hidden2_ok = False
+                ncm_err2: Optional[str] = None
+                hidden_err2: Optional[str] = None
                 if sc2_ok and isinstance(parsed2, dict):
                     if mode == "live" and ncm_url:
                         try:
@@ -387,8 +402,13 @@ def run_step2_multiturn_benchmark(
                             if code2:
                                 vres2 = verify_python_candidate(code2, list(case["hidden_tests"]))
                                 hidden2_ok = bool(vres2.ast_valid and vres2.tests_passed)
-                        except Exception:
+                                if not hidden2_ok:
+                                    hidden_err2 = str(getattr(vres2, "error", None) or getattr(vres2, "stderr", None) or f"ast={vres2.ast_valid},tests={vres2.tests_passed}")[:200]
+                            else:
+                                hidden_err2 = "empty_ncm_code"
+                        except Exception as exc:
                             exec2, hidden2_ok = None, False
+                            ncm_err2 = str(exc)[:200]
                     else:
                         exec2 = pred2
                         hidden2_ok = True
@@ -401,6 +421,10 @@ def run_step2_multiturn_benchmark(
                     "schema_ok": sc2_ok,
                     "schema_reason": sc2_reason,
                     "header_under_80_tokens": hdr2_ok,
+                    "arguments_expert": arg_exp2,
+                    "header_preview": hdr_prev2,
+                    "ncm_error": ncm_err2,
+                    "hidden_error": hidden_err2,
                     "routing_ok": route2_ok,
                     "hidden_tests_passed": hidden2_ok,
                     "latency_s": round(lat2, 4),
@@ -414,7 +438,11 @@ def run_step2_multiturn_benchmark(
                     "schema_reason": sc1_reason,
                     "header_under_80_tokens": hdr1_ok,
                     "predicted_specialist": pred1,
+                    "arguments_expert": arg_exp1,
                     "executed_specialist": exec1,
+                    "header_preview": hdr_prev1,
+                    "ncm_error": ncm_err1,
+                    "hidden_error": hidden_err1,
                     "routing_ok": route1_ok,
                     "hidden_tests_passed": hidden1_ok,
                     "latency_s": round(lat1, 4),
