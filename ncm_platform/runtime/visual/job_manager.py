@@ -142,6 +142,14 @@ class ArtifactStore:
             raise ValueError(f"Artifact reference escapes root: {authorized_ref!r}") from exc
         return target
 
+    def _quarantine_stage(self, stage_path: Path, artifact_id: str) -> None:
+        if not stage_path.exists():
+            return
+        q_dir = self.quarantine_dir / artifact_id
+        if q_dir.exists():
+            shutil.rmtree(q_dir, ignore_errors=True)
+        shutil.move(str(stage_path), str(q_dir))
+
     def stage_and_publish(
         self,
         *,
@@ -204,6 +212,7 @@ class ArtifactStore:
             constituents_meta: Dict[str, Any] = {}
             for cname, (cfile, cbytes, cextra) in (constituent_files or {}).items():
                 if not _is_safe_rel_path(cfile):
+                    self._quarantine_stage(stage_path, artifact_id)
                     return (
                         False,
                         "rejected_media",
@@ -216,6 +225,7 @@ class ArtifactStore:
                     )
                 c_media = str(cextra.get("media_type", ""))
                 if c_media not in ALLOWED_MEDIA_TYPES:
+                    self._quarantine_stage(stage_path, artifact_id)
                     return (
                         False,
                         "rejected_media",
@@ -228,6 +238,7 @@ class ArtifactStore:
                     )
                 c_sha = hashlib.sha256(cbytes).hexdigest()
                 if cextra.get("sha256") and cextra["sha256"] != c_sha:
+                    self._quarantine_stage(stage_path, artifact_id)
                     return (
                         False,
                         "digest_mismatch",
@@ -246,16 +257,12 @@ class ArtifactStore:
                     "sha256": c_sha,
                 }
 
-            verifier_report: Dict[str, Any] = {"ok": True, "errors": []}
+            verifier_report: Dict[str, Any] = {"ok": True, "outcome_code": "ok", "errors": []}
             if verifier_fn is not None:
                 verifier_report = verifier_fn(stage_path)
                 if not verifier_report.get("ok", False):
-                    err_text = " ".join(verifier_report.get("errors", []))
-                    code = "digest_mismatch" if "Digest mismatch" in err_text else "verification_failed"
-                    q_dir = self.quarantine_dir / artifact_id
-                    if q_dir.exists():
-                        shutil.rmtree(q_dir, ignore_errors=True)
-                    shutil.move(str(stage_path), str(q_dir))
+                    code = str(verifier_report.get("outcome_code") or "verification_failed")
+                    self._quarantine_stage(stage_path, artifact_id)
                     return (
                         False,
                         code,
@@ -796,8 +803,9 @@ class VisualJobManager:
                 if row["epoch_id"] != self.epoch_id or row["run_token"] != run_token:
                     return False
                 if row["state"] != "running":
-                    # If cancelling, transition to cancelled without publishing any artifact
-                    if row["state"] == "cancelling" and state == "cancelled":
+                    # If cancelling, always finalize cleanly to cancelled without publishing any artifact
+                    # (closes the liveness window when cancel_job flips state right before terminal publish).
+                    if row["state"] == "cancelling":
                         cur.execute(
                             """
                             UPDATE visual_jobs
@@ -805,9 +813,16 @@ class VisualJobManager:
                                 executed_identity = ?, error_detail = ?, artifact_id = NULL, updated_at = ?
                             WHERE job_id = ? AND epoch_id = ? AND run_token = ? AND state = 'cancelling'
                             """,
-                            (executed_identity, error_detail or "Cancelled after worker exit", now, job_id, self.epoch_id, run_token),
+                            (
+                                executed_identity,
+                                error_detail if state == "cancelled" and error_detail else "Cancelled before terminal publication",
+                                now,
+                                job_id,
+                                self.epoch_id,
+                                run_token,
+                            ),
                         )
-                        return cur.rowcount == 1
+                        return state == "cancelled" and cur.rowcount == 1
                     return False
 
                 art_id = artifact_manifest["artifact_id"] if (state == "succeeded" and artifact_manifest) else None

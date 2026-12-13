@@ -203,6 +203,7 @@ def verify_png_bytes(
 
     return {
         "ok": len(errors) == 0,
+        "outcome_code": "ok" if len(errors) == 0 else "verification_failed",
         "errors": errors,
         "width": width,
         "height": height,
@@ -235,6 +236,7 @@ def verify_pbr_bundle(
     width = bundle_meta.get("width")
     height = bundle_meta.get("height")
     map_reports: Dict[str, Any] = {}
+    has_digest_mismatch = False
 
     for map_name, spec in expected_specs.items():
         entry = maps.get(map_name)
@@ -255,6 +257,7 @@ def verify_pbr_bundle(
             continue
         actual_sha = hashlib.sha256(raw).hexdigest()
         if entry.get("sha256") and actual_sha != entry.get("sha256"):
+            has_digest_mismatch = True
             errors.append(f"Digest mismatch for {map_name}: expected {entry.get('sha256')}, got {actual_sha}")
             continue
         png_res = verify_png_bytes(
@@ -272,8 +275,10 @@ def verify_pbr_bundle(
             if mean_z <= 128.0:
                 errors.append(f"normal map mean Z ({mean_z}) is not positive tangent-space hemisphere (>128)")
 
+    outcome_code = "ok" if not errors else ("digest_mismatch" if has_digest_mismatch else "verification_failed")
     return {
         "ok": len(errors) == 0,
+        "outcome_code": outcome_code,
         "errors": errors,
         "map_reports": map_reports,
         "width": width,
@@ -482,6 +487,7 @@ def verify_glb_bytes(
 
     return {
         "ok": len(errors) == 0,
+        "outcome_code": "ok" if len(errors) == 0 else "verification_failed",
         "errors": errors,
         "byte_count": len(data),
         "sha256": hashlib.sha256(data).hexdigest(),

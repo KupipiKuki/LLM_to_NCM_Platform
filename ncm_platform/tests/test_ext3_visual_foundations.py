@@ -482,3 +482,61 @@ def test_windows_sqlite_cleanup_three_iterations() -> None:
             assert j1["state"] == "succeeded"
             j2 = mgr.submit_job(capability_id="GEO-01-pbr-glb-bind", depends_on=[j1["job_id"]], seed=idx)
             assert j2["state"] == "succeeded"
+
+
+def test_hardening_cancellation_race_liveness_and_constituent_quarantine(tmp_path: Path) -> None:
+    # 1. Cancellation race liveness: if cancel_job flips to 'cancelling' right before terminal publish,
+    # try_publish_terminal(..., state='succeeded') must refuse publication AND finalize the row to 'cancelled'.
+    started = threading.Event()
+    release = threading.Event()
+
+    def _race_hook(ctx: Dict[str, Any], _ev: threading.Event) -> Dict[str, Any]:
+        started.set()
+        release.wait(timeout=5.0)
+        return {
+            "media_type": "application/json",
+            "primary_filename": "race.json",
+            "primary_bytes": b'{"race":true}',
+        }
+
+    mgr = VisualJobManager(tmp_path / "race_state", worker_hooks={"TEX-01-procedural-pbr": _race_hook})
+    running = mgr.submit_job(capability_id="TEX-01-procedural-pbr", run_async=True)
+    assert started.wait(timeout=3.0)
+    mgr.cancel_job(running["job_id"])
+
+    # Directly simulate worker attempting to publish 'succeeded' after row flipped to 'cancelling'
+    with mgr._connect() as conn:
+        row = conn.execute("SELECT run_token FROM visual_jobs WHERE job_id = ?", (running["job_id"],)).fetchone()
+        run_token = row["run_token"]
+    published = mgr.try_publish_terminal(
+        job_id=running["job_id"],
+        run_token=run_token,
+        executed_identity="TEX-01-procedural-pbr",
+        state="succeeded",
+        outcome_code="ok",
+        artifact_manifest={"artifact_id": "art_should_not_publish"},
+    )
+    assert published is False
+    final_job = mgr.get_job(running["job_id"])
+    assert final_job is not None
+    assert final_job["state"] == "cancelled"
+    assert final_job["artifact_id"] is None
+    release.set()
+    mgr.wait_for_job(running["job_id"], timeout_s=5.0)
+
+    # 2. Constituent rejection must consistently move staged files to quarantine
+    def _bad_constituent_hook(ctx: Dict[str, Any], _ev: threading.Event) -> Dict[str, Any]:
+        return {
+            "media_type": "application/vnd.ncm.pbr-bundle+json",
+            "primary_filename": "pbr_bundle.json",
+            "primary_bytes": b'{"maps":{}}',
+            "constituent_files": {
+                "albedo": ("albedo.png", b"tampered", {"media_type": "image/png", "sha256": "0" * 64}),
+            },
+        }
+
+    mgr_q = VisualJobManager(tmp_path / "quarantine_state", worker_hooks={"TEX-01-procedural-pbr": _bad_constituent_hook})
+    bad_job = mgr_q.submit_job(capability_id="TEX-01-procedural-pbr")
+    assert bad_job["state"] == "failed"
+    assert bad_job["outcome_code"] == "digest_mismatch"
+    assert len(list(mgr_q.artifact_store.quarantine_dir.iterdir())) == 1
