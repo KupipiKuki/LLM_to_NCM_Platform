@@ -28,9 +28,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import time
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
-import urllib.request
 
 BENCH_DIR = Path(__file__).resolve().parent
 ROOT_DIR = BENCH_DIR.parent
@@ -345,7 +343,9 @@ def evaluate_resource_gate(
         p95_map[str(bucket)] = _percentile(lats, 95.0)
 
     p95_8k = p95_map.get("8192")
-    if p95_8k is not None and p95_8k > max_p95_8k_s:
+    if p95_8k is None:
+        reasons.append("missing_8k_latency_samples")
+    elif p95_8k > max_p95_8k_s:
         reasons.append(f"p95_8k_latency_exceeded:{p95_8k:.3f}s>{max_p95_8k_s:.3f}s")
 
     return {

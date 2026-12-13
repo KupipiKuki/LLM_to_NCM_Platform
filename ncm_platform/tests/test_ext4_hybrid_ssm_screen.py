@@ -164,10 +164,26 @@ def test_streaming_timestamps_and_resource_gate_enforcement() -> None:
     assert stream_ok["ttft_ms"] == 50.0
     assert stream_ok["time_to_tool_call_ms"] == 150.0
 
+    # Non-monotonic streaming timestamps must reject TTFT / tool-call claims
+    bad_mono = evaluate_streaming_metrics(StreamingTimestamps(True, 10.0, 9.95, 10.10, 11.0))
+    assert bad_mono["streaming_claim_allowed"] is False
+    assert bad_mono["reason"] == "non_monotonic_streaming_timestamps"
+    bad_tool_ts = evaluate_streaming_metrics(StreamingTimestamps(True, 10.0, 10.10, 10.05, 11.0))
+    assert bad_tool_ts["streaming_claim_allowed"] is False
+    assert bad_tool_ts["reason"] == "non_monotonic_tool_call_timestamp"
+
     # Resource gate rejects missing VRAM samples
     no_vram = evaluate_resource_gate([], {8192: [1.2]})
     assert no_vram["passed"] is False
     assert "missing_vram_telemetry" in no_vram["reasons"]
+
+    # Resource gate rejects missing 8K latency samples
+    no_8k = evaluate_resource_gate(
+        [VramSample("2026-12-13T00:00:00Z", 4.0, 4.5, 12.0, "nvidia-smi")],
+        {4096: [1.0]},
+    )
+    assert no_8k["passed"] is False
+    assert "missing_8k_latency_samples" in no_8k["reasons"]
 
     # Resource gate rejects occupancy > 85% and p95_8k > 60s
     high_vram = evaluate_resource_gate(
