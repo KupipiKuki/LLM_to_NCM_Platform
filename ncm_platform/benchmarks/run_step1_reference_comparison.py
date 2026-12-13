@@ -44,7 +44,27 @@ from benchmarks.run_ext4_hybrid_ssm_screen import (  # noqa: E402
     sample_nvidia_smi_vram,
     stream_openai_chat_completion,
 )
+from benchmarks.telemetry_poller import InFlightTelemetryPoller  # noqa: E402
 from runtime.engine.verifiers import verify_python_candidate  # noqa: E402
+
+
+def summarize_latency_distribution(latencies: Sequence[float]) -> Dict[str, Any]:
+    """Report first-request latency separately from warm distribution with exact sample counts."""
+    vals = [float(x) for x in latencies if x is not None]
+    n = len(vals)
+    if n == 0:
+        return {"n": 0, "first_request_s": None, "warm_n": 0, "warm_p50_s": None, "warm_p95_s": None, "warm_observation_s": None}
+    first = round(vals[0], 6)
+    warm = vals[1:]
+    wn = len(warm)
+    return {
+        "n": n,
+        "first_request_s": first,
+        "warm_n": wn,
+        "warm_observation_s": round(warm[0], 6) if wn == 1 else None,
+        "warm_p50_s": _percentile(warm, 50.0) if wn >= 2 else None,
+        "warm_p95_s": _percentile(warm, 95.0) if wn >= 2 else None,
+    }
 
 
 def _utc_now() -> str:
@@ -82,9 +102,16 @@ FROZEN_INFILL_SMOKE_CASES: List[Dict[str, Any]] = [
         "expert": "core",
         "prefix_code": "def safe_div(a: float, b: float) -> float:\n    \"\"\"Return a / b, or 0.0 when b == 0.\"\"\"\n",
         "suffix_code": "\n    return a / b\n",
+        "public_tests": ["assert safe_div(10.0, 2.0) == 5.0"],
+        "hidden_tests": [
+            "assert safe_div(10.0, 2.0) == 5.0",
+            "assert safe_div(10.0, 0.0) == 0.0",
+            "assert safe_div(-6.0, 3.0) == -2.0",
+        ],
         "unit_tests": [
             "assert safe_div(10.0, 2.0) == 5.0",
             "assert safe_div(10.0, 0.0) == 0.0",
+            "assert safe_div(-6.0, 3.0) == -2.0",
         ],
     },
     {
@@ -92,9 +119,16 @@ FROZEN_INFILL_SMOKE_CASES: List[Dict[str, Any]] = [
         "expert": "core",
         "prefix_code": "def unique_ordered(items: list) -> list:\n    \"\"\"Deduplicate preserving first-seen order.\"\"\"\n    seen = set()\n    out = []\n",
         "suffix_code": "\n    return out\n",
+        "public_tests": ["assert unique_ordered([1, 2, 1]) == [1, 2]"],
+        "hidden_tests": [
+            "assert unique_ordered([3, 1, 3, 2, 1]) == [3, 1, 2]",
+            "assert unique_ordered([]) == []",
+            "assert unique_ordered(['b', 'a', 'b']) == ['b', 'a']",
+        ],
         "unit_tests": [
             "assert unique_ordered([3, 1, 3, 2, 1]) == [3, 1, 2]",
             "assert unique_ordered([]) == []",
+            "assert unique_ordered(['b', 'a', 'b']) == ['b', 'a']",
         ],
     },
     {
@@ -102,6 +136,12 @@ FROZEN_INFILL_SMOKE_CASES: List[Dict[str, Any]] = [
         "expert": "core",
         "prefix_code": "def clamp_range(val: float, lo: float, hi: float) -> float:\n    \"\"\"Clamp val into [lo, hi].\"\"\"\n",
         "suffix_code": "\n    return val\n",
+        "public_tests": ["assert clamp_range(5.0, 0.0, 10.0) == 5.0"],
+        "hidden_tests": [
+            "assert clamp_range(-1.0, 0.0, 10.0) == 0.0",
+            "assert clamp_range(5.0, 0.0, 10.0) == 5.0",
+            "assert clamp_range(15.0, 0.0, 10.0) == 10.0",
+        ],
         "unit_tests": [
             "assert clamp_range(-1.0, 0.0, 10.0) == 0.0",
             "assert clamp_range(5.0, 0.0, 10.0) == 5.0",
@@ -113,9 +153,16 @@ FROZEN_INFILL_SMOKE_CASES: List[Dict[str, Any]] = [
         "expert": "core",
         "prefix_code": "def count_vowels(text: str) -> int:\n    \"\"\"Count ASCII vowels (a,e,i,o,u) case-insensitively.\"\"\"\n    vowels = set('aeiouAEIOU')\n",
         "suffix_code": "\n    return total\n",
+        "public_tests": ["assert count_vowels('abc') == 1"],
+        "hidden_tests": [
+            "assert count_vowels('Hello World') == 3",
+            "assert count_vowels('xyz') == 0",
+            "assert count_vowels('AEIOU') == 5",
+        ],
         "unit_tests": [
             "assert count_vowels('Hello World') == 3",
             "assert count_vowels('xyz') == 0",
+            "assert count_vowels('AEIOU') == 5",
         ],
     },
     {
@@ -123,6 +170,11 @@ FROZEN_INFILL_SMOKE_CASES: List[Dict[str, Any]] = [
         "expert": "core",
         "prefix_code": "def flatten_once(nested: list) -> list:\n    \"\"\"Flatten one level of nested lists.\"\"\"\n    result = []\n",
         "suffix_code": "\n    return result\n",
+        "public_tests": ["assert flatten_once([[1], [2]]) == [1, 2]"],
+        "hidden_tests": [
+            "assert flatten_once([[1, 2], [3], []]) == [1, 2, 3]",
+            "assert flatten_once([]) == []",
+        ],
         "unit_tests": [
             "assert flatten_once([[1, 2], [3], []]) == [1, 2, 3]",
             "assert flatten_once([]) == []",
@@ -133,6 +185,11 @@ FROZEN_INFILL_SMOKE_CASES: List[Dict[str, Any]] = [
         "expert": "core",
         "prefix_code": "def invert_dict(mapping: dict) -> dict:\n    \"\"\"Return a new dict mapping values to keys.\"\"\"\n    inv = {}\n",
         "suffix_code": "\n    return inv\n",
+        "public_tests": ["assert invert_dict({'x': 9}) == {9: 'x'}"],
+        "hidden_tests": [
+            "assert invert_dict({'a': 1, 'b': 2}) == {1: 'a', 2: 'b'}",
+            "assert invert_dict({}) == {}",
+        ],
         "unit_tests": [
             "assert invert_dict({'a': 1, 'b': 2}) == {1: 'a', 2: 'b'}",
             "assert invert_dict({}) == {}",
@@ -503,44 +560,40 @@ def run_live_reference_arm(
     """Run live single-attempt reference arm using native FIM `/v1/completions` + chat repair."""
     infill_rows: List[Dict[str, Any]] = []
     repair_rows: List[Dict[str, Any]] = []
-    latencies: List[float] = []
-    vram_peaks: List[float] = []
+    lat_infill: List[float] = []
+    lat_repair: List[float] = []
 
-    for case in FROZEN_INFILL_SMOKE_CASES:
-        res = call_native_fim_completion(
-            base_url=reference_url,
-            model=reference_model,
-            prefix_code=case["prefix_code"],
-            suffix_code=case["suffix_code"],
-            max_tokens=192,
-            temperature=0.0,
-            timeout_s=timeout_s,
-        )
-        vs = vram_sampler()
-        if vs is not None:
-            vram_peaks.append(max(vs.allocated_gib, vs.reserved_gib))
-        latencies.append(res["elapsed_s"])
-        infill_rows.append(evaluate_infill_case(case, res["middle_code"]))
+    with InFlightTelemetryPoller(interval_s=0.25) as poller:
+        for case in FROZEN_INFILL_SMOKE_CASES:
+            hidden = list(case.get("hidden_tests") or case["unit_tests"])
+            res = call_native_fim_completion(
+                base_url=reference_url,
+                model=reference_model,
+                prefix_code=case["prefix_code"],
+                suffix_code=case["suffix_code"],
+                max_tokens=192,
+                temperature=0.0,
+                timeout_s=timeout_s,
+            )
+            lat_infill.append(res["elapsed_s"])
+            infill_rows.append(evaluate_infill_case({**case, "unit_tests": hidden}, res["middle_code"]))
 
-    for case in FROZEN_BLIND_REPAIR_CASES:
-        res = stream_openai_chat_completion(
-            base_url=reference_url,
-            model=reference_model,
-            messages=[{"role": "user", "content": f"Return ONLY valid Python code.\n{case['prompt']}"}],
-            max_tokens=384,
-            temperature=0.0,
-            timeout_s=timeout_s,
-        )
-        vs = vram_sampler()
-        if vs is not None:
-            vram_peaks.append(max(vs.allocated_gib, vs.reserved_gib))
-        if res["timestamps"].completion_s is not None:
-            latencies.append(res["timestamps"].completion_s - res["timestamps"].request_sent_s)
-        code = _extract_python_code(res["full_text"])
-        repair_rows.append(evaluate_repair_case(case, code))
+        for case in FROZEN_BLIND_REPAIR_CASES:
+            hidden = list(case.get("hidden_tests") or case["unit_tests"])
+            res = stream_openai_chat_completion(
+                base_url=reference_url,
+                model=reference_model,
+                messages=[{"role": "user", "content": f"Return ONLY valid Python code.\n{case['prompt']}"}],
+                max_tokens=384,
+                temperature=0.0,
+                timeout_s=timeout_s,
+            )
+            if res["timestamps"].completion_s is not None:
+                lat_repair.append(res["timestamps"].completion_s - res["timestamps"].request_sent_s)
+            code = _extract_python_code(res["full_text"])
+            repair_rows.append(evaluate_repair_case({**case, "unit_tests": hidden}, code))
 
-    cold_lat = [latencies[0]] if latencies else []
-    warm_lat = latencies[1:] if len(latencies) > 1 else latencies
+    poll_stats = poller.summary()
     return {
         "suites": {
             "code_infilling": summarize_suite_scores(single_attempt_results=infill_rows, verifier_assisted_results=[]),
@@ -548,9 +601,12 @@ def run_live_reference_arm(
         },
         "details": {"code_infilling": infill_rows, "blind_repair": repair_rows},
         "telemetry": {
-            "peak_vram_gib": round(max(vram_peaks), 4) if vram_peaks else None,
-            "cold_p95_s": _percentile(cold_lat, 95.0),
-            "warm_p95_s": _percentile(warm_lat, 95.0),
+            "peak_vram_gib": poll_stats["in_flight_peak_vram_gib"],
+            "in_flight_telemetry": poll_stats,
+            "latency_by_suite_and_budget": {
+                "code_infilling_single": summarize_latency_distribution(lat_infill),
+                "blind_repair_single": summarize_latency_distribution(lat_repair),
+            },
         },
     }
 
@@ -561,102 +617,106 @@ def run_live_ncm_arm(
     timeout_s: float = 90.0,
     vram_sampler: Callable[[], Optional[VramSample]] = sample_nvidia_smi_vram,
 ) -> Dict[str, Any]:
-    """Run live 27-expert NCM arm reporting single-attempt (N=1, no tests) vs verifier-assisted (N=4, with tests)."""
+    """Run live 27-expert NCM arm reporting single-attempt vs held-out verifier-assisted (public selection, hidden grading)."""
     inf_single: List[Dict[str, Any]] = []
     inf_ver: List[Dict[str, Any]] = []
     rep_single: List[Dict[str, Any]] = []
     rep_ver: List[Dict[str, Any]] = []
-    latencies: List[float] = []
-    vram_peaks: List[float] = []
+    lat_inf_single: List[float] = []
+    lat_inf_ver: List[float] = []
+    lat_rep_single: List[float] = []
+    lat_rep_ver: List[float] = []
 
-    for case in FROZEN_INFILL_SMOKE_CASES:
-        # Standard single-attempt (N=1, blind — no unit_tests given to daemon)
-        r1 = _call_ncm_endpoint(
-            ncm_url,
-            "/v1/ncm/infill",
-            {
-                "expert": case["expert"],
-                "prefix_code": case["prefix_code"],
-                "suffix_code": case["suffix_code"],
-                "unit_tests": [],
-                "num_candidates": 1,
-                "temperature": 0.0,
-            },
-            timeout_s=timeout_s,
-        )
-        latencies.append(float(r1.get("_wall_s", 0.0)))
-        vs = vram_sampler()
-        if vs is not None:
-            vram_peaks.append(max(vs.allocated_gib, vs.reserved_gib))
-        code1 = str(r1.get("code", ""))
-        vres1 = verify_python_candidate(code1, list(case["unit_tests"]))
-        exact1 = code1.startswith(case["prefix_code"]) and code1.endswith(case["suffix_code"])
-        inf_single.append({
-            "case_id": case["case_id"],
-            "exact_prefix_suffix_preserved": exact1,
-            "passed": bool(exact1 and vres1.ast_valid and vres1.tests_passed),
-            "error": vres1.error,
-        })
+    with InFlightTelemetryPoller(interval_s=0.25) as poller:
+        for case in FROZEN_INFILL_SMOKE_CASES:
+            hidden = list(case.get("hidden_tests") or case["unit_tests"])
+            public_sel = list(case.get("public_tests") or [])
 
-        # Verifier-assisted (N=4, with unit_tests)
-        r4 = _call_ncm_endpoint(
-            ncm_url,
-            "/v1/ncm/infill",
-            {
-                "expert": case["expert"],
-                "prefix_code": case["prefix_code"],
-                "suffix_code": case["suffix_code"],
-                "unit_tests": list(case["unit_tests"]),
-                "num_candidates": 4,
-            },
-            timeout_s=timeout_s,
-        )
-        latencies.append(float(r4.get("_wall_s", 0.0)))
-        code4 = str(r4.get("code", ""))
-        vres4 = verify_python_candidate(code4, list(case["unit_tests"]))
-        exact4 = code4.startswith(case["prefix_code"]) and code4.endswith(case["suffix_code"])
-        inf_ver.append({
-            "case_id": case["case_id"],
-            "exact_prefix_suffix_preserved": exact4,
-            "passed": bool(exact4 and vres4.ast_valid and vres4.tests_passed),
-            "error": vres4.error,
-        })
+            r1 = _call_ncm_endpoint(
+                ncm_url,
+                "/v1/ncm/infill",
+                {
+                    "expert": case["expert"],
+                    "prefix_code": case["prefix_code"],
+                    "suffix_code": case["suffix_code"],
+                    "unit_tests": [],
+                    "num_candidates": 1,
+                    "temperature": 0.0,
+                },
+                timeout_s=timeout_s,
+            )
+            lat_inf_single.append(float(r1.get("_wall_s", 0.0)))
+            code1 = str(r1.get("code", ""))
+            vres1 = verify_python_candidate(code1, hidden)
+            exact1 = code1.startswith(case["prefix_code"]) and code1.endswith(case["suffix_code"])
+            inf_single.append({
+                "case_id": case["case_id"],
+                "exact_prefix_suffix_preserved": exact1,
+                "passed": bool(exact1 and vres1.ast_valid and vres1.tests_passed),
+                "error": vres1.error,
+            })
 
-    for case in FROZEN_BLIND_REPAIR_CASES:
-        r1 = _call_ncm_endpoint(
-            ncm_url,
-            "/v1/ncm/generate",
-            {
-                "expert": case["expert"],
-                "header": case["header"],
-                "unit_tests": [],
-                "num_candidates": 1,
-                "temperature": 0.0,
-            },
-            timeout_s=timeout_s,
-        )
-        latencies.append(float(r1.get("_wall_s", 0.0)))
-        vs = vram_sampler()
-        if vs is not None:
-            vram_peaks.append(max(vs.allocated_gib, vs.reserved_gib))
-        rep_single.append(evaluate_repair_case(case, str(r1.get("code", ""))))
+            # Held-out verifier-assisted: runtime sees ONLY public_tests; scored strictly on withheld hidden_tests
+            r4 = _call_ncm_endpoint(
+                ncm_url,
+                "/v1/ncm/infill",
+                {
+                    "expert": case["expert"],
+                    "prefix_code": case["prefix_code"],
+                    "suffix_code": case["suffix_code"],
+                    "unit_tests": public_sel,
+                    "num_candidates": 4,
+                },
+                timeout_s=timeout_s,
+            )
+            lat_inf_ver.append(float(r4.get("_wall_s", 0.0)))
+            code4 = str(r4.get("code", ""))
+            vres4 = verify_python_candidate(code4, hidden)
+            exact4 = code4.startswith(case["prefix_code"]) and code4.endswith(case["suffix_code"])
+            inf_ver.append({
+                "case_id": case["case_id"],
+                "exact_prefix_suffix_preserved": exact4,
+                "selection_on_public_only": True,
+                "passed": bool(exact4 and vres4.ast_valid and vres4.tests_passed),
+                "error": vres4.error,
+            })
 
-        r4 = _call_ncm_endpoint(
-            ncm_url,
-            "/v1/ncm/generate",
-            {
-                "expert": case["expert"],
-                "header": case["header"],
-                "unit_tests": list(case["unit_tests"]),
-                "num_candidates": 4,
-            },
-            timeout_s=timeout_s,
-        )
-        latencies.append(float(r4.get("_wall_s", 0.0)))
-        rep_ver.append(evaluate_repair_case(case, str(r4.get("code", ""))))
+        for case in FROZEN_BLIND_REPAIR_CASES:
+            hidden = list(case.get("hidden_tests") or case["unit_tests"])
+            public_sel = list(case.get("public_tests") or [hidden[0]]) if hidden else []
 
-    cold_lat = [latencies[0]] if latencies else []
-    warm_lat = latencies[1:] if len(latencies) > 1 else latencies
+            r1 = _call_ncm_endpoint(
+                ncm_url,
+                "/v1/ncm/generate",
+                {
+                    "expert": case["expert"],
+                    "header": case["header"],
+                    "unit_tests": [],
+                    "num_candidates": 1,
+                    "temperature": 0.0,
+                },
+                timeout_s=timeout_s,
+            )
+            lat_rep_single.append(float(r1.get("_wall_s", 0.0)))
+            rep_single.append(evaluate_repair_case({**case, "unit_tests": hidden}, str(r1.get("code", ""))))
+
+            r4 = _call_ncm_endpoint(
+                ncm_url,
+                "/v1/ncm/generate",
+                {
+                    "expert": case["expert"],
+                    "header": case["header"],
+                    "unit_tests": public_sel,
+                    "num_candidates": 4,
+                },
+                timeout_s=timeout_s,
+            )
+            lat_rep_ver.append(float(r4.get("_wall_s", 0.0)))
+            row4 = evaluate_repair_case({**case, "unit_tests": hidden}, str(r4.get("code", "")))
+            row4["selection_on_public_only"] = True
+            rep_ver.append(row4)
+
+    poll_stats = poller.summary()
     return {
         "suites": {
             "code_infilling": summarize_suite_scores(single_attempt_results=inf_single, verifier_assisted_results=inf_ver),
@@ -669,9 +729,14 @@ def run_live_ncm_arm(
             "blind_repair_verifier": rep_ver,
         },
         "telemetry": {
-            "peak_vram_gib": round(max(vram_peaks), 4) if vram_peaks else None,
-            "cold_p95_s": _percentile(cold_lat, 95.0),
-            "warm_p95_s": _percentile(warm_lat, 95.0),
+            "peak_vram_gib": poll_stats["in_flight_peak_vram_gib"],
+            "in_flight_telemetry": poll_stats,
+            "latency_by_suite_and_budget": {
+                "code_infilling_single": summarize_latency_distribution(lat_inf_single),
+                "code_infilling_verifier_assisted": summarize_latency_distribution(lat_inf_ver),
+                "blind_repair_single": summarize_latency_distribution(lat_rep_single),
+                "blind_repair_verifier_assisted": summarize_latency_distribution(lat_rep_ver),
+            },
         },
     }
 

@@ -375,8 +375,17 @@ def evaluate_resource_gate(
         reasons.append(f"co_resident_occupancy_exceeded:{peak_occ:.2f}%>{max_occupancy_pct:.2f}%")
 
     p95_map: Dict[str, Optional[float]] = {}
+    bucket_latency_stats: Dict[str, Dict[str, Any]] = {}
     for bucket, lats in sorted(decision_latencies_by_bucket.items()):
-        p95_map[str(bucket)] = _percentile(lats, 95.0)
+        n = len(lats)
+        p95_val = _percentile(lats, 95.0)
+        p95_map[str(bucket)] = p95_val
+        bucket_latency_stats[str(bucket)] = {
+            "n": n,
+            "observation_s": round(lats[0], 6) if n == 1 else None,
+            "p50_s": _percentile(lats, 50.0) if n >= 2 else None,
+            "p95_s": p95_val if n >= 2 else None,
+        }
 
     p95_8k = p95_map.get("8192")
     if p95_8k is None:
@@ -392,6 +401,7 @@ def evaluate_resource_gate(
         "co_resident_peak_reserved_gib": round(peak_res, 4),
         "co_resident_peak_occupancy_pct": round(peak_occ, 2),
         "p95_by_bucket_s": p95_map,
+        "latency_stats_by_bucket": bucket_latency_stats,
     }
 
 
