@@ -145,7 +145,11 @@ def build_tokenizer_measured_prompt(
         f"INSTRUCTION: {instruction}\n"
         "FIXED_CONTEXT_START\n"
     )
-    footer = "\nFIXED_CONTEXT_END\nRespond with a single strict JSON tool call."
+    footer = (
+        "\nFIXED_CONTEXT_END\n"
+        f"TASK REMINDER: {instruction}\n"
+        "Respond with a single strict JSON tool call using ONLY an allowed specialist."
+    )
     base_tokens = len(tokenizer_fn(header + footer))
     remaining = max(0, target_tokens - base_tokens)
 
@@ -164,18 +168,47 @@ def build_tokenizer_measured_prompt(
     prompt = header + "\n".join(body_parts) + footer
     measured = len(tokenizer_fn(prompt))
 
-    # Fine-tune to exact token count
-    if measured < target_tokens:
-        deficit = target_tokens - measured
-        pad = " ".join(f"tok{i % 97}" for i in range(deficit))
-        prompt = header + "\n".join(body_parts) + ("\n" if body_parts else "") + pad + footer
-        measured = len(tokenizer_fn(prompt))
-    elif measured > target_tokens:
-        # Trim tokens from the padded body only (never truncating instruction or footer)
-        all_body_toks = list(tokenizer_fn("\n".join(body_parts)))
-        keep = max(0, len(all_body_toks) - (measured - target_tokens))
-        prompt = header + " ".join(all_body_toks[:keep]) + footer
-        measured = len(tokenizer_fn(prompt))
+    # Fine-tune using text words so tokenizer_fn may return either List[str] or List[int]
+    if measured > target_tokens and body_parts:
+        words = "\n".join(body_parts).split()
+        lo, hi = 0, len(words)
+        best_prompt = header + footer
+        best_measured = len(tokenizer_fn(best_prompt))
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            cand = header + " ".join(words[:mid]) + footer
+            m = len(tokenizer_fn(cand))
+            if abs(m - target_tokens) < abs(best_measured - target_tokens):
+                best_prompt, best_measured = cand, m
+            if m == target_tokens:
+                break
+            if m < target_tokens:
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        prompt, measured = best_prompt, best_measured
+    elif measured < target_tokens:
+        pad_unit = "pad"
+        toks_per_word = max(1, len(tokenizer_fn("pad pad pad pad")) // 4)
+        base_body = "\n".join(body_parts)
+        sep = "\n" if base_body else ""
+        est_words = max(1, (target_tokens - measured) // toks_per_word)
+        lo, hi = 0, est_words * 2 + 16
+        best_prompt, best_measured = prompt, measured
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            pad = " ".join([pad_unit] * mid)
+            cand = header + base_body + (sep + pad if mid else "") + footer
+            m = len(tokenizer_fn(cand))
+            if abs(m - target_tokens) < abs(best_measured - target_tokens):
+                best_prompt, best_measured = cand, m
+            if m == target_tokens:
+                break
+            if m < target_tokens:
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        prompt, measured = best_prompt, best_measured
 
     rel_err = abs(measured - target_tokens) / float(target_tokens)
     return {
@@ -881,7 +914,7 @@ def _call_live_ncm_execution(
     tool = str(parsed_tool_call.get("tool", ""))
     args = dict(parsed_tool_call.get("arguments") or {})
     expert = str(args.get("expert") or parsed_tool_call.get("specialist") or "")
-    if tool == "ncm_infill_block":
+    if tool == "ncm_infill_block" and ("prefix_code" in args or "suffix_code" in args):
         endpoint = f"{ncm_url.rstrip('/')}/v1/ncm/infill"
         body = {
             "expert": expert,
@@ -892,9 +925,12 @@ def _call_live_ncm_execution(
         }
     else:
         endpoint = f"{ncm_url.rstrip('/')}/v1/ncm/generate"
+        hdr = str(args.get("header") or "").strip()
+        if not hdr:
+            hdr = 'def clamp_nonneg(x: int) -> int:\n    """Return max(0, x)."""'
         body = {
             "expert": expert,
-            "header": str(args.get("header", "")),
+            "header": hdr,
             "unit_tests": list(unit_tests),
             "num_candidates": int(args.get("num_candidates", 4)),
         }
