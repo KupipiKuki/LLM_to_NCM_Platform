@@ -29,6 +29,7 @@ if str(ROOT_DIR) not in sys.path:
 from benchmarks.evalplus_isolated_grader import compute_file_sha256  # noqa: E402
 from benchmarks.run_step2_multiturn_recovery import (  # noqa: E402
     MULTI_TURN_FRESH_25_CASES,
+    MULTI_TURN_HOLDOUT_V5_25_CASES,
     run_step2_multiturn_benchmark,
 )
 from benchmarks.telemetry_poller import InFlightTelemetryPoller, sample_gpu_vram, sample_host_ram  # noqa: E402
@@ -155,16 +156,21 @@ def measure_calibrated_context_slope(
             "samples": ps.get("gpu_sample_count"),
         }
 
-    v4 = points["4096"]["in_flight_peak_vram_gib"]
-    v32 = points["32768"]["in_flight_peak_vram_gib"]
-    delta_4_to_32 = round(v32 - v4, 4) if (v4 is not None and v32 is not None) else None
+    v_first = points[str(buckets[0])]["in_flight_peak_vram_gib"]
+    v_last = points[str(buckets[-1])]["in_flight_peak_vram_gib"]
+    delta_first_to_last = round(v_last - v_first, 4) if (v_first is not None and v_last is not None) else None
     all_ok = all(p["ok"] and (p["in_flight_peak_vram_pct"] or 100.0) <= 85.0 for p in points.values())
     return {
         "buckets": list(buckets),
         "points": points,
-        "delta_4k_to_32k_gib": delta_4_to_32,
+        "delta_first_to_last_gib": delta_first_to_last,
+        "delta_4k_to_32k_gib": (
+            round(points["32768"]["in_flight_peak_vram_gib"] - points["4096"]["in_flight_peak_vram_gib"], 4)
+            if ("4096" in points and "32768" in points and points["4096"]["in_flight_peak_vram_gib"] is not None and points["32768"]["in_flight_peak_vram_gib"] is not None)
+            else None
+        ),
         "all_buckets_accepted_and_le_85pct": all_ok,
-        "slope_ok": bool(all_ok and delta_4_to_32 is not None and delta_4_to_32 <= 2.5),
+        "slope_ok": bool(all_ok and delta_first_to_last is not None and delta_first_to_last <= 2.5),
     }
 
 
@@ -177,12 +183,19 @@ def _find_model_gguf(hf_hub: Path, repo_dir_name: str) -> Path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Sol v4 Matched Context Slope + Fresh Recovery Retest.")
+    parser = argparse.ArgumentParser(description="Sol v4/v5 Matched Context Slope + Independent Holdout Recovery Retest.")
     parser.add_argument("--out-dir", type=Path, required=True)
+    parser.add_argument("--suite", choices=("fresh25", "holdout_v5"), default="holdout_v5")
+    parser.add_argument("--ctx-size", type=int, default=73728)
+    parser.add_argument("--buckets", type=str, default="4096,8192,16384,32768,65536")
     parser.add_argument("--ncm-hold", type=Path, default=Path(r"C:\Git\LLM_to_NCM_Platform-worktrees\2.5gb-model\ncm_platform"))
     parser.add_argument("--llama-exe", type=Path, default=Path(r"C:\Users\jmc53\AppData\Local\Microsoft\WindowsApps\llama.exe"))
     parser.add_argument("--hf-hub", type=Path, default=Path(r"C:\Users\jmc53\.cache\huggingface\hub"))
     args = parser.parse_args()
+
+    buckets = tuple(int(x.strip()) for x in args.buckets.split(",") if x.strip())
+    case_set = MULTI_TURN_HOLDOUT_V5_25_CASES if args.suite == "holdout_v5" else MULTI_TURN_FRESH_25_CASES
+    prefix = "v5" if args.suite == "holdout_v5" else "v4"
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     venv_py = args.ncm_hold / ".venv" / "Scripts" / "python.exe"
@@ -218,11 +231,11 @@ def main() -> int:
         print(f"NCM_READY: vram={sample_gpu_vram()}", flush=True)
 
         for alias, gguf, g_sha, max_toks, out_name in (
-            ("Falcon-H1R-7B", falcon_gguf, falcon_sha, 4096, "v4_falcon_h1r_calibrated_slope_and_fresh25_live.json"),
-            ("gemma-3-12b-it", gemma_gguf, gemma_sha, 2048, "v4_gemma3_12b_calibrated_slope_and_fresh25_live.json"),
+            ("Falcon-H1R-7B", falcon_gguf, falcon_sha, 4096, f"{prefix}_falcon_h1r_calibrated_slope_and_{args.suite}_live.json"),
+            ("gemma-3-12b-it", gemma_gguf, gemma_sha, 2048, f"{prefix}_gemma3_12b_calibrated_slope_and_{args.suite}_live.json"),
         ):
             llama_proc = None
-            llama_log = open(args.out_dir / f"v4_slope_{alias.lower().replace('-', '_')}.log", "w", encoding="utf-8")
+            llama_log = open(args.out_dir / f"{prefix}_slope_{alias.lower().replace('-', '_')}.log", "w", encoding="utf-8")
             try:
                 llama_proc = subprocess.Popen(
                     [
@@ -231,7 +244,7 @@ def main() -> int:
                         "--alias", alias,
                         "--host", "127.0.0.1",
                         "--port", "19932",
-                        "--ctx-size", "40960",
+                        "--ctx-size", str(args.ctx_size),
                         "--cache-type-k", "q8_0",
                         "--cache-type-v", "q8_0",
                         "--jinja",
@@ -241,9 +254,9 @@ def main() -> int:
                     stderr=subprocess.STDOUT,
                 )
                 _wait_http("http://127.0.0.1:19932/health", timeout_s=180.0)
-                print(f"\n=== {alias} READY (ctx=40960, q8_0): vram={sample_gpu_vram()} ===", flush=True)
+                print(f"\n=== {alias} READY (ctx={args.ctx_size}, q8_0): vram={sample_gpu_vram()} ===", flush=True)
 
-                slope_report = measure_calibrated_context_slope("http://127.0.0.1:19932", alias)
+                slope_report = measure_calibrated_context_slope("http://127.0.0.1:19932", alias, buckets=buckets)
                 print(f"{alias} CALIBRATED SLOPE: {json.dumps(slope_report)}", flush=True)
 
                 rep = run_step2_multiturn_benchmark(
@@ -256,15 +269,16 @@ def main() -> int:
                     contract_mode="authoritative_specialist_immutable_signature",
                     matched_context_slope_ok=slope_report["slope_ok"],
                     registry_path=str(registry_27),
-                    cases=MULTI_TURN_FRESH_25_CASES,
+                    cases=case_set,
                     serving_config={
                         "gguf_file": gguf.name,
                         "gguf_bytes": gguf.stat().st_size,
                         "gguf_sha256": g_sha,
-                        "ctx_size": 40960,
+                        "ctx_size": args.ctx_size,
                         "cache_type_k": "q8_0",
                         "cache_type_v": "q8_0",
                         "max_tokens": max_toks,
+                        "suite": args.suite,
                         "registry_sha256": reg_sha,
                         "runner_sha256": runner_sha,
                         "llama_cpp_build": "1.1.1-dev (build 13112)",

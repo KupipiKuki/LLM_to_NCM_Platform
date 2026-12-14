@@ -1,0 +1,178 @@
+"""Hardened Linux Bubblewrap (`bwrap`) Containment Wrapper for Official EvalPlus Grading in WSL.
+
+Enforces OS-level namespace & filesystem isolation for untrusted candidate execution:
+  - `--unshare-all` (unshares network, PID, IPC, UTS, cgroup, and user namespaces -> ZERO network)
+  - `--die-with-parent` & `--new-session`
+  - Read-only binds ONLY for `/usr`, `/lib`, `/lib64`, `/bin`, `/etc/alternatives`,
+    the Python toolchain (`~/.local/share/uv/python`), `~/.evalplus-venv`, and the
+    pre-populated EvalPlus dataset/groundtruth cache (`~/.cache/evalplus`).
+  - NO `/mnt/c` (Windows host filesystem completely absent)
+  - NO `/home` (host/WSL home directory, SSH keys, credentials completely absent)
+  - Ephemeral `--tmpfs /tmp` as the only writable directory, with the single input
+    `samples.jsonl` mounted read-only at `/input/samples.jsonl`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import time
+from typing import Any, Dict, List
+
+BENCH_DIR = Path(__file__).resolve().parent
+ROOT_DIR = BENCH_DIR.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from benchmarks.evalplus_isolated_grader import compute_file_sha256, _to_wsl_path  # noqa: E402
+
+
+def _bwrap_base_cmd(
+    *,
+    wsl_runner: str,
+    wsl_samples: str | None = None,
+    wsl_home: str = "/home/jmc53",
+) -> List[str]:
+    cmd = [
+        "bwrap",
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--proc", "/proc",
+        "--dev", "/dev",
+        "--tmpfs", "/tmp",
+        "--ro-bind", "/usr", "/usr",
+        "--ro-bind", "/bin", "/bin",
+        "--ro-bind", "/lib", "/lib",
+        "--ro-bind-try", "/lib64", "/lib64",
+        "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
+        "--ro-bind", f"{wsl_home}/.local/share/uv/python", f"{wsl_home}/.local/share/uv/python",
+        "--ro-bind", f"{wsl_home}/.evalplus-venv", f"{wsl_home}/.evalplus-venv",
+        "--ro-bind-try", f"{wsl_home}/.cache/evalplus", "/tmp/evalplus",
+        "--ro-bind", wsl_runner, "/opt/runner.py",
+        "--setenv", "HOME", "/tmp",
+        "--setenv", "XDG_CACHE_HOME", "/tmp",
+        "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
+        "--chdir", "/tmp",
+    ]
+    if wsl_samples is not None:
+        cmd.extend(["--ro-bind", wsl_samples, "/input/samples.jsonl"])
+    return cmd
+
+
+def run_containment_self_test(
+    wsl_distro: str = "Ubuntu",
+    wsl_home: str = "/home/jmc53",
+) -> Dict[str, Any]:
+    """Empirically verify all 5 OS-level containment boundaries inside bwrap."""
+    runner_path = (BENCH_DIR / "wsl_official_evalplus_runner.py").resolve()
+    probe_code = "\n".join([
+        "import json, os, socket, evalplus",
+        "res = {'evalplus_version': str(evalplus.__version__)}",
+        "res['host_c_blocked'] = not os.path.exists('/mnt/c')",
+        "res['host_home_blocked'] = (not os.path.exists('/home/jmc53/.bashrc')) and (not os.path.exists('/home/jmc53/.ssh'))",
+        "try:",
+        "    socket.create_connection(('1.1.1.1', 443), timeout=1.0)",
+        "    res['network_blocked'] = False",
+        "except OSError as e:",
+        "    res['network_blocked'] = True",
+        "    res['network_error'] = f'{type(e).__name__}:{e}'",
+        "try:",
+        "    open('/opt/runner.py', 'a').write('x')",
+        "    res['readonly_binds_enforced'] = False",
+        "except OSError as e:",
+        "    res['readonly_binds_enforced'] = True",
+        "    res['readonly_error'] = f'{type(e).__name__}:{e}'",
+        "res['all_boundaries_enforced'] = bool(res['host_c_blocked'] and res['host_home_blocked'] and res['network_blocked'] and res['readonly_binds_enforced'])",
+        "print(json.dumps(res))",
+    ])
+    bwrap_cmd = _bwrap_base_cmd(wsl_runner=_to_wsl_path(runner_path), wsl_home=wsl_home)
+    bwrap_cmd.extend([f"{wsl_home}/.evalplus-venv/bin/python", "-B", "-c", probe_code])
+    proc = subprocess.run(
+        ["wsl", "-d", wsl_distro, "--", *bwrap_cmd],
+        capture_output=True,
+        text=True,
+        timeout=60.0,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"bwrap self-test failed (rc={proc.returncode}): {proc.stderr[-500:] or proc.stdout[-500:]}")
+    out_lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip().startswith("{")]
+    if not out_lines:
+        raise RuntimeError(f"No JSON from bwrap self-test: {proc.stdout}")
+    report = json.loads(out_lines[-1])
+    report["containment_runtime"] = "wsl_ubuntu_bwrap_unshare_all"
+    report["flags"] = ["--unshare-all", "--die-with-parent", "--new-session", "--ro-bind", "--tmpfs /tmp", "no /mnt/c", "no /home"]
+    report["wrapper_sha256"] = compute_file_sha256(Path(__file__))
+    return report
+
+
+def grade_samples_sandboxed_bwrap(
+    *,
+    dataset: str,
+    samples_jsonl: Path | str,
+    wsl_distro: str = "Ubuntu",
+    wsl_home: str = "/home/jmc53",
+    timeout_s: float = 600.0,
+) -> Dict[str, Any]:
+    """Grade exported `samples.jsonl` using official Linux EvalPlus INSIDE a hardened bwrap container."""
+    samples_path = Path(samples_jsonl).resolve()
+    runner_path = (BENCH_DIR / "wsl_official_evalplus_runner.py").resolve()
+    bwrap_cmd = _bwrap_base_cmd(
+        wsl_runner=_to_wsl_path(runner_path),
+        wsl_samples=_to_wsl_path(samples_path),
+        wsl_home=wsl_home,
+    )
+    bwrap_cmd.extend([f"{wsl_home}/.evalplus-venv/bin/python", "-B", "/opt/runner.py", dataset, "/input/samples.jsonl"])
+    t0 = time.perf_counter()
+    proc = subprocess.run(
+        ["wsl", "-d", wsl_distro, "--", *bwrap_cmd],
+        capture_output=True,
+        text=True,
+        timeout=timeout_s,
+        check=False,
+    )
+    elapsed_s = round(time.perf_counter() - t0, 4)
+    if proc.returncode != 0:
+        raise RuntimeError(f"Sandboxed bwrap EvalPlus failed (rc={proc.returncode}): {proc.stderr[-600:] or proc.stdout[-600:]}")
+    out_lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip().startswith("{")]
+    if not out_lines:
+        raise RuntimeError(f"No JSON from sandboxed bwrap EvalPlus: {proc.stdout[-400:]}")
+    result = json.loads(out_lines[-1])
+    result["evaluator"] = "official_evalplus_linux_wsl_bwrap_sandboxed"
+    result["containment"] = "bwrap --unshare-all --die-with-parent --new-session (no /mnt/c, no /home, no network, ro-bind)"
+    result["samples_sha256"] = compute_file_sha256(samples_path)
+    result["wsl_runner_sha256"] = compute_file_sha256(runner_path)
+    result["sandbox_wrapper_sha256"] = compute_file_sha256(Path(__file__))
+    result["grading_wall_s"] = elapsed_s
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Hardened bwrap EvalPlus Containment Self-Test & Grader.")
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--dataset", choices=("humaneval", "mbpp"), default=None)
+    parser.add_argument("--samples", type=Path, default=None)
+    parser.add_argument("--out", type=Path, default=None)
+    args = parser.parse_args()
+
+    if args.self_test:
+        res = run_containment_self_test()
+    elif args.dataset and args.samples:
+        res = grade_samples_sandboxed_bwrap(dataset=args.dataset, samples_jsonl=args.samples)
+    else:
+        parser.error("Pass --self-test or both --dataset and --samples.")
+
+    rendered = json.dumps(res, indent=2, sort_keys=True)
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(rendered + "\n", encoding="utf-8")
+    print(rendered)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

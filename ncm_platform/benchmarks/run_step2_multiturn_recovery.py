@@ -359,6 +359,158 @@ def _build_fresh_25_cases() -> List[Dict[str, Any]]:
 MULTI_TURN_FRESH_25_CASES: List[Dict[str, Any]] = _build_fresh_25_cases()
 
 
+def _build_holdout_v5_25_cases() -> List[Dict[str, Any]]:
+    """Build 25 brand-new, frozen independent holdout tasks (MTH-01..25) disjoint from MT and MTF."""
+    specs = [
+        # --- core (5) ---
+        ("MTH-01", "core", "rotate_list_left(items: list, k: int) -> list",
+         "Return a new list rotated left by k positions (handle empty list and k > len or negative k without mutating items).",
+         ["assert rotate_list_left([1, 2, 3, 4], 1) == [2, 3, 4, 1]"],
+         ["src=[1,2,3]; assert rotate_list_left(src, 5) == [3, 1, 2] and src == [1, 2, 3]", "assert rotate_list_left([], 3) == []"],
+         "AssertionError: rotate_list_left([], 3) raised ZeroDivisionError or mutated input; guard empty list and use k % len(items)"),
+        ("MTH-02", "core", "interleave_lists(a: list, b: list) -> list",
+         "Alternately interleave elements from a and b, appending any remaining tail from the longer list.",
+         ["assert interleave_lists([1, 3], [2, 4]) == [1, 2, 3, 4]"],
+         ["assert interleave_lists([1], [2, 3, 4]) == [1, 2, 3, 4]", "assert interleave_lists([], [9]) == [9]"],
+         None),
+        ("MTH-03", "core", "partition_even_odd(nums: list) -> tuple",
+         "Return (evens, odds) preserving original order of integers in nums.",
+         ["assert partition_even_odd([1, 2, 3, 4]) == ([2, 4], [1, 3])"],
+         ["assert partition_even_odd([]) == ([], [])", "assert partition_even_odd([-2, -1, 0]) == ([-2, 0], [-1])"],
+         "AssertionError: partition_even_odd([]) returned wrong structure; must always return a 2-tuple of lists ([], [])"),
+        ("MTH-04", "core", "transpose_matrix(rows: list) -> list",
+         "Transpose a rectangular 2D list of lists; return [] if rows is empty or first row is empty.",
+         ["assert transpose_matrix([[1, 2], [3, 4]]) == [[1, 3], [2, 4]]"],
+         ["assert transpose_matrix([]) == []", "assert transpose_matrix([[1, 2, 3]]) == [[1], [2], [3]]"],
+         None),
+        ("MTH-05", "core", "count_transitions(seq: list) -> int",
+         "Count indices i where seq[i] != seq[i+1]; return 0 if len(seq) < 2.",
+         ["assert count_transitions([1, 1, 2, 2, 1]) == 2"],
+         ["assert count_transitions([7]) == 0", "assert count_transitions([]) == 0"],
+         None),
+        # --- data (5) ---
+        ("MTH-06", "data", "weighted_average(values: list, weights: list) -> float",
+         "Return sum(v*w)/sum(w) as float; return 0.0 if empty, mismatched lengths, or total weight == 0.",
+         ["assert weighted_average([10.0, 20.0], [1.0, 3.0]) == 17.5"],
+         ["assert weighted_average([10.0], [0.0]) == 0.0", "assert weighted_average([], []) == 0.0"],
+         "AssertionError: weighted_average([10.0], [0.0]) raised ZeroDivisionError; return 0.0 when sum(weights) == 0"),
+        ("MTH-07", "data", "bucket_histogram(xs: list, width: int) -> dict",
+         "Map each x in xs to bucket (x // width) * width and count occurrences; return {} if width <= 0.",
+         ["assert bucket_histogram([1, 4, 12], 10) == {0: 2, 10: 1}"],
+         ["assert bucket_histogram([5], 0) == {}", "assert bucket_histogram([], 10) == {}"],
+         None),
+        ("MTH-08", "data", "fill_missing_mean(values: list) -> list",
+         "Replace None entries in values with arithmetic mean of non-None floats (or 0.0 if all None), without mutating input.",
+         ["assert fill_missing_mean([2.0, None, 4.0]) == [2.0, 3.0, 4.0]"],
+         ["src=[None, None]; out=fill_missing_mean(src); assert out==[0.0, 0.0] and src==[None, None]", "assert fill_missing_mean([]) == []"],
+         "AssertionError: fill_missing_mean([None, None]) raised ZeroDivisionError; use 0.0 when no non-None values exist"),
+        ("MTH-09", "data", "join_records_inner(left: list, right: list, key: str) -> list",
+         "Inner-join list of dicts left and right on key, merging right fields over left into new dicts.",
+         ["assert join_records_inner([{'id': 1, 'a': 2}], [{'id': 1, 'b': 3}], 'id') == [{'id': 1, 'a': 2, 'b': 3}]"],
+         ["assert join_records_inner([{'id': 1}], [{'id': 2}], 'id') == []", "assert join_records_inner([], [{'id': 1}], 'id') == []"],
+         None),
+        ("MTH-10", "data", "rolling_max(xs: list, window: int) -> list",
+         "Return list of maximums for each contiguous window of length window; return [] if window <= 0 or window > len(xs).",
+         ["assert rolling_max([1, 3, 2, 5], 2) == [3, 3, 5]"],
+         ["assert rolling_max([1, 2], 5) == []", "assert rolling_max([1, 2], 0) == []"],
+         None),
+        # --- security_sast_hardening (5) ---
+        ("MTH-11", "security_sast_hardening", "is_safe_sql_ident(name: str) -> bool",
+         "Return True iff name is a non-empty str matching ^[A-Za-z_][A-Za-z0-9_]*$ with no trailing newline.",
+         ["assert is_safe_sql_ident('user_id') is True"],
+         ["assert is_safe_sql_ident('user_id; DROP TABLE x') is False", "assert is_safe_sql_ident('1abc') is False", "assert is_safe_sql_ident('ok\\n') is False"],
+         "AssertionError: is_safe_sql_ident('ok\\n') returned True; use re.fullmatch and reject trailing newline"),
+        ("MTH-12", "security_sast_hardening", "strip_control_chars(text: str) -> str",
+         "Remove ASCII control characters (ord < 32 or ord == 127) from text.",
+         ["assert strip_control_chars('hello\\x00world\\n') == 'helloworld'"],
+         ["assert strip_control_chars('a\\tb\\x7fc') == 'abc'", "assert strip_control_chars('clean 123') == 'clean 123'"],
+         None),
+        ("MTH-13", "security_sast_hardening", "is_safe_archive_member(path: str) -> bool",
+         "Return True iff path is non-empty, relative (no leading '/' or drive colon ':'), and has no '..' path segment.",
+         ["assert is_safe_archive_member('pkg/mod.py') is True"],
+         ["assert is_safe_archive_member('../evil.py') is False", "assert is_safe_archive_member('/etc/hosts') is False", "assert is_safe_archive_member('C:evil.py') is False"],
+         "AssertionError: is_safe_archive_member('C:evil.py') returned True; reject ':' as well as leading '/' and '..' segments"),
+        ("MTH-14", "security_sast_hardening", "constant_time_eq(a: str, b: str) -> bool",
+         "Compare two strings using hmac.compare_digest; return False if either argument is not a str.",
+         ["assert constant_time_eq('tok', 'tok') is True"],
+         ["assert constant_time_eq('tok', 'bad') is False", "assert constant_time_eq(None, 'tok') is False"],
+         None),
+        ("MTH-15", "security_sast_hardening", "is_allowed_host(host: str, allowlist: set) -> bool",
+         "Return True iff lowercase host matches an entry in allowlist or is a strict subdomain of one (no partial suffix bypass).",
+         ["assert is_allowed_host('api.example.com', {'example.com'}) is True"],
+         ["assert is_allowed_host('badexample.com', {'example.com'}) is False", "assert is_allowed_host('EXAMPLE.COM', {'example.com'}) is True"],
+         None),
+        # --- regex_parsing (5) ---
+        ("MTH-16", "regex_parsing", "is_hex_color(s: str) -> bool",
+         "Return True iff s is a str matching '#' followed by exactly 3 or 6 hex chars [0-9a-fA-F] with no trailing newline.",
+         ["assert is_hex_color('#ff00aa') is True"],
+         ["assert is_hex_color('#abc\\n') is False", "assert is_hex_color('#12345') is False", "assert is_hex_color(None) is False"],
+         "AssertionError: is_hex_color('#abc\\n') returned True or crashed on None; check isinstance(s, str) and use re.fullmatch"),
+        ("MTH-17", "regex_parsing", "extract_quoted_strings(text: str) -> list",
+         "Return list of double-quoted substrings (without surrounding quotes) in text.",
+         ["assert extract_quoted_strings('say \"hi\" and \"bye\"') == ['hi', 'bye']"],
+         ["assert extract_quoted_strings('no quotes') == []", "assert extract_quoted_strings('\"\"') == ['']"],
+         None),
+        ("MTH-18", "regex_parsing", "extract_env_vars(template: str) -> list",
+         "Return list of unique variable names matching ${VAR_NAME} ([A-Z_][A-Z0-9_]*) preserving first-seen order.",
+         ["assert extract_env_vars('host=${HOST} port=${PORT}') == ['HOST', 'PORT']"],
+         ["assert extract_env_vars('${A} ${B} ${A}') == ['A', 'B']", "assert extract_env_vars('${bad}') == []"],
+         "AssertionError: extract_env_vars('${A} ${B} ${A}') returned duplicate 'A'; deduplicate while preserving order"),
+        ("MTH-19", "regex_parsing", "split_camel_case(ident: str) -> list",
+         "Split a camelCase or PascalCase identifier into lowercase words.",
+         ["assert split_camel_case('parseHttpHeader') == ['parse', 'http', 'header']"],
+         ["assert split_camel_case('Simple') == ['simple']", "assert split_camel_case('') == []"],
+         None),
+        ("MTH-20", "regex_parsing", "parse_duration_seconds(spec: str) -> int",
+         "Parse '<int><unit>' where unit is s, m, or h into total seconds; return -1 if invalid.",
+         ["assert parse_duration_seconds('2m') == 120"],
+         ["assert parse_duration_seconds('1h') == 3600", "assert parse_duration_seconds('5x') == -1", "assert parse_duration_seconds('10s\\n') == -1"],
+         None),
+        # --- bugfix_diff_patch (5) ---
+        ("MTH-21", "bugfix_diff_patch", "remove_suffix_exact(text: str, suffix: str) -> str",
+         "Remove suffix once from end of text if present (never strip character-set like rstrip, handle empty suffix).",
+         ["assert remove_suffix_exact('data.json', '.json') == 'data'"],
+         ["assert remove_suffix_exact('aaa', 'a') == 'aa'", "assert remove_suffix_exact('hello', '') == 'hello'"],
+         "AssertionError: remove_suffix_exact('aaa', 'a') returned '' because rstrip stripped all 'a'; check endswith and slice once"),
+        ("MTH-22", "bugfix_diff_patch", "safe_divide_int(a: int, b: int, default: int = 0) -> int",
+         "Return integer floor division a // b, or default if b == 0 or either arg is a bool.",
+         ["assert safe_divide_int(7, 2) == 3"],
+         ["assert safe_divide_int(7, 0, -1) == -1", "assert safe_divide_int(True, 1, -1) == -1"],
+         None),
+        ("MTH-23", "bugfix_diff_patch", "merge_lists_unique(a: list, b: list) -> list",
+         "Return a new list with unique items from a then b preserving first-seen order without mutating a or b.",
+         ["assert merge_lists_unique([1, 2], [2, 3]) == [1, 2, 3]"],
+         ["la=[1, 1]; lb=[2, 1]; out=merge_lists_unique(la, lb); assert out==[1, 2] and la==[1, 1] and lb==[2, 1]"],
+         "AssertionError: merge_lists_unique([1, 1], [2, 1]) kept duplicates from a or mutated la; dedupe both lists in a new list"),
+        ("MTH-24", "bugfix_diff_patch", "clamp_percentage(val: float) -> float",
+         "Clamp float val into [0.0, 100.0]; return 0.0 if val is NaN.",
+         ["assert clamp_percentage(55.5) == 55.5"],
+         ["assert clamp_percentage(-10.0) == 0.0", "assert clamp_percentage(150.0) == 100.0", "assert clamp_percentage(float('nan')) == 0.0"],
+         None),
+        ("MTH-25", "bugfix_diff_patch", "get_dict_bool(d: dict, key: str, default: bool = False) -> bool",
+         "Return d[key] only if key exists and value is strictly a bool (not int 1/0 or str); otherwise return default.",
+         ["assert get_dict_bool({'flag': True}, 'flag') is True"],
+         ["assert get_dict_bool({'flag': 1}, 'flag', False) is False", "assert get_dict_bool({'flag': False}, 'flag', True) is False"],
+         None),
+    ]
+    out: List[Dict[str, Any]] = []
+    for cid, spec, sig, desc, pub, hid, tb in specs:
+        out.append({
+            "case_id": cid,
+            "expected_specialist": spec,
+            "allowed_specialists": [spec, "core"] if spec != "core" else ["core"],
+            "signature": sig,
+            "instruction": f"Route to `{spec}` to implement `def {sig}:` — {desc}",
+            "public_tests": pub,
+            "hidden_tests": hid,
+            "seeded_assertion_traceback": tb,
+        })
+    return out
+
+
+MULTI_TURN_HOLDOUT_V5_25_CASES: List[Dict[str, Any]] = _build_holdout_v5_25_cases()
+
+
 def resolve_step2_dispatch(
     parsed: Optional[Mapping[str, Any]],
     allowed_roster: Sequence[str] = ALLOWED_ROSTER,
@@ -386,11 +538,47 @@ def assemble_deterministic_header(source_signature: str, guidance: str = "", imp
         clean_sig = clean_sig[4:].strip()
     if clean_sig.endswith(":"):
         clean_sig = clean_sig[:-1].strip()
-    clean_doc = " ".join((guidance or "").replace('"""', "'").split()).strip()
+    norm_guidance = (
+        (guidance or "")
+        .replace("\u2011", "-")
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+        .replace('"""', "'")
+    )
+    clean_doc = " ".join(norm_guidance.split()).strip()
     if not clean_doc:
         clean_doc = f"Implement {clean_sig}."
     prefix = f"{imports.rstrip()}\n\n" if imports.strip() else ""
     return f'{prefix}def {clean_sig}:\n    """{clean_doc}"""'
+
+
+def extract_safe_regression_tests(parsed: Optional[Mapping[str, Any]], max_tests: int = 2) -> List[str]:
+    """Extract up to `max_tests` AST-valid single-line `assert ...` statements synthesized by controller."""
+    import ast
+    if not isinstance(parsed, Mapping):
+        return []
+    args = parsed.get("arguments")
+    if not isinstance(args, Mapping):
+        return []
+    raw_list = args.get("regression_tests")
+    if not isinstance(raw_list, list):
+        return []
+    out: List[str] = []
+    for item in raw_list:
+        if not isinstance(item, str):
+            continue
+        stmt = item.strip()
+        if not stmt.startswith("assert ") or "\n" in stmt or len(stmt) > 160:
+            continue
+        try:
+            tree = ast.parse(stmt, mode="exec")
+            if len(tree.body) == 1 and isinstance(tree.body[0], ast.Assert):
+                out.append(stmt)
+        except SyntaxError:
+            continue
+        if len(out) >= max_tests:
+            break
+    return out
 
 
 def _header_token_count(parsed: Mapping[str, Any]) -> int:
@@ -564,7 +752,12 @@ def run_step2_multiturn_benchmark(
                 total_turns += 1
                 tb_prompt = (
                     f"The previous candidate failed verification with:\n{case['seeded_assertion_traceback']}\n"
-                    "Emit an updated strict JSON tool call with a refined docstring/header addressing this failure."
+                    "Emit an updated strict JSON tool call with a refined docstring/guidance addressing this failure"
+                    + (
+                        ', plus optional `"regression_tests": ["assert ..."]` (1-2 concise assertions derived from the traceback).'
+                        if contract_mode == "authoritative_specialist_immutable_signature"
+                        else "."
+                    )
                 )
                 if mode == "mock":
                     raw_t2 = raw_t1
@@ -617,11 +810,13 @@ def run_step2_multiturn_benchmark(
                     elif mode == "live" and ncm_url:
                         try:
                             dispatch_payload2 = dict(parsed2)
+                            turn2_unit_tests = list(case["public_tests"])
                             if contract_mode == "authoritative_specialist_immutable_signature":
                                 dispatch_payload2["specialist"] = resolved_spec2
                                 dispatch_payload2["arguments"] = {"expert": resolved_spec2, "header": assembled_hdr2}
+                                turn2_unit_tests.extend(extract_safe_regression_tests(parsed2, max_tests=2))
                             exec2, code2 = _call_live_ncm_execution(
-                                ncm_url, dispatch_payload2, case["public_tests"], timeout_s=min(90.0, timeout_s)
+                                ncm_url, dispatch_payload2, turn2_unit_tests, timeout_s=min(90.0, timeout_s)
                             )
                             if code2:
                                 vres2 = verify_python_candidate(code2, list(case["hidden_tests"]))

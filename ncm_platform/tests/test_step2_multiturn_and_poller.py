@@ -13,7 +13,9 @@ from benchmarks.run_step1_reference_comparison import (
 from benchmarks.run_step2_multiturn_recovery import (
     MULTI_TURN_25_CASES,
     MULTI_TURN_FRESH_25_CASES,
+    MULTI_TURN_HOLDOUT_V5_25_CASES,
     assemble_deterministic_header,
+    extract_safe_regression_tests,
     main as step2_main,
     resolve_step2_dispatch,
     run_step2_multiturn_benchmark,
@@ -179,3 +181,26 @@ def test_closure1_isolated_grader_and_samples_export(tmp_path: Path) -> None:
         [{"task_id": "Unit/0", "solution": "def add_one(x): return x + 1"}],
     )
     assert meta["count"] == 1 and len(meta["sha256"]) == 64
+
+
+def test_v5_holdout_disjoint_and_regression_test_extractor() -> None:
+    assert len(MULTI_TURN_HOLDOUT_V5_25_CASES) == 25
+    assert len([c for c in MULTI_TURN_HOLDOUT_V5_25_CASES if c["seeded_assertion_traceback"]]) == 10
+    old_ids = {c["case_id"] for c in MULTI_TURN_25_CASES} | {c["case_id"] for c in MULTI_TURN_FRESH_25_CASES}
+    v5_ids = {c["case_id"] for c in MULTI_TURN_HOLDOUT_V5_25_CASES}
+    assert old_ids.isdisjoint(v5_ids)
+    old_fns = {c["signature"].split("(")[0] for c in MULTI_TURN_25_CASES} | {c["signature"].split("(")[0] for c in MULTI_TURN_FRESH_25_CASES}
+    v5_fns = {c["signature"].split("(")[0] for c in MULTI_TURN_HOLDOUT_V5_25_CASES}
+    assert old_fns.isdisjoint(v5_fns)
+
+    extracted = extract_safe_regression_tests({
+        "arguments": {
+            "regression_tests": [
+                "assert f(1) == 2",
+                "import os; os.system('bad')",
+                "assert f(0) == 1",
+                "assert f(2) == 3",
+            ]
+        }
+    }, max_tests=2)
+    assert extracted == ["assert f(1) == 2", "assert f(0) == 1"]
