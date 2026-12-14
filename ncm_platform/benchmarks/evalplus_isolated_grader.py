@@ -1,28 +1,28 @@
-"""Isolated EvalPlus Grader & Provenance Utilities (Closure Items 1 & 2).
+"""EvalPlus Grader & Provenance Utilities (Sol v3 Security-Hardened).
 
-Separates untrusted candidate execution from ground-truth evaluation:
-  1. Official expected outputs are computed/loaded via `evalplus.evaluate.get_groundtruth`
-     in the trusted parent process.
-  2. Untrusted candidate code runs in a dedicated child subprocess that receives ONLY
-     the candidate code, entry_point, and test inputs (never canonical_solution or
-     expected outputs).
-  3. Returned candidate outputs are compared against official expected outputs in the
-     parent process using EvalPlus's `is_floats` / `np.allclose` / exact equality rules.
-  4. Selected completions are exported to official `samples.jsonl` format with SHA-256
-     digests so `evalplus.evaluate` on Linux/WSL/Docker can independently re-grade them.
+Provides:
+  1. `grade_samples_official_wsl(...)`: invokes the LITERAL official Linux
+     `evalplus.evaluate` CLI inside isolated WSL Ubuntu (`~/.evalplus-venv`)
+     with POSIX `reliability_guard`, `resource.setrlimit`, and `SIGALRM`.
+  2. `grade_candidate_isolated(...)`: local diagnostic fallback using STRICT,
+     NON-EXECUTABLE JSON transport (zero `pickle.loads` on untrusted stdout!)
+     inside a dedicated child subprocess with no canonical code or expected
+     outputs. Clearly marked `diagnostic_local` — official reporting MUST use
+     `grade_samples_official_wsl` or Linux/Docker `evalplus.evaluate`.
+  3. `export_evalplus_samples_jsonl(...)` and `compute_file_sha256(...)` for
+     full cryptographic provenance binding.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
-import pickle
 import subprocess
 import sys
-import tempfile
 import time
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -59,6 +59,52 @@ def export_evalplus_samples_jsonl(
     }
 
 
+def _to_wsl_path(win_path: Path | str) -> str:
+    p = Path(win_path).resolve()
+    drive = p.drive.rstrip(":").lower()
+    rest = p.as_posix().split(":", 1)[1]
+    return f"/mnt/{drive}{rest}"
+
+
+def grade_samples_official_wsl(
+    *,
+    dataset: str,
+    samples_jsonl: Path | str,
+    wsl_distro: str = "Ubuntu",
+    wsl_python: str = "/home/jmc53/.evalplus-venv/bin/python",
+    timeout_s: float = 600.0,
+) -> Dict[str, Any]:
+    """Grade an exported `samples.jsonl` using official Linux `evalplus` inside WSL Ubuntu."""
+    samples_path = Path(samples_jsonl).resolve()
+    runner_path = (Path(__file__).resolve().parent / "wsl_official_evalplus_runner.py").resolve()
+    wsl_samples = _to_wsl_path(samples_path)
+    wsl_runner = _to_wsl_path(runner_path)
+    t0 = time.perf_counter()
+    proc = subprocess.run(
+        [
+            "wsl", "-d", wsl_distro, "--",
+            wsl_python, "-B", wsl_runner, dataset, wsl_samples,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=timeout_s,
+        check=False,
+    )
+    elapsed_s = round(time.perf_counter() - t0, 4)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"Official WSL evalplus failed (rc={proc.returncode}): {proc.stderr[-600:] or proc.stdout[-600:]}"
+        )
+    out_lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip().startswith("{")]
+    if not out_lines:
+        raise RuntimeError(f"No JSON payload returned by official WSL evalplus: {proc.stdout[-400:]}")
+    result = json.loads(out_lines[-1])
+    result["samples_sha256"] = compute_file_sha256(samples_path)
+    result["wsl_runner_sha256"] = compute_file_sha256(runner_path)
+    result["grading_wall_s"] = elapsed_s
+    return result
+
+
 def _is_floats(x: Any) -> bool:
     if isinstance(x, float):
         return True
@@ -70,7 +116,6 @@ def _is_floats(x: Any) -> bool:
 
 
 def _evalplus_equal(got: Any, exp: Any, atol: float) -> bool:
-    """Match official EvalPlus equality semantics (evalplus/eval/__init__.py)."""
     if atol == 0 and _is_floats(exp):
         atol = 1e-6
     try:
@@ -87,25 +132,100 @@ def _evalplus_equal(got: Any, exp: Any, atol: float) -> bool:
         return False
 
 
-# Child subprocess script: receives ONLY (cand_code, entry_point, base_inputs, plus_inputs).
-# Never sees canonical_solution, expected outputs, or grading logic.
-_CANDIDATE_ONLY_WORKER = r"""
-import copy, os, pickle, sys, tempfile
+def _json_encode_val(v: Any) -> Any:
+    """Lossless, strictly non-executable JSON encoding for Python test values."""
+    if v is None or isinstance(v, (bool, int, str)):
+        return v
+    if isinstance(v, float):
+        if math.isnan(v):
+            return {"__t__": "float", "v": "nan"}
+        if math.isinf(v):
+            return {"__t__": "float", "v": "inf" if v > 0 else "-inf"}
+        return v
+    if isinstance(v, tuple):
+        return {"__t__": "tuple", "v": [_json_encode_val(x) for x in v]}
+    if isinstance(v, list):
+        return [_json_encode_val(x) for x in v]
+    if isinstance(v, set):
+        return {"__t__": "set", "v": [_json_encode_val(x) for x in sorted(v, key=repr)]}
+    if isinstance(v, dict):
+        return {"__t__": "dict", "v": [[_json_encode_val(k), _json_encode_val(val)] for k, val in v.items()]}
+    return {"__t__": "repr", "v": repr(v)}
 
-payload = pickle.loads(sys.stdin.buffer.read())
+
+def _json_decode_val(obj: Any) -> Any:
+    """Decode strictly non-executable JSON tagged values back to Python primitives."""
+    if isinstance(obj, list):
+        return [_json_decode_val(x) for x in obj]
+    if isinstance(obj, dict) and "__t__" in obj:
+        t = obj["__t__"]
+        v = obj["v"]
+        if t == "float":
+            return float(v)
+        if t == "tuple":
+            return tuple(_json_decode_val(x) for x in v)
+        if t == "set":
+            return set(_json_decode_val(x) for x in v)
+        if t == "dict":
+            return {_json_decode_val(k): _json_decode_val(val) for k, val in v}
+        return str(v)
+    return obj
+
+
+# Child subprocess script: STRICT JSON ONLY (zero pickle!).
+# Never sees canonical_solution, expected outputs, or grading logic.
+_CANDIDATE_ONLY_JSON_WORKER = r"""
+import copy, json, math, os, sys, tempfile
+
+def _enc(v):
+    if v is None or isinstance(v, (bool, int, str)):
+        return v
+    if isinstance(v, float):
+        if math.isnan(v):
+            return {"__t__": "float", "v": "nan"}
+        if math.isinf(v):
+            return {"__t__": "float", "v": "inf" if v > 0 else "-inf"}
+        return v
+    if isinstance(v, tuple):
+        return {"__t__": "tuple", "v": [_enc(x) for x in v]}
+    if isinstance(v, list):
+        return [_enc(x) for x in v]
+    if isinstance(v, set):
+        return {"__t__": "set", "v": [_enc(x) for x in sorted(v, key=repr)]}
+    if isinstance(v, dict):
+        return {"__t__": "dict", "v": [[_enc(k), _enc(val)] for k, val in v.items()]}
+    return {"__t__": "repr", "v": repr(v)}
+
+def _dec(obj):
+    if isinstance(obj, list):
+        return [_dec(x) for x in obj]
+    if isinstance(obj, dict) and "__t__" in obj:
+        t, v = obj["__t__"], obj["v"]
+        if t == "float":
+            return float(v)
+        if t == "tuple":
+            return tuple(_dec(x) for x in v)
+        if t == "set":
+            return set(_dec(x) for x in v)
+        if t == "dict":
+            return {_dec(k): _dec(val) for k, val in v}
+        return str(v)
+    return obj
+
+payload = json.loads(sys.stdin.read())
 cand_code = payload["cand_code"]
 entry_point = payload["entry_point"]
-base_inputs = payload["base_inputs"]
-plus_inputs = payload["plus_inputs"]
+base_inputs = _dec(payload["base_inputs"])
+plus_inputs = _dec(payload["plus_inputs"])
 
 def _run_inputs(fn, inputs):
     outs = []
     for args in inputs:
         try:
             res = fn(*copy.deepcopy(args))
-            outs.append(("ok", res))
+            outs.append(["ok", _enc(res)])
         except Exception as exc:
-            outs.append(("err", f"{type(exc).__name__}: {exc}"))
+            outs.append(["err", f"{type(exc).__name__}: {exc}"])
     return outs
 
 orig_cwd = os.getcwd()
@@ -116,7 +236,7 @@ with tempfile.TemporaryDirectory() as tmpd:
         try:
             exec(cand_code, ns)
         except Exception as exc:
-            sys.stdout.buffer.write(pickle.dumps({
+            sys.stdout.write(json.dumps({
                 "compile_ok": False,
                 "error": f"{type(exc).__name__}: {exc}",
                 "base_outputs": [],
@@ -124,7 +244,7 @@ with tempfile.TemporaryDirectory() as tmpd:
             }))
             sys.exit(0)
         if entry_point not in ns or not callable(ns[entry_point]):
-            sys.stdout.buffer.write(pickle.dumps({
+            sys.stdout.write(json.dumps({
                 "compile_ok": False,
                 "error": f"Missing callable entry_point: {entry_point}",
                 "base_outputs": [],
@@ -134,7 +254,7 @@ with tempfile.TemporaryDirectory() as tmpd:
         fn = ns[entry_point]
         base_out = _run_inputs(fn, base_inputs)
         plus_out = _run_inputs(fn, plus_inputs)
-        sys.stdout.buffer.write(pickle.dumps({
+        sys.stdout.write(json.dumps({
             "compile_ok": True,
             "error": None,
             "base_outputs": base_out,
@@ -172,24 +292,26 @@ def grade_candidate_isolated(
     expected_entry: Mapping[str, Any],
     timeout_s: float = 8.0,
 ) -> Dict[str, Any]:
-    """Execute candidate in an isolated subprocess (no canonical/expected data) and grade in parent."""
+    """Local diagnostic grader using strict non-executable JSON transport (zero pickle)."""
     t0 = time.perf_counter()
-    payload = pickle.dumps({
+    payload = json.dumps({
         "cand_code": cand_code,
         "entry_point": task["entry_point"],
-        "base_inputs": task["base_input"],
-        "plus_inputs": task["plus_input"],
+        "base_inputs": _json_encode_val(task["base_input"]),
+        "plus_inputs": _json_encode_val(task["plus_input"]),
     })
     try:
         proc = subprocess.run(
-            [sys.executable, "-B", "-c", _CANDIDATE_ONLY_WORKER],
+            [sys.executable, "-B", "-c", _CANDIDATE_ONLY_JSON_WORKER],
             input=payload,
             capture_output=True,
+            text=True,
             timeout=timeout_s,
             check=False,
         )
     except subprocess.TimeoutExpired:
         return {
+            "evaluator": "diagnostic_local_json",
             "base_ok": False,
             "plus_ok": False,
             "status": "timeout",
@@ -198,6 +320,7 @@ def grade_candidate_isolated(
         }
     except Exception as exc:
         return {
+            "evaluator": "diagnostic_local_json",
             "base_ok": False,
             "plus_ok": False,
             "status": "fail",
@@ -207,26 +330,29 @@ def grade_candidate_isolated(
 
     if proc.returncode != 0 or not proc.stdout:
         return {
+            "evaluator": "diagnostic_local_json",
             "base_ok": False,
             "plus_ok": False,
             "status": "fail",
-            "error": f"subproc_rc_{proc.returncode}:{(proc.stderr or b'').decode('utf-8', 'replace')[:180]}",
+            "error": f"subproc_rc_{proc.returncode}:{(proc.stderr or '')[:180]}",
             "grading_s": round(time.perf_counter() - t0, 6),
         }
 
     try:
-        res = pickle.loads(proc.stdout)
+        res = json.loads(proc.stdout)
     except Exception as exc:
         return {
+            "evaluator": "diagnostic_local_json",
             "base_ok": False,
             "plus_ok": False,
             "status": "fail",
-            "error": f"unpickle_error:{exc}",
+            "error": f"json_decode_error:{exc}",
             "grading_s": round(time.perf_counter() - t0, 6),
         }
 
     if not res.get("compile_ok"):
         return {
+            "evaluator": "diagnostic_local_json",
             "base_ok": False,
             "plus_ok": False,
             "status": "fail",
@@ -238,12 +364,14 @@ def grade_candidate_isolated(
     exp_base = expected_entry["base"]
     exp_plus = expected_entry["plus"]
 
-    def _grade_list(got_list: List[Tuple[str, Any]], exp_list: Sequence[Any]) -> Tuple[bool, Optional[str]]:
+    def _grade_list(got_list: List[List[Any]], exp_list: Sequence[Any]) -> Tuple[bool, Optional[str]]:
         if len(got_list) != len(exp_list):
             return False, f"len_mismatch:{len(got_list)}!={len(exp_list)}"
-        for idx, ((tag, val), exp) in enumerate(zip(got_list, exp_list)):
+        for idx, (pair, exp) in enumerate(zip(got_list, exp_list)):
+            tag, raw_val = pair[0], pair[1]
             if tag != "ok":
-                return False, f"runtime_error@{idx}:{val}"
+                return False, f"runtime_error@{idx}:{raw_val}"
+            val = _json_decode_val(raw_val)
             if not _evalplus_equal(val, exp, atol):
                 return False, f"wrong_output@{idx}"
         return True, None
@@ -251,6 +379,7 @@ def grade_candidate_isolated(
     base_ok, base_err = _grade_list(res["base_outputs"], exp_base)
     if not base_ok:
         return {
+            "evaluator": "diagnostic_local_json",
             "base_ok": False,
             "plus_ok": False,
             "status": "fail",
@@ -259,6 +388,7 @@ def grade_candidate_isolated(
         }
     plus_ok, plus_err = _grade_list(res["plus_outputs"], exp_plus)
     return {
+        "evaluator": "diagnostic_local_json",
         "base_ok": True,
         "plus_ok": bool(plus_ok),
         "status": "pass" if plus_ok else "fail",
