@@ -12,7 +12,10 @@ from benchmarks.run_step1_reference_comparison import (
 )
 from benchmarks.run_step2_multiturn_recovery import (
     MULTI_TURN_25_CASES,
+    MULTI_TURN_FRESH_25_CASES,
+    assemble_deterministic_header,
     main as step2_main,
+    resolve_step2_dispatch,
     run_step2_multiturn_benchmark,
 )
 from benchmarks.telemetry_poller import (
@@ -99,3 +102,80 @@ def test_step2_25_prompt_multiturn_recovery_mock_and_cli(tmp_path: Path) -> None
     assert step2_main(["--mock-mode", "--out", str(out_file)]) == 0
     saved = json.loads(out_file.read_text(encoding="utf-8"))
     assert saved["gates"]["stop_gate_0_passed"] is True
+
+
+def test_closure3_dispatch_contract_fresh_suite_and_tightened_gate() -> None:
+    # 1. Single authoritative specialist rejects explicit conflict with arguments.expert
+    ok_clean, spec_clean, reason_clean = resolve_step2_dispatch({
+        "specialist": "core",
+        "arguments": {"guidance": "Clamp val into [lo, hi]."},
+    })
+    assert ok_clean is True and spec_clean == "core" and reason_clean == "ok"
+
+    ok_conflict, _, reason_conflict = resolve_step2_dispatch({
+        "specialist": "core",
+        "arguments": {"expert": "core_expert", "guidance": "Clamp val."},
+    })
+    assert ok_conflict is False and reason_conflict.startswith("conflict_specialist_vs_expert")
+
+    # 2. Deterministic header assembly always produces valid multi-line Python
+    hdr = assemble_deterministic_header("clamp_int(val: int, lo: int, hi: int) -> int", 'Clamp into """bounds"""\nnow')
+    assert hdr.startswith("def clamp_int(val: int, lo: int, hi: int) -> int:\n    \"\"\"")
+    compile(hdr + "\n    return val\n", "<test>", "exec")
+
+    # 3. Fresh 25-prompt recovery suite is disjoint from MULTI_TURN_25_CASES
+    assert len(MULTI_TURN_FRESH_25_CASES) == 25
+    assert len([c for c in MULTI_TURN_FRESH_25_CASES if c["seeded_assertion_traceback"]]) == 10
+    old_ids = {c["case_id"] for c in MULTI_TURN_25_CASES}
+    fresh_ids = {c["case_id"] for c in MULTI_TURN_FRESH_25_CASES}
+    assert old_ids.isdisjoint(fresh_ids)
+    old_sigs = {c["signature"].split("(")[0] for c in MULTI_TURN_25_CASES}
+    fresh_sigs = {c["signature"].split("(")[0] for c in MULTI_TURN_FRESH_25_CASES}
+    assert old_sigs.isdisjoint(fresh_sigs)
+
+    # 4. Tightened gate rejects single-context run when matched_context_slope_ok=False
+    report_no_slope = run_step2_multiturn_benchmark(
+        mode="mock",
+        contract_mode="authoritative_specialist_immutable_signature",
+        matched_context_slope_ok=False,
+        cases=MULTI_TURN_FRESH_25_CASES,
+        gpu_sampler=lambda: GpuVramSnapshot("2026-12-13T12:00:00Z", 9.0, 16.0, "mock_gpu"),
+        host_sampler=lambda: HostRamSample("2026-12-13T12:00:00Z", 15.0, 32.0, 46.88, "mock_host"),
+    )
+    assert report_no_slope["gates"]["matched_context_slope_ok"] is False
+    assert report_no_slope["gates"]["stop_gate_0_passed"] is False
+
+
+def test_closure1_isolated_grader_and_samples_export(tmp_path: Path) -> None:
+    from benchmarks.evalplus_isolated_grader import (
+        export_evalplus_samples_jsonl,
+        grade_candidate_isolated,
+    )
+
+    task = {
+        "task_id": "Unit/0",
+        "entry_point": "add_one",
+        "base_input": [[1], [0]],
+        "plus_input": [[-5], [99]],
+        "atol": 0.0,
+    }
+    expected = {"base": [2, 1], "plus": [-4, 100]}
+    ok_res = grade_candidate_isolated(
+        task=task,
+        cand_code="def add_one(x: int) -> int:\n    return x + 1\n",
+        expected_entry=expected,
+    )
+    assert ok_res["base_ok"] is True and ok_res["plus_ok"] is True and ok_res["status"] == "pass"
+
+    bad_res = grade_candidate_isolated(
+        task=task,
+        cand_code="def add_one(x: int) -> int:\n    return x + 2\n",
+        expected_entry=expected,
+    )
+    assert bad_res["base_ok"] is False and bad_res["plus_ok"] is False and bad_res["status"] == "fail"
+
+    meta = export_evalplus_samples_jsonl(
+        tmp_path / "samples.jsonl",
+        [{"task_id": "Unit/0", "solution": "def add_one(x): return x + 1"}],
+    )
+    assert meta["count"] == 1 and len(meta["sha256"]) == 64

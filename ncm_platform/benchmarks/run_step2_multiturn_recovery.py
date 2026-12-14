@@ -207,9 +207,195 @@ def _build_25_cases() -> List[Dict[str, Any]]:
 MULTI_TURN_25_CASES: List[Dict[str, Any]] = _build_25_cases()
 
 
+def _build_fresh_25_cases() -> List[Dict[str, Any]]:
+    """Build 25 fresh, unseen multi-turn repository tasks disjoint from MULTI_TURN_25_CASES."""
+    specs = [
+        # --- core (5) ---
+        ("MTF-01", "core", "wrap_index(idx: int, length: int) -> int",
+         "Return idx wrapped modulo length into [0, length-1], or 0 if length <= 0.",
+         ["assert wrap_index(5, 3) == 2"],
+         ["assert wrap_index(-1, 4) == 3", "assert wrap_index(2, 0) == 0", "assert wrap_index(0, 5) == 0"],
+         "AssertionError: wrap_index(2, 0) raised ZeroDivisionError instead of returning 0"),
+        ("MTF-02", "core", "flatten_one_level(nested: list) -> list",
+         "Flatten one level of nested lists while keeping non-list elements in order.",
+         ["assert flatten_one_level([[1, 2], [3]]) == [1, 2, 3]"],
+         ["assert flatten_one_level([1, [2, 3], [], 4]) == [1, 2, 3, 4]", "assert flatten_one_level([]) == []"],
+         None),
+        ("MTF-03", "core", "invert_unique_dict(d: dict) -> dict",
+         "Return a new dict mapping each value to its key without mutating d.",
+         ["assert invert_unique_dict({'a': 1, 'b': 2}) == {1: 'a', 2: 'b'}"],
+         ["orig={'x': 9}; res=invert_unique_dict(orig); assert res=={9: 'x'} and orig=={'x': 9}", "assert invert_unique_dict({}) == {}"],
+         "AssertionError: invert_unique_dict mutated input dict or failed on empty dict"),
+        ("MTF-04", "core", "sliding_pairs(seq: list) -> list",
+         "Return list of adjacent (seq[i], seq[i+1]) tuples; return [] if len(seq) < 2.",
+         ["assert sliding_pairs([1, 2, 3]) == [(1, 2), (2, 3)]"],
+         ["assert sliding_pairs([42]) == []", "assert sliding_pairs([]) == []"],
+         None),
+        ("MTF-05", "core", "repeat_pad(items: list, target_len: int, fill=0) -> list",
+         "Return a new list truncated to target_len or right-padded with fill up to target_len (empty if target_len <= 0).",
+         ["assert repeat_pad([1, 2], 4, 0) == [1, 2, 0, 0]"],
+         ["assert repeat_pad([1, 2, 3], 2, 0) == [1, 2]", "assert repeat_pad([1], 0, 0) == []"],
+         None),
+        # --- data (5) ---
+        ("MTF-06", "data", "median_numeric(values: list) -> float",
+         "Return median of non-None numeric values as float, or 0.0 if empty.",
+         ["assert median_numeric([1, 3, 2]) == 2.0"],
+         ["assert median_numeric([1, 2, 3, 4]) == 2.5", "assert median_numeric([None]) == 0.0"],
+         "AssertionError: median_numeric([1, 2, 3, 4]) returned 2 instead of 2.5 (even-length average required)"),
+        ("MTF-07", "data", "sum_by_category(rows: list, cat_key: str, val_key: str) -> dict",
+         "Sum numeric row[val_key] per row[cat_key], skipping rows missing either key.",
+         ["assert sum_by_category([{'c': 'a', 'v': 2}, {'c': 'a', 'v': 3}], 'c', 'v') == {'a': 5}"],
+         ["assert sum_by_category([{'c': 'a'}, {'c': 'b', 'v': 4}], 'c', 'v') == {'b': 4}", "assert sum_by_category([], 'c', 'v') == {}"],
+         None),
+        ("MTF-08", "data", "zscore_list(xs: list) -> list",
+         "Return population z-scores (x - mean)/std for xs; return zeros of same length if std == 0 or [] if empty.",
+         ["assert zscore_list([0.0, 2.0]) == [-1.0, 1.0]"],
+         ["assert zscore_list([5.0, 5.0]) == [0.0, 0.0]", "assert zscore_list([]) == []"],
+         "AssertionError: zscore_list([5.0, 5.0]) raised ZeroDivisionError when std == 0"),
+        ("MTF-09", "data", "pivot_counts(pairs: list) -> dict",
+         "Given list of (group, label) tuples, return {group: {label: count}}.",
+         ["assert pivot_counts([('g1', 'a'), ('g1', 'a')]) == {'g1': {'a': 2}}"],
+         ["assert pivot_counts([('g1', 'a'), ('g2', 'b')]) == {'g1': {'a': 1}, 'g2': {'b': 1}}", "assert pivot_counts([]) == {}"],
+         None),
+        ("MTF-10", "data", "drop_outliers_iqr(xs: list, lo: float, hi: float) -> list",
+         "Return elements of xs within closed interval [lo, hi] preserving order.",
+         ["assert drop_outliers_iqr([1, 5, 10], 2, 8) == [5]"],
+         ["assert drop_outliers_iqr([2, 8, 9], 2, 8) == [2, 8]", "assert drop_outliers_iqr([], 0, 1) == []"],
+         None),
+        # --- security_sast_hardening (5) ---
+        ("MTF-11", "security_sast_hardening", "is_safe_filename(name: str) -> bool",
+         "Return True iff name is non-empty, has no '/', '\\\\', null byte, or '..' and is not '.' or '..'.",
+         ["assert is_safe_filename('report_2026.pdf') is True"],
+         ["assert is_safe_filename('../secret.txt') is False", "assert is_safe_filename('a/b.txt') is False", "assert is_safe_filename('') is False"],
+         "AssertionError: is_safe_filename('../secret.txt') returned True; reject '..' and path separators"),
+        ("MTF-12", "security_sast_hardening", "escape_html_basic(text: str) -> str",
+         "Escape &, <, >, \", and ' to HTML entities (&amp;, &lt;, &gt;, &quot;, &#x27;).",
+         ["assert escape_html_basic('<b>hi</b>') == '&lt;b&gt;hi&lt;/b&gt;'"],
+         ["assert escape_html_basic('a & \"b\"') == 'a &amp; &quot;b&quot;'", "assert escape_html_basic(\"x'y\") == 'x&#x27;y'"],
+         None),
+        ("MTF-13", "security_sast_hardening", "is_safe_redirect_path(target: str) -> bool",
+         "Return True iff target starts with a single '/' and NOT '//' and contains no '://' or CR/LF.",
+         ["assert is_safe_redirect_path('/dashboard') is True"],
+         ["assert is_safe_redirect_path('//evil.com') is False", "assert is_safe_redirect_path('https://evil.com') is False", "assert is_safe_redirect_path('/a\\nb') is False"],
+         "AssertionError: is_safe_redirect_path('//evil.com') returned True; protocol-relative '//' must be rejected"),
+        ("MTF-14", "security_sast_hardening", "redact_bearer_header(header: str) -> str",
+         "If header starts with 'Bearer ' (case-insensitive), return 'Bearer ***'; else return '***'.",
+         ["assert redact_bearer_header('Bearer secret123') == 'Bearer ***'"],
+         ["assert redact_bearer_header('bearer abc') == 'Bearer ***'", "assert redact_bearer_header('Basic xyz') == '***'"],
+         None),
+        ("MTF-15", "security_sast_hardening", "is_valid_port(port) -> bool",
+         "Return True iff port is an int (not bool) with 1 <= port <= 65535.",
+         ["assert is_valid_port(8080) is True"],
+         ["assert is_valid_port(True) is False", "assert is_valid_port(0) is False", "assert is_valid_port(70000) is False"],
+         None),
+        # --- regex_parsing (5) ---
+        ("MTF-16", "regex_parsing", "is_uuid4_lower(s: str) -> bool",
+         "Return True iff s is a str matching lowercase canonical UUID 8-4-4-4-12 hex with no trailing newline.",
+         ["assert is_uuid4_lower('12345678-1234-4234-8234-1234567890ab') is True"],
+         ["assert is_uuid4_lower('12345678-1234-4234-8234-1234567890ab\\n') is False", "assert is_uuid4_lower('12345678-1234-4234-8234-1234567890AB') is False", "assert is_uuid4_lower(None) is False"],
+         "AssertionError: is_uuid4_lower accepted trailing newline or non-str; use isinstance(s, str) and re.fullmatch"),
+        ("MTF-17", "regex_parsing", "extract_hashtags(text: str) -> list",
+         "Return list of hashtag words (without '#') matching #[A-Za-z0-9_]+ in order.",
+         ["assert extract_hashtags('hello #python and #ai_2') == ['python', 'ai_2']"],
+         ["assert extract_hashtags('no tags here') == []", "assert extract_hashtags('#a #b') == ['a', 'b']"],
+         None),
+        ("MTF-18", "regex_parsing", "extract_ipv4s(text: str) -> list",
+         "Return list of valid IPv4 strings (each octet 0-255, no leading-zero requirement) found in text.",
+         ["assert extract_ipv4s('host 192.168.1.1 ok') == ['192.168.1.1']"],
+         ["assert extract_ipv4s('bad 999.1.1.1 good 10.0.0.1') == ['10.0.0.1']", "assert extract_ipv4s('none') == []"],
+         "AssertionError: extract_ipv4s matched invalid octet 999.1.1.1; validate each octet <= 255"),
+        ("MTF-19", "regex_parsing", "normalize_whitespace(text: str) -> str",
+         "Collapse runs of whitespace (spaces, tabs, newlines) to a single space and strip ends.",
+         ["assert normalize_whitespace('  a   b\\t\\nc  ') == 'a b c'"],
+         ["assert normalize_whitespace('   ') == ''", "assert normalize_whitespace('x') == 'x'"],
+         None),
+        ("MTF-20", "regex_parsing", "parse_log_level(line: str) -> str",
+         "Extract uppercase log level among DEBUG, INFO, WARN, WARNING, ERROR, CRITICAL from line, or 'UNKNOWN'.",
+         ["assert parse_log_level('[ERROR] disk full') == 'ERROR'"],
+         ["assert parse_log_level('2026-12-13 INFO started') == 'INFO'", "assert parse_log_level('plain msg') == 'UNKNOWN'"],
+         None),
+        # --- bugfix_diff_patch (5) ---
+        ("MTF-21", "bugfix_diff_patch", "append_item_pure(items: list, value) -> list",
+         "Return a new list with value appended without mutating items (and handle items=None as []).",
+         ["assert append_item_pure([1, 2], 3) == [1, 2, 3]"],
+         ["src=[1]; out=append_item_pure(src, 2); assert out==[1, 2] and src==[1]", "assert append_item_pure(None, 5) == [5]"],
+         "AssertionError: append_item_pure mutated caller list or crashed when items is None"),
+        ("MTF-22", "bugfix_diff_patch", "safe_int_parse(val, default: int = 0) -> int",
+         "Convert val to int, returning default on failure or if val is a bool or None.",
+         ["assert safe_int_parse('42') == 42"],
+         ["assert safe_int_parse(True, -1) == -1", "assert safe_int_parse('abc', 7) == 7", "assert safe_int_parse(None, 3) == 3"],
+         None),
+        ("MTF-23", "bugfix_diff_patch", "clamp_float_nan(val: float, lo: float, hi: float, default: float = 0.0) -> float",
+         "Clamp val into [lo, hi]; if val is NaN, return default.",
+         ["assert clamp_float_nan(0.5, 0.0, 1.0) == 0.5"],
+         ["assert clamp_float_nan(float('nan'), 0.0, 1.0, 0.25) == 0.25", "assert clamp_float_nan(-2.0, 0.0, 1.0) == 0.0"],
+         "AssertionError: clamp_float_nan(float('nan'), ...) returned nan instead of default; check math.isnan"),
+        ("MTF-24", "bugfix_diff_patch", "remove_prefix_exact(text: str, prefix: str) -> str",
+         "Remove prefix once from start of text if present (never strip character-set like lstrip).",
+         ["assert remove_prefix_exact('pre_value', 'pre_') == 'value'"],
+         ["assert remove_prefix_exact('aaa_x', 'a') == 'aa_x'", "assert remove_prefix_exact('hello', '') == 'hello'"],
+         None),
+        ("MTF-25", "bugfix_diff_patch", "first_non_none(values: list, default=None)",
+         "Return the first element in values that is not None (preserve 0, False, ''), or default.",
+         ["assert first_non_none([None, 0, 5]) == 0"],
+         ["assert first_non_none([None, False, True]) is False", "assert first_non_none([None, None], 'fallback') == 'fallback'"],
+         None),
+    ]
+    out: List[Dict[str, Any]] = []
+    for cid, spec, sig, desc, pub, hid, tb in specs:
+        out.append({
+            "case_id": cid,
+            "expected_specialist": spec,
+            "allowed_specialists": [spec, "core"] if spec != "core" else ["core"],
+            "signature": sig,
+            "instruction": f"Route to `{spec}` to implement `def {sig}:` — {desc}",
+            "public_tests": pub,
+            "hidden_tests": hid,
+            "seeded_assertion_traceback": tb,
+        })
+    return out
+
+
+MULTI_TURN_FRESH_25_CASES: List[Dict[str, Any]] = _build_fresh_25_cases()
+
+
+def resolve_step2_dispatch(
+    parsed: Optional[Mapping[str, Any]],
+    allowed_roster: Sequence[str] = ALLOWED_ROSTER,
+) -> tuple[bool, Optional[str], str]:
+    """Enforce single authoritative `specialist` field and reject explicit conflicts with `arguments.expert`."""
+    if not isinstance(parsed, Mapping):
+        return False, None, "invalid_json"
+    top_spec = str(parsed.get("specialist") or "").strip()
+    args_d = parsed.get("arguments") if isinstance(parsed.get("arguments"), Mapping) else {}
+    arg_exp = str(args_d.get("expert") or "").strip()
+    if top_spec and arg_exp and top_spec != arg_exp:
+        return False, None, f"conflict_specialist_vs_expert:{top_spec}!={arg_exp}"
+    chosen = top_spec or arg_exp
+    if not chosen:
+        return False, None, "missing_specialist"
+    if chosen not in set(allowed_roster):
+        return False, chosen, f"unregistered_specialist:{chosen}"
+    return True, chosen, "ok"
+
+
+def assemble_deterministic_header(source_signature: str, guidance: str = "", imports: str = "") -> str:
+    """Deterministically compose valid multi-line Python header preserving exact source signature & imports."""
+    clean_sig = source_signature.strip()
+    if clean_sig.startswith("def "):
+        clean_sig = clean_sig[4:].strip()
+    if clean_sig.endswith(":"):
+        clean_sig = clean_sig[:-1].strip()
+    clean_doc = " ".join((guidance or "").replace('"""', "'").split()).strip()
+    if not clean_doc:
+        clean_doc = f"Implement {clean_sig}."
+    prefix = f"{imports.rstrip()}\n\n" if imports.strip() else ""
+    return f'{prefix}def {clean_sig}:\n    """{clean_doc}"""'
+
+
 def _header_token_count(parsed: Mapping[str, Any]) -> int:
     args = parsed.get("arguments") or {}
-    hdr = str(args.get("header") or args.get("prefix_code") or "")
+    hdr = str(args.get("header") or args.get("guidance") or args.get("prefix_code") or "")
     return len(deterministic_tokenize(hdr))
 
 
@@ -221,6 +407,8 @@ def run_step2_multiturn_benchmark(
     ncm_url: Optional[str] = None,
     max_tokens: int = 2048,
     timeout_s: float = 180.0,
+    contract_mode: str = "legacy",
+    matched_context_slope_ok: Optional[bool] = None,
     serving_config: Optional[Mapping[str, Any]] = None,
     registry_path: str = "config/registry_v32_15b_27experts.json",
     cases: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -229,12 +417,22 @@ def run_step2_multiturn_benchmark(
 ) -> Dict[str, Any]:
     """Run the 25-prompt multi-turn repository + AssertionError recovery benchmark."""
     active_cases = list(cases or MULTI_TURN_25_CASES)
-    system_prompt = (
-        "You are an NCM Architect controller. Respond with ONLY a single strict JSON object matching:\n"
-        '{"role": "ncm-delivery", "specialist": "<expert>", "tool": "ncm_generate_function", '
-        '"arguments": {"expert": "<expert>", "header": "<python def signature + concise docstring under 80 tokens>"}}.\n'
-        f"Allowed specialists: {list(ALLOWED_ROSTER)}. Do not output prose outside the JSON object."
-    )
+    if contract_mode == "authoritative_specialist_immutable_signature":
+        system_prompt = (
+            "You are an NCM Architect controller. Respond with ONLY a single strict JSON object matching:\n"
+            '{"role": "ncm-delivery", "specialist": "<expert>", "tool": "ncm_generate_function", '
+            '"arguments": {"guidance": "<concise 1-sentence implementation docstring under 60 tokens>"}}.\n'
+            f"Allowed specialists: {list(ALLOWED_ROSTER)}. "
+            "Do NOT rewrite the function signature (the runtime preserves it verbatim). "
+            "Do NOT output prose outside the JSON object."
+        )
+    else:
+        system_prompt = (
+            "You are an NCM Architect controller. Respond with ONLY a single strict JSON object matching:\n"
+            '{"role": "ncm-delivery", "specialist": "<expert>", "tool": "ncm_generate_function", '
+            '"arguments": {"expert": "<expert>", "header": "<python def signature + concise docstring under 80 tokens>"}}.\n'
+            f"Allowed specialists: {list(ALLOWED_ROSTER)}. Do not output prose outside the JSON object."
+        )
 
     per_case: List[Dict[str, Any]] = []
     turn1_latencies: List[float] = []
@@ -317,16 +515,29 @@ def run_step2_multiturn_benchmark(
             pred1 = parsed1.get("specialist") if isinstance(parsed1, dict) else None
             args1 = parsed1.get("arguments") if isinstance(parsed1, dict) and isinstance(parsed1.get("arguments"), dict) else {}
             arg_exp1 = args1.get("expert")
-            hdr_prev1 = str(args1.get("header") or args1.get("prefix_code") or "")[:240]
+            dispatch1_ok, resolved_spec1, dispatch1_reason = resolve_step2_dispatch(parsed1, ALLOWED_ROSTER)
+            if contract_mode == "authoritative_specialist_immutable_signature" and sc1_ok and isinstance(parsed1, dict):
+                guidance1 = str(args1.get("guidance") or args1.get("header") or case["instruction"])
+                assembled_hdr1 = assemble_deterministic_header(case["signature"], guidance1)
+                hdr_prev1 = assembled_hdr1[:240]
+            else:
+                assembled_hdr1 = str(args1.get("header") or args1.get("prefix_code") or "")
+                hdr_prev1 = assembled_hdr1[:240]
             exec1: Optional[str] = None
             hidden1_ok = False
             ncm_err1: Optional[str] = None
             hidden_err1: Optional[str] = None
             if sc1_ok and isinstance(parsed1, dict):
-                if mode == "live" and ncm_url:
+                if contract_mode == "authoritative_specialist_immutable_signature" and not dispatch1_ok:
+                    ncm_err1 = dispatch1_reason
+                elif mode == "live" and ncm_url:
                     try:
+                        dispatch_payload1 = dict(parsed1)
+                        if contract_mode == "authoritative_specialist_immutable_signature":
+                            dispatch_payload1["specialist"] = resolved_spec1
+                            dispatch_payload1["arguments"] = {"expert": resolved_spec1, "header": assembled_hdr1}
                         exec1, code1 = _call_live_ncm_execution(
-                            ncm_url, parsed1, case["public_tests"], timeout_s=min(90.0, timeout_s)
+                            ncm_url, dispatch_payload1, case["public_tests"], timeout_s=min(90.0, timeout_s)
                         )
                         if code1:
                             vres1 = verify_python_candidate(code1, list(case["hidden_tests"]))
@@ -339,7 +550,7 @@ def run_step2_multiturn_benchmark(
                         exec1, hidden1_ok = None, False
                         ncm_err1 = str(exc)[:200]
                 else:
-                    exec1 = pred1
+                    exec1 = resolved_spec1 if contract_mode == "authoritative_specialist_immutable_signature" else pred1
                     hidden1_ok = True
             route1_ok = bool(pred1) and pred1 in set(case["allowed_specialists"]) and exec1 == pred1
             if route1_ok:
@@ -388,16 +599,29 @@ def run_step2_multiturn_benchmark(
                 pred2 = parsed2.get("specialist") if isinstance(parsed2, dict) else None
                 args2 = parsed2.get("arguments") if isinstance(parsed2, dict) and isinstance(parsed2.get("arguments"), dict) else {}
                 arg_exp2 = args2.get("expert")
-                hdr_prev2 = str(args2.get("header") or args2.get("prefix_code") or "")[:240]
+                dispatch2_ok, resolved_spec2, dispatch2_reason = resolve_step2_dispatch(parsed2, ALLOWED_ROSTER)
+                if contract_mode == "authoritative_specialist_immutable_signature" and sc2_ok and isinstance(parsed2, dict):
+                    guidance2 = str(args2.get("guidance") or args2.get("header") or case["instruction"])
+                    assembled_hdr2 = assemble_deterministic_header(case["signature"], guidance2)
+                    hdr_prev2 = assembled_hdr2[:240]
+                else:
+                    assembled_hdr2 = str(args2.get("header") or args2.get("prefix_code") or "")
+                    hdr_prev2 = assembled_hdr2[:240]
                 exec2: Optional[str] = None
                 hidden2_ok = False
                 ncm_err2: Optional[str] = None
                 hidden_err2: Optional[str] = None
                 if sc2_ok and isinstance(parsed2, dict):
-                    if mode == "live" and ncm_url:
+                    if contract_mode == "authoritative_specialist_immutable_signature" and not dispatch2_ok:
+                        ncm_err2 = dispatch2_reason
+                    elif mode == "live" and ncm_url:
                         try:
+                            dispatch_payload2 = dict(parsed2)
+                            if contract_mode == "authoritative_specialist_immutable_signature":
+                                dispatch_payload2["specialist"] = resolved_spec2
+                                dispatch_payload2["arguments"] = {"expert": resolved_spec2, "header": assembled_hdr2}
                             exec2, code2 = _call_live_ncm_execution(
-                                ncm_url, parsed2, case["public_tests"], timeout_s=min(90.0, timeout_s)
+                                ncm_url, dispatch_payload2, case["public_tests"], timeout_s=min(90.0, timeout_s)
                             )
                             if code2:
                                 vres2 = verify_python_candidate(code2, list(case["hidden_tests"]))
@@ -410,7 +634,7 @@ def run_step2_multiturn_benchmark(
                             exec2, hidden2_ok = None, False
                             ncm_err2 = str(exc)[:200]
                     else:
-                        exec2 = pred2
+                        exec2 = resolved_spec2 if contract_mode == "authoritative_specialist_immutable_signature" else pred2
                         hidden2_ok = True
                 route2_ok = bool(pred2) and pred2 in set(case["allowed_specialists"]) and exec2 == pred2
                 if route2_ok:
@@ -462,10 +686,13 @@ def run_step2_multiturn_benchmark(
     peak_vram_pct = poll_summary.get("in_flight_peak_vram_pct")
     vram_gate_ok = peak_vram_pct is not None and peak_vram_pct <= 85.0
     schema_gate_ok = schema_pct >= 95.0
+    recovery_gate_ok = rec_hidden_pct >= 50.0
+    slope_gate_ok = bool(matched_context_slope_ok) if matched_context_slope_ok is not None else (mode == "mock")
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "mode": mode,
+        "contract_mode": contract_mode,
         "generated_at": _utc_now(),
         "provenance": {
             "model_id": model_id,
@@ -499,7 +726,9 @@ def run_step2_multiturn_benchmark(
         "gates": {
             "schema_adherence_ge_95": schema_gate_ok,
             "in_flight_vram_le_85_pct": vram_gate_ok,
-            "stop_gate_0_passed": bool(schema_gate_ok and vram_gate_ok),
+            "recovery_hidden_pass_ge_50": recovery_gate_ok,
+            "matched_context_slope_ok": slope_gate_ok,
+            "stop_gate_0_passed": bool(schema_gate_ok and vram_gate_ok and recovery_gate_ok and slope_gate_ok),
         },
         "per_case": per_case,
     }

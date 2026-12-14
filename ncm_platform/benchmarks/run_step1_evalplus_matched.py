@@ -19,7 +19,7 @@ from pathlib import Path
 import re
 import sys
 import time
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import urllib.request
 
 BENCH_DIR = Path(__file__).resolve().parent
@@ -28,9 +28,14 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 import evalplus  # noqa: E402
-from evalplus.data import get_human_eval_plus  # noqa: E402
+from evalplus.data import get_human_eval_plus, get_mbpp_plus  # noqa: E402
 
-from benchmarks.run_evalplus_windows import _eval_candidate  # noqa: E402
+from benchmarks.evalplus_isolated_grader import (  # noqa: E402
+    compute_file_sha256,
+    export_evalplus_samples_jsonl,
+    grade_candidate_isolated,
+    load_official_groundtruth,
+)
 from benchmarks.telemetry_poller import InFlightTelemetryPoller  # noqa: E402
 
 
@@ -174,44 +179,72 @@ def _call_ncm_generate(
 def run_reference_evalplus_arm(
     *,
     tasks: Sequence[Dict[str, Any]],
+    expected_output: Mapping[str, Any],
     reference_url: str,
     reference_model: str,
     timeout_s: float = 180.0,
+    samples_out: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Run standard single-attempt EvalPlus HumanEval+ on the 30B+ reference model."""
+    """Run standard single-attempt EvalPlus on the 30B+ reference model with isolated grading & aligned timing."""
     rows: List[Dict[str, Any]] = []
-    latencies: List[float] = []
+    req_latencies: List[float] = []
+    grade_latencies: List[float] = []
+    exported_samples: List[Dict[str, str]] = []
+    failure_count = 0
+    timeout_count = 0
     with InFlightTelemetryPoller(interval_s=0.25) as poller:
         for task in tasks:
             prompt = task["prompt"]
-            res = _call_chat_completion(
-                base_url=reference_url,
-                model=reference_model,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": (
-                            "Complete the following Python function. Return ONLY valid Python code "
-                            "(including the function signature and any needed imports), no explanation.\n\n"
-                            f"```python\n{prompt}\n```"
-                        ),
-                    }
-                ],
-                max_tokens=512,
-                temperature=0.0,
-                timeout_s=timeout_s,
+            cand = ""
+            req_err: Optional[str] = None
+            t0 = time.perf_counter()
+            try:
+                res = _call_chat_completion(
+                    base_url=reference_url,
+                    model=reference_model,
+                    messages=[
+                        {
+                            "role": "user",
+                            "content": (
+                                "Complete the following Python function. Return ONLY valid Python code "
+                                "(including the function signature and any needed imports), no explanation.\n\n"
+                                f"```python\n{prompt}\n```"
+                            ),
+                        }
+                    ],
+                    max_tokens=512,
+                    temperature=0.0,
+                    timeout_s=timeout_s,
+                )
+                lat = float(res["elapsed_s"])
+                cand = _extract_python_code(res["full_text"], prompt)
+            except Exception as exc:
+                lat = time.perf_counter() - t0
+                req_err = f"{type(exc).__name__}:{exc}"[:180]
+                failure_count += 1
+                if "timed out" in req_err.lower() or "timeout" in req_err.lower():
+                    timeout_count += 1
+            req_latencies.append(lat)
+            exported_samples.append({"task_id": task["task_id"], "solution": cand})
+            ev = grade_candidate_isolated(
+                task=task,
+                cand_code=cand,
+                expected_entry=expected_output[task["task_id"]],
             )
-            lat = float(res["elapsed_s"])
-            latencies.append(lat)
-            cand = _extract_python_code(res["full_text"], prompt)
-            ev = _eval_candidate(task, cand)
+            grade_latencies.append(float(ev["grading_s"]))
+            if ev["status"] == "timeout":
+                timeout_count += 1
             rows.append({
                 "task_id": task["task_id"],
                 "base_ok": bool(ev["base_ok"]),
                 "plus_ok": bool(ev["plus_ok"]),
-                "latency_s": round(lat, 4),
+                "status": ev["status"],
+                "error": req_err or ev["error"],
+                "request_to_candidate_s": round(lat, 4),
+                "grading_s": round(float(ev["grading_s"]), 4),
             })
 
+    samples_meta = export_evalplus_samples_jsonl(samples_out, exported_samples) if samples_out else None
     n = len(rows)
     base_pass = sum(1 for r in rows if r["base_ok"])
     plus_pass = sum(1 for r in rows if r["plus_ok"])
@@ -222,8 +255,13 @@ def run_reference_evalplus_arm(
         "base_pass_pct": round(base_pass / max(1, n) * 100.0, 2),
         "plus_passed": plus_pass,
         "plus_pass_pct": round(plus_pass / max(1, n) * 100.0, 2),
-        "latency": summarize_latency_distribution(latencies),
+        "failure_count": failure_count,
+        "timeout_count": timeout_count,
+        "latency": summarize_latency_distribution(req_latencies),
+        "request_to_candidate_latency": summarize_latency_distribution(req_latencies),
+        "grading_latency": summarize_latency_distribution(grade_latencies),
         "in_flight_telemetry": poller.summary(),
+        "exported_samples": samples_meta,
         "per_case": rows,
     }
 
@@ -231,58 +269,115 @@ def run_reference_evalplus_arm(
 def run_ncm_evalplus_arm(
     *,
     tasks: Sequence[Dict[str, Any]],
+    expected_output: Mapping[str, Any],
     ncm_url: str,
     expert: str = "core",
     timeout_s: float = 90.0,
+    single_samples_out: Optional[Path] = None,
+    verifier_samples_out: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Run NCM 27-expert EvalPlus HumanEval+ in separate single-attempt vs public-doctest verifier-assisted arms."""
+    """Run NCM 27-expert EvalPlus in separate single-attempt vs public-doctest verifier-assisted arms."""
     single_rows: List[Dict[str, Any]] = []
     ver_rows: List[Dict[str, Any]] = []
     single_lats: List[float] = []
     ver_lats: List[float] = []
+    single_grade_lats: List[float] = []
+    ver_grade_lats: List[float] = []
+    single_samples: List[Dict[str, str]] = []
+    ver_samples: List[Dict[str, str]] = []
+    single_fail = single_to = ver_fail = ver_to = 0
 
     with InFlightTelemetryPoller(interval_s=0.25) as poller:
         for task in tasks:
             prompt = task["prompt"]
-            r1 = _call_ncm_generate(
-                ncm_url,
-                expert=expert,
-                header=prompt,
-                unit_tests=[],
-                num_candidates=1,
-                temperature=0.0,
-                timeout_s=timeout_s,
-            )
-            single_lats.append(float(r1.get("_wall_s", 0.0)))
-            ev1 = _eval_candidate(task, str(r1.get("code", "")))
+            tid = task["task_id"]
+            # Single-attempt (N=1, blind)
+            code1 = ""
+            err1: Optional[str] = None
+            t0 = time.perf_counter()
+            try:
+                r1 = _call_ncm_generate(
+                    ncm_url,
+                    expert=expert,
+                    header=prompt,
+                    unit_tests=[],
+                    num_candidates=1,
+                    temperature=0.0,
+                    timeout_s=timeout_s,
+                )
+                lat1 = float(r1.get("_wall_s", 0.0))
+                code1 = str(r1.get("code", ""))
+            except Exception as exc:
+                lat1 = time.perf_counter() - t0
+                err1 = f"{type(exc).__name__}:{exc}"[:180]
+                single_fail += 1
+                if "timeout" in err1.lower() or "timed out" in err1.lower():
+                    single_to += 1
+            single_lats.append(lat1)
+            single_samples.append({"task_id": tid, "solution": code1})
+            ev1 = grade_candidate_isolated(task=task, cand_code=code1, expected_entry=expected_output[tid])
+            single_grade_lats.append(float(ev1["grading_s"]))
+            if ev1["status"] == "timeout":
+                single_to += 1
             single_rows.append({
-                "task_id": task["task_id"],
+                "task_id": tid,
                 "base_ok": bool(ev1["base_ok"]),
                 "plus_ok": bool(ev1["plus_ok"]),
-                "latency_s": round(float(r1.get("_wall_s", 0.0)), 4),
+                "status": ev1["status"],
+                "error": err1 or ev1["error"],
+                "request_to_candidate_s": round(lat1, 4),
+                "grading_s": round(float(ev1["grading_s"]), 4),
             })
 
+            # Verifier-assisted (N=4, public doctests ONLY)
             pub_tests = extract_public_doctest_asserts(prompt, task["entry_point"])
-            r4 = _call_ncm_generate(
-                ncm_url,
-                expert=expert,
-                header=prompt,
-                unit_tests=pub_tests,
-                num_candidates=4,
-                temperature=None,
-                timeout_s=timeout_s,
-            )
-            ver_lats.append(float(r4.get("_wall_s", 0.0)))
-            ev4 = _eval_candidate(task, str(r4.get("code", "")))
+            code4 = ""
+            err4: Optional[str] = None
+            t1 = time.perf_counter()
+            try:
+                r4 = _call_ncm_generate(
+                    ncm_url,
+                    expert=expert,
+                    header=prompt,
+                    unit_tests=pub_tests,
+                    num_candidates=4,
+                    temperature=None,
+                    timeout_s=timeout_s,
+                )
+                lat4 = float(r4.get("_wall_s", 0.0))
+                code4 = str(r4.get("code", ""))
+            except Exception as exc:
+                lat4 = time.perf_counter() - t1
+                err4 = f"{type(exc).__name__}:{exc}"[:180]
+                ver_fail += 1
+                if "timeout" in err4.lower() or "timed out" in err4.lower():
+                    ver_to += 1
+            ver_lats.append(lat4)
+            ver_samples.append({"task_id": tid, "solution": code4})
+            ev4 = grade_candidate_isolated(task=task, cand_code=code4, expected_entry=expected_output[tid])
+            ver_grade_lats.append(float(ev4["grading_s"]))
+            if ev4["status"] == "timeout":
+                ver_to += 1
             ver_rows.append({
-                "task_id": task["task_id"],
+                "task_id": tid,
                 "public_doctest_count": len(pub_tests),
                 "base_ok": bool(ev4["base_ok"]),
                 "plus_ok": bool(ev4["plus_ok"]),
-                "latency_s": round(float(r4.get("_wall_s", 0.0)), 4),
+                "status": ev4["status"],
+                "error": err4 or ev4["error"],
+                "request_to_candidate_s": round(lat4, 4),
+                "grading_s": round(float(ev4["grading_s"]), 4),
             })
 
-    def _agg(rows: List[Dict[str, Any]], lats: List[float], mode_label: str) -> Dict[str, Any]:
+    def _agg(
+        rows: List[Dict[str, Any]],
+        lats: List[float],
+        glats: List[float],
+        mode_label: str,
+        fails: int,
+        tos: int,
+        samples_meta: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
         n = len(rows)
         bp = sum(1 for r in rows if r["base_ok"])
         pp = sum(1 for r in rows if r["plus_ok"])
@@ -293,13 +388,22 @@ def run_ncm_evalplus_arm(
             "base_pass_pct": round(bp / max(1, n) * 100.0, 2),
             "plus_passed": pp,
             "plus_pass_pct": round(pp / max(1, n) * 100.0, 2),
+            "failure_count": fails,
+            "timeout_count": tos,
             "latency": summarize_latency_distribution(lats),
+            "request_to_candidate_latency": summarize_latency_distribution(lats),
+            "grading_latency": summarize_latency_distribution(glats),
+            "exported_samples": samples_meta,
             "per_case": rows,
         }
 
+    s_meta = export_evalplus_samples_jsonl(single_samples_out, single_samples) if single_samples_out else None
+    v_meta = export_evalplus_samples_jsonl(verifier_samples_out, ver_samples) if verifier_samples_out else None
     return {
-        "single_attempt": _agg(single_rows, single_lats, "single_attempt"),
-        "verifier_assisted_public_doctests": _agg(ver_rows, ver_lats, "verifier_assisted_public_doctests"),
+        "single_attempt": _agg(single_rows, single_lats, single_grade_lats, "single_attempt", single_fail, single_to, s_meta),
+        "verifier_assisted_public_doctests": _agg(
+            ver_rows, ver_lats, ver_grade_lats, "verifier_assisted_public_doctests", ver_fail, ver_to, v_meta
+        ),
         "in_flight_telemetry": poller.summary(),
     }
 
@@ -324,75 +428,142 @@ def _extract_json_object(raw: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def resolve_authoritative_specialist(
+    parsed: Optional[Mapping[str, Any]],
+    allowed_experts: Sequence[str],
+) -> Tuple[bool, Optional[str], str]:
+    """Enforce single authoritative `specialist` field; reject explicit conflicts with `arguments.expert`."""
+    if not isinstance(parsed, Mapping):
+        return False, None, "invalid_json"
+    top_spec = str(parsed.get("specialist") or "").strip()
+    args_d = parsed.get("arguments") if isinstance(parsed.get("arguments"), Mapping) else {}
+    arg_exp = str(args_d.get("expert") or "").strip()
+    if top_spec and arg_exp and top_spec != arg_exp:
+        return False, None, f"conflict_specialist_vs_expert:{top_spec}!={arg_exp}"
+    chosen = top_spec or arg_exp
+    if not chosen:
+        return False, None, "missing_specialist"
+    if chosen not in set(allowed_experts):
+        return False, chosen, f"unregistered_specialist:{chosen}"
+    return True, chosen, "ok"
+
+
 def run_fullstack_controller_ncm_evalplus_arm(
     *,
     tasks: Sequence[Dict[str, Any]],
+    expected_output: Mapping[str, Any],
     controller_url: str,
     controller_model: str,
     ncm_url: str,
-    allowed_experts: Sequence[str] = ("core", "data", "security_sast_hardening", "regex_parsing", "bugfix_diff_patch"),
+    allowed_experts: Sequence[str] = ("core", "algo_competitive", "data", "security_sast_hardening", "regex_parsing", "bugfix_diff_patch"),
+    contract_mode: str = "authoritative_specialist_immutable_signature",
     controller_max_tokens: int = 4096,
     timeout_s: float = 240.0,
+    samples_out: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Run co-resident Controller (e.g. Falcon-H1R-7B) + 27-Expert NCM end-to-end on EvalPlus HumanEval+."""
-    sys_prompt = (
-        "You are an NCM Architect controller. Respond with ONLY a single strict JSON object:\n"
-        '{"role": "ncm-delivery", "specialist": "<expert>", "tool": "ncm_generate_function", '
-        '"arguments": {"expert": "<expert>", "header": "<exact python imports + def signature + concise docstring>"}}\n'
-        f"Allowed experts: {list(allowed_experts)}. "
-        "Preserve the exact Python function name, parameters, return type, and any imports from the prompt in arguments.header. "
-        "Do not write the function body or prose outside JSON."
-    )
+    """Run co-resident Controller + 27-Expert NCM end-to-end on EvalPlus with aligned timing & isolated grading."""
+    if contract_mode == "authoritative_specialist_immutable_signature":
+        sys_prompt = (
+            "You are an NCM Architect controller. Respond with ONLY a single strict JSON object:\n"
+            '{"role": "ncm-delivery", "specialist": "<expert>", "tool": "ncm_generate_function", '
+            '"arguments": {"guidance": "<concise 1-sentence implementation hint under 40 words>"}}\n'
+            f"Allowed specialists: {list(allowed_experts)}. "
+            "Do NOT rewrite the function signature or imports (the runtime preserves them verbatim). "
+            "Do NOT emit prose outside JSON."
+        )
+    else:
+        sys_prompt = (
+            "You are an NCM Architect controller. Respond with ONLY a single strict JSON object:\n"
+            '{"role": "ncm-delivery", "specialist": "<expert>", "tool": "ncm_generate_function", '
+            '"arguments": {"expert": "<expert>", "header": "<exact python imports + def signature + concise docstring>"}}\n'
+            f"Allowed experts: {list(allowed_experts)}. "
+            "Preserve the exact Python function name, parameters, return type, and any imports from the prompt in arguments.header. "
+            "Do not write the function body or prose outside JSON."
+        )
+
     rows: List[Dict[str, Any]] = []
     ctrl_lats: List[float] = []
-    ncm_lats: List[float] = []
-    e2e_lats: List[float] = []
+    ncm_dispatched_lats: List[float] = []
+    e2e_req_lats: List[float] = []
+    grade_lats: List[float] = []
+    exported_samples: List[Dict[str, str]] = []
+
     schema_ok_count = 0
     valid_expert_count = 0
+    conflict_rejected_count = 0
+    dispatched_count = 0
+    undispatched_count = 0
+    failure_count = 0
+    timeout_count = 0
 
     with InFlightTelemetryPoller(interval_s=0.25) as poller:
         for task in tasks:
+            tid = task["task_id"]
             prompt = task["prompt"]
             pub_tests = extract_public_doctest_asserts(prompt, task["entry_point"])
-            t0 = time.perf_counter()
-            ctrl_res = _call_chat_completion(
-                base_url=controller_url,
-                model=controller_model,
-                messages=[
-                    {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": f"TASK_ID: {task['task_id']}\nPROMPT:\n```python\n{prompt}\n```\nRespond with strict JSON only."},
-                ],
-                max_tokens=controller_max_tokens,
-                temperature=0.0,
-                timeout_s=timeout_s,
-            )
-            c_lat = float(ctrl_res["elapsed_s"])
+
+            t_ctrl0 = time.perf_counter()
+            ctrl_err: Optional[str] = None
+            raw_ctrl_text = ""
+            try:
+                ctrl_res = _call_chat_completion(
+                    base_url=controller_url,
+                    model=controller_model,
+                    messages=[
+                        {"role": "system", "content": sys_prompt},
+                        {"role": "user", "content": f"TASK_ID: {tid}\nPROMPT:\n```python\n{prompt}\n```\nRespond with strict JSON only."},
+                    ],
+                    max_tokens=controller_max_tokens,
+                    temperature=0.0,
+                    timeout_s=timeout_s,
+                )
+                c_lat = float(ctrl_res["elapsed_s"])
+                raw_ctrl_text = ctrl_res["full_text"]
+            except Exception as exc:
+                c_lat = time.perf_counter() - t_ctrl0
+                ctrl_err = f"{type(exc).__name__}:{exc}"[:180]
+                failure_count += 1
+                if "timeout" in ctrl_err.lower() or "timed out" in ctrl_err.lower():
+                    timeout_count += 1
             ctrl_lats.append(c_lat)
 
-            parsed = _extract_json_object(ctrl_res["full_text"])
-            schema_ok = (
-                isinstance(parsed, dict)
-                and parsed.get("tool") == "ncm_generate_function"
-                and isinstance(parsed.get("arguments"), dict)
-                and bool(str(parsed["arguments"].get("header", "")).strip())
-            )
+            parsed = _extract_json_object(raw_ctrl_text)
+            if contract_mode == "authoritative_specialist_immutable_signature":
+                schema_ok = (
+                    isinstance(parsed, dict)
+                    and parsed.get("tool") == "ncm_generate_function"
+                    and isinstance(parsed.get("arguments"), dict)
+                )
+            else:
+                schema_ok = (
+                    isinstance(parsed, dict)
+                    and parsed.get("tool") == "ncm_generate_function"
+                    and isinstance(parsed.get("arguments"), dict)
+                    and bool(str(parsed["arguments"].get("header", "")).strip())
+                )
             if schema_ok:
                 schema_ok_count += 1
 
-            routed_expert = ""
-            if isinstance(parsed, dict):
-                args_d = parsed.get("arguments") if isinstance(parsed.get("arguments"), dict) else {}
-                routed_expert = str(args_d.get("expert") or parsed.get("specialist") or "").strip()
-            expert_valid = routed_expert in set(allowed_experts)
+            expert_valid, routed_expert, dispatch_reason = resolve_authoritative_specialist(parsed, allowed_experts)
+            if dispatch_reason.startswith("conflict_specialist_vs_expert"):
+                conflict_rejected_count += 1
             if expert_valid:
                 valid_expert_count += 1
 
-            n_lat = 0.0
-            base_ok = False
-            plus_ok = False
+            dispatched = False
+            n_lat: Optional[float] = None
+            cand_code = ""
             ncm_error: Optional[str] = None
-            if schema_ok and expert_valid:
-                hdr = str(parsed["arguments"]["header"])
+            if schema_ok and expert_valid and routed_expert:
+                dispatched = True
+                dispatched_count += 1
+                if contract_mode == "authoritative_specialist_immutable_signature":
+                    # Preserve verbatim prompt (imports + signature + docstring); append optional guidance comment safely
+                    guidance = str((parsed or {}).get("arguments", {}).get("guidance") or "").strip().replace("\n", " ")[:200]
+                    hdr = f"{prompt.rstrip()}\n    # Guidance: {guidance}\n" if guidance else prompt
+                else:
+                    hdr = str(parsed["arguments"]["header"])
+                t_ncm0 = time.perf_counter()
                 try:
                     r_ncm = _call_ncm_generate(
                         ncm_url,
@@ -403,48 +574,87 @@ def run_fullstack_controller_ncm_evalplus_arm(
                         temperature=None,
                         timeout_s=min(90.0, timeout_s),
                     )
-                    n_lat = float(r_ncm.get("_wall_s", 0.0))
-                    ev = _eval_candidate(task, str(r_ncm.get("code", "")))
-                    base_ok = bool(ev["base_ok"])
-                    plus_ok = bool(ev["plus_ok"])
+                    n_lat = float(r_ncm.get("_wall_s", time.perf_counter() - t_ncm0))
+                    cand_code = str(r_ncm.get("code", ""))
                 except Exception as exc:
-                    ncm_error = str(exc)[:200]
-            e2e_lat = time.perf_counter() - t0
-            ncm_lats.append(n_lat)
-            e2e_lats.append(e2e_lat)
+                    n_lat = time.perf_counter() - t_ncm0
+                    ncm_error = f"{type(exc).__name__}:{exc}"[:180]
+                    failure_count += 1
+                    if "timeout" in ncm_error.lower() or "timed out" in ncm_error.lower():
+                        timeout_count += 1
+                ncm_dispatched_lats.append(n_lat)
+            else:
+                undispatched_count += 1
+
+            # Request-to-candidate latency EXCLUDES offline grading
+            e2e_req_s = c_lat + (n_lat if n_lat is not None else 0.0)
+            e2e_req_lats.append(e2e_req_s)
+            exported_samples.append({"task_id": tid, "solution": cand_code})
+
+            if dispatched and cand_code:
+                ev = grade_candidate_isolated(task=task, cand_code=cand_code, expected_entry=expected_output[tid])
+                g_lat = float(ev["grading_s"])
+                if ev["status"] == "timeout":
+                    timeout_count += 1
+                base_ok = bool(ev["base_ok"])
+                plus_ok = bool(ev["plus_ok"])
+                status = ev["status"]
+                grade_err = ev["error"]
+            else:
+                g_lat = 0.0
+                base_ok = False
+                plus_ok = False
+                status = "undispatched" if not dispatched else "fail"
+                grade_err = dispatch_reason if not dispatched else (ncm_error or "empty_candidate")
+            grade_lats.append(g_lat)
+
             rows.append({
-                "task_id": task["task_id"],
+                "task_id": tid,
                 "controller_schema_ok": schema_ok,
-                "routed_expert": routed_expert or None,
+                "routed_expert": routed_expert,
                 "expert_valid": expert_valid,
+                "dispatch_reason": dispatch_reason,
+                "dispatched": dispatched,
                 "public_doctest_count": len(pub_tests),
                 "base_ok": base_ok,
                 "plus_ok": plus_ok,
+                "status": status,
+                "error": ctrl_err or ncm_error or grade_err,
                 "controller_latency_s": round(c_lat, 4),
-                "ncm_latency_s": round(n_lat, 4),
-                "e2e_latency_s": round(e2e_lat, 4),
-                "ncm_error": ncm_error,
+                "ncm_latency_s": round(n_lat, 4) if n_lat is not None else None,
+                "e2e_request_to_candidate_s": round(e2e_req_s, 4),
+                "grading_s": round(g_lat, 4),
             })
 
+    samples_meta = export_evalplus_samples_jsonl(samples_out, exported_samples) if samples_out else None
     n = len(rows)
     bp = sum(1 for r in rows if r["base_ok"])
     pp = sum(1 for r in rows if r["plus_ok"])
     return {
-        "mode": "fullstack_controller_plus_ncm_public_doctests",
+        "mode": f"fullstack_{contract_mode}",
+        "contract_mode": contract_mode,
         "controller_model": controller_model,
+        "controller_max_tokens": controller_max_tokens,
         "total": n,
         "controller_schema_ok_count": schema_ok_count,
         "controller_schema_ok_pct": round(schema_ok_count / max(1, n) * 100.0, 2),
         "valid_expert_count": valid_expert_count,
         "valid_expert_pct": round(valid_expert_count / max(1, n) * 100.0, 2),
+        "conflict_rejected_count": conflict_rejected_count,
+        "dispatched_count": dispatched_count,
+        "undispatched_count": undispatched_count,
+        "failure_count": failure_count,
+        "timeout_count": timeout_count,
         "base_passed": bp,
         "base_pass_pct": round(bp / max(1, n) * 100.0, 2),
         "plus_passed": pp,
         "plus_pass_pct": round(pp / max(1, n) * 100.0, 2),
         "controller_latency": summarize_latency_distribution(ctrl_lats),
-        "ncm_latency": summarize_latency_distribution(ncm_lats),
-        "e2e_latency": summarize_latency_distribution(e2e_lats),
+        "ncm_latency_dispatched_only": summarize_latency_distribution(ncm_dispatched_lats),
+        "e2e_request_to_candidate_latency": summarize_latency_distribution(e2e_req_lats),
+        "grading_latency": summarize_latency_distribution(grade_lats),
         "in_flight_telemetry": poller.summary(),
+        "exported_samples": samples_meta,
         "per_case": rows,
     }
 
@@ -476,37 +686,47 @@ def compute_paired_breakdown(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Step 1 Matched Public EvalPlus HumanEval+ Comparison.")
+    parser = argparse.ArgumentParser(description="Step 1 Matched Public EvalPlus Comparison (HumanEval+ / MBPP+).")
+    parser.add_argument("--dataset", choices=("humaneval", "mbpp"), default="humaneval")
     parser.add_argument("--reference-url", type=str, required=True)
     parser.add_argument("--reference-model", type=str, required=True)
     parser.add_argument("--ncm-url", type=str, required=True)
-    parser.add_argument("--limit", type=int, default=50, help="Number of HumanEval+ tasks (0 = all 164).")
+    parser.add_argument("--limit", type=int, default=50, help="Number of tasks (0 = all).")
     parser.add_argument("--timeout", type=float, default=180.0)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
 
-    all_tasks = get_human_eval_plus()
+    all_tasks = get_human_eval_plus() if args.dataset == "humaneval" else get_mbpp_plus()
+    gt_bundle = load_official_groundtruth(args.dataset, all_tasks)
     ordered_ids = sorted(all_tasks.keys(), key=lambda x: int(x.split("/")[1]))
     selected_ids = ordered_ids if args.limit <= 0 else ordered_ids[: args.limit]
     tasks = [all_tasks[tid] for tid in selected_ids]
 
+    samples_dir = args.out.parent / f"{args.out.stem}_samples"
     ref_arm = run_reference_evalplus_arm(
         tasks=tasks,
+        expected_output=gt_bundle["expected_output"],
         reference_url=args.reference_url,
         reference_model=args.reference_model,
         timeout_s=args.timeout,
+        samples_out=samples_dir / "reference.jsonl",
     )
     ncm_arm = run_ncm_evalplus_arm(
         tasks=tasks,
+        expected_output=gt_bundle["expected_output"],
         ncm_url=args.ncm_url,
         timeout_s=min(90.0, args.timeout),
+        single_samples_out=samples_dir / "ncm_single.jsonl",
+        verifier_samples_out=samples_dir / "ncm_verifier_public.jsonl",
     )
 
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "generated_at": _utc_now(),
-        "benchmark": "evalplus_humaneval_plus",
+        "benchmark": f"evalplus_{args.dataset}_plus",
         "evalplus_version": str(getattr(evalplus, "__version__", "unknown")),
+        "dataset_hash": gt_bundle["dataset_hash"],
+        "runner_sha256": compute_file_sha256(Path(__file__)),
         "task_count": len(tasks),
         "task_ids_sha256": canonical_sha256(selected_ids),
         "reference_model": args.reference_model,
