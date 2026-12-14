@@ -838,17 +838,34 @@ class NCMInferenceEngine:
         return scored
 
     @staticmethod
-    def _trim_infill_suffix_overlap(comp: str, suffix_text: str) -> str:
-        """Removes trailing infill lines that duplicate the opening line of suffix_code."""
-        first_suf = next((ln.strip() for ln in (suffix_text or "").splitlines() if ln.strip()), "")
-        if not first_suf:
+    def _trim_infill_suffix_overlap(comp: str, suffix_text: str, prefix_text: str = "") -> str:
+        """Removes FIM stop tokens & trailing infill lines duplicating suffix opening while preserving newlines."""
+        if not comp:
             return comp
-        lines = comp.splitlines()
-        while lines and (not lines[-1].strip() or lines[-1].strip() == first_suf):
-            removed = lines.pop()
-            if removed.strip() == first_suf:
-                break
-        return "\n".join(lines)
+        for stop_tok in ("<|file_sep|>", "<|fim_pad|>", "<|endoftext|>", "<|im_end|>", "<|repo_name|>"):
+            pos = comp.find(stop_tok)
+            if pos != -1:
+                comp = comp[:pos]
+        if not comp:
+            return comp
+        first_suf = next((ln.strip() for ln in (suffix_text or "").splitlines() if ln.strip()), "")
+        lines = comp.splitlines(keepends=True)
+        if first_suf:
+            idx = len(lines) - 1
+            while idx >= 0 and not lines[idx].strip():
+                idx -= 1
+            if idx >= 0 and lines[idx].strip() == first_suf:
+                lines = lines[:idx]
+        cleaned = "".join(lines)
+        if (
+            cleaned
+            and (not prefix_text or prefix_text.endswith(("\n", "\r")))
+            and suffix_text
+            and not suffix_text.startswith(("\n", "\r"))
+            and not cleaned.endswith(("\n", "\r"))
+        ):
+            cleaned += "\n"
+        return cleaned
 
     @staticmethod
     def _get_boundary_token_ids(tokenizer) -> Set[int]:
@@ -1065,7 +1082,7 @@ class NCMInferenceEngine:
         candidates: List[str] = []
         for comp in out_texts:
             if cond.is_infill:
-                cleaned_mid = self._trim_infill_suffix_overlap(comp, cond.suffix_text)
+                cleaned_mid = self._trim_infill_suffix_overlap(comp, cond.suffix_text, cond.prefix_text)
                 candidates.append(cond.prefix_text + cleaned_mid + cond.suffix_text)
             else:
                 candidates.append(self._trim_hf_completion(expert.verifier_type, cond.prefix_text, comp))

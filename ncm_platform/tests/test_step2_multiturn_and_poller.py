@@ -193,14 +193,43 @@ def test_v5_holdout_disjoint_and_regression_test_extractor() -> None:
     v5_fns = {c["signature"].split("(")[0] for c in MULTI_TURN_HOLDOUT_V5_25_CASES}
     assert old_fns.isdisjoint(v5_fns)
 
-    extracted = extract_safe_regression_tests({
+    extracted, proposed = extract_safe_regression_tests({
         "arguments": {
             "regression_tests": [
                 "assert f(1) == 2",
                 "import os; os.system('bad')",
                 "assert f(0) == 1",
+                "assert other_fn(1) == 2",
+                "assert f(os.getcwd()) == 'x'",
                 "assert f(2) == 3",
             ]
         }
-    }, max_tests=2)
+    }, target_fn_name="f", max_tests=2)
+    assert proposed == 6
     assert extracted == ["assert f(1) == 2", "assert f(0) == 1"]
+
+
+def test_v6_infill_assembly_preserves_boundaries_and_newlines() -> None:
+    import ast
+    from runtime.engine.inference import NCMInferenceEngine
+
+    prefix = "def add_all(xs):\n    total = 0\n"
+    comp = "    for x in xs:\n        total += x\n"
+    suffix = "    return total\n"
+    mid = NCMInferenceEngine._trim_infill_suffix_overlap(comp, suffix, prefix)
+    assembled = prefix + mid + suffix
+    assert assembled.startswith(prefix)
+    assert assembled.endswith(suffix)
+    ast.parse(assembled)
+
+    # Also when completion duplicates suffix opening line and omits trailing newline
+    comp_dup = "    for x in xs:\n        total += x\n    return total"
+    mid2 = NCMInferenceEngine._trim_infill_suffix_overlap(comp_dup, suffix, prefix)
+    assembled2 = prefix + mid2 + suffix
+    # Also when completion emits FIM stop token `<|file_sep|>`
+    comp_sep = "    for x in xs:\n        total += x\n<|file_sep|>extra garbage"
+    mid3 = NCMInferenceEngine._trim_infill_suffix_overlap(comp_sep, suffix, prefix)
+    assembled3 = prefix + mid3 + suffix
+    assert "<|file_sep|>" not in assembled3
+    assert assembled3.startswith(prefix) and assembled3.endswith(suffix)
+    ast.parse(assembled3)

@@ -552,17 +552,44 @@ def assemble_deterministic_header(source_signature: str, guidance: str = "", imp
     return f'{prefix}def {clean_sig}:\n    """{clean_doc}"""'
 
 
-def extract_safe_regression_tests(parsed: Optional[Mapping[str, Any]], max_tests: int = 2) -> List[str]:
-    """Extract up to `max_tests` AST-valid single-line `assert ...` statements synthesized by controller."""
+def _is_safe_literal_ast(node: Any) -> bool:
+    """Allow ONLY pure Python literals (Constants, unary +/- numbers, and literal containers)."""
+    import ast
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (type(None), bool, int, float, str))
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+        return isinstance(node.operand, ast.Constant) and isinstance(node.operand.value, (int, float))
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return len(node.elts) <= 16 and all(_is_safe_literal_ast(e) for e in node.elts)
+    if isinstance(node, ast.Dict):
+        return (
+            len(node.keys) <= 16
+            and all(k is not None and _is_safe_literal_ast(k) for k in node.keys)
+            and all(_is_safe_literal_ast(v) for v in node.values)
+        )
+    return False
+
+
+def extract_safe_regression_tests(
+    parsed: Optional[Mapping[str, Any]],
+    *,
+    target_fn_name: Optional[str] = None,
+    max_tests: int = 2,
+) -> tuple[List[str], int]:
+    """Extract up to `max_tests` restricted literal-equality assertions: `assert fn(lit, ...) ==|is lit`.
+
+    Returns `(accepted_tests, proposed_count)` so callers can record acceptance/dispatch counts.
+    """
     import ast
     if not isinstance(parsed, Mapping):
-        return []
+        return [], 0
     args = parsed.get("arguments")
     if not isinstance(args, Mapping):
-        return []
+        return [], 0
     raw_list = args.get("regression_tests")
     if not isinstance(raw_list, list):
-        return []
+        return [], 0
+    proposed = len(raw_list)
     out: List[str] = []
     for item in raw_list:
         if not isinstance(item, str):
@@ -572,13 +599,33 @@ def extract_safe_regression_tests(parsed: Optional[Mapping[str, Any]], max_tests
             continue
         try:
             tree = ast.parse(stmt, mode="exec")
-            if len(tree.body) == 1 and isinstance(tree.body[0], ast.Assert):
-                out.append(stmt)
+            if len(tree.body) != 1 or not isinstance(tree.body[0], ast.Assert):
+                continue
+            test_node = tree.body[0].test
+            if (
+                not isinstance(test_node, ast.Compare)
+                or len(test_node.ops) != 1
+                or len(test_node.comparators) != 1
+                or not isinstance(test_node.ops[0], (ast.Eq, ast.Is))
+            ):
+                continue
+            call_node = test_node.left
+            if not isinstance(call_node, ast.Call) or not isinstance(call_node.func, ast.Name):
+                continue
+            if target_fn_name and call_node.func.id != target_fn_name:
+                continue
+            if not all(_is_safe_literal_ast(a) for a in call_node.args):
+                continue
+            if not all(kw.arg is not None and _is_safe_literal_ast(kw.value) for kw in call_node.keywords):
+                continue
+            if not _is_safe_literal_ast(test_node.comparators[0]):
+                continue
+            out.append(stmt)
         except SyntaxError:
             continue
         if len(out) >= max_tests:
             break
-    return out
+    return out, proposed
 
 
 def _header_token_count(parsed: Mapping[str, Any]) -> int:
@@ -597,6 +644,7 @@ def run_step2_multiturn_benchmark(
     timeout_s: float = 180.0,
     contract_mode: str = "legacy",
     matched_context_slope_ok: Optional[bool] = None,
+    use_bwrap_verifier: bool = True,
     serving_config: Optional[Mapping[str, Any]] = None,
     registry_path: str = "config/registry_v32_15b_27experts.json",
     cases: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -637,6 +685,20 @@ def run_step2_multiturn_benchmark(
     recovery_total = 0
     recovery_schema_ok = 0
     recovery_hidden_pass = 0
+    reg_tests_proposed = 0
+    reg_tests_accepted = 0
+    reg_tests_dispatched = 0
+
+    def _verify_hidden(cand_code: str, hidden_tests: List[str]) -> tuple[bool, Optional[str]]:
+        if mode == "live" and use_bwrap_verifier:
+            from benchmarks.wsl_sandboxed_evalplus import verify_python_candidate_bwrap
+            vres_b = verify_python_candidate_bwrap(cand_code, hidden_tests)
+            ok = bool(vres_b.get("ast_valid") and vres_b.get("tests_passed"))
+            return ok, (None if ok else str(vres_b.get("error") or "bwrap_verify_failed")[:200])
+        vres = verify_python_candidate(cand_code, hidden_tests)
+        ok = bool(vres.ast_valid and vres.tests_passed)
+        err = None if ok else str(getattr(vres, "error", None) or getattr(vres, "stderr", None) or f"ast={vres.ast_valid},tests={vres.tests_passed}")[:200]
+        return ok, err
 
     poller_kwargs: Dict[str, Any] = {"interval_s": 0.25}
     if gpu_sampler is not None:
@@ -728,10 +790,7 @@ def run_step2_multiturn_benchmark(
                             ncm_url, dispatch_payload1, case["public_tests"], timeout_s=min(90.0, timeout_s)
                         )
                         if code1:
-                            vres1 = verify_python_candidate(code1, list(case["hidden_tests"]))
-                            hidden1_ok = bool(vres1.ast_valid and vres1.tests_passed)
-                            if not hidden1_ok:
-                                hidden_err1 = str(getattr(vres1, "error", None) or getattr(vres1, "stderr", None) or f"ast={vres1.ast_valid},tests={vres1.tests_passed}")[:200]
+                            hidden1_ok, hidden_err1 = _verify_hidden(code1, list(case["hidden_tests"]))
                         else:
                             hidden_err1 = "empty_ncm_code"
                     except Exception as exc:
@@ -811,18 +870,22 @@ def run_step2_multiturn_benchmark(
                         try:
                             dispatch_payload2 = dict(parsed2)
                             turn2_unit_tests = list(case["public_tests"])
+                            target_fn = str(case.get("signature") or "").split("(", 1)[0].replace("def ", "").strip() or None
                             if contract_mode == "authoritative_specialist_immutable_signature":
                                 dispatch_payload2["specialist"] = resolved_spec2
                                 dispatch_payload2["arguments"] = {"expert": resolved_spec2, "header": assembled_hdr2}
-                                turn2_unit_tests.extend(extract_safe_regression_tests(parsed2, max_tests=2))
+                                accepted_reg, proposed_reg = extract_safe_regression_tests(
+                                    parsed2, target_fn_name=target_fn, max_tests=2
+                                )
+                                reg_tests_proposed += proposed_reg
+                                reg_tests_accepted += len(accepted_reg)
+                                reg_tests_dispatched += len(accepted_reg)
+                                turn2_unit_tests.extend(accepted_reg)
                             exec2, code2 = _call_live_ncm_execution(
                                 ncm_url, dispatch_payload2, turn2_unit_tests, timeout_s=min(90.0, timeout_s)
                             )
                             if code2:
-                                vres2 = verify_python_candidate(code2, list(case["hidden_tests"]))
-                                hidden2_ok = bool(vres2.ast_valid and vres2.tests_passed)
-                                if not hidden2_ok:
-                                    hidden_err2 = str(getattr(vres2, "error", None) or getattr(vres2, "stderr", None) or f"ast={vres2.ast_valid},tests={vres2.tests_passed}")[:200]
+                                hidden2_ok, hidden_err2 = _verify_hidden(code2, list(case["hidden_tests"]))
                             else:
                                 hidden_err2 = "empty_ncm_code"
                         except Exception as exc:
@@ -909,6 +972,10 @@ def run_step2_multiturn_benchmark(
             "recovery_schema_ok_pct": rec_schema_pct,
             "recovery_hidden_pass_count": recovery_hidden_pass,
             "recovery_hidden_pass_pct": rec_hidden_pct,
+            "regression_tests_proposed_count": reg_tests_proposed,
+            "regression_tests_accepted_count": reg_tests_accepted,
+            "regression_tests_dispatched_count": reg_tests_dispatched,
+            "hidden_verifier_containment": "bwrap_clearenv" if (mode == "live" and use_bwrap_verifier) else "local_python",
             "mean_think_chars": round(sum(think_chars_list) / max(1, len(think_chars_list)), 1),
             "mean_ttft_ms": round(sum(ttft_list) / len(ttft_list), 2) if ttft_list else None,
             "mean_tttc_ms": round(sum(tttc_list) / len(tttc_list), 2) if tttc_list else None,

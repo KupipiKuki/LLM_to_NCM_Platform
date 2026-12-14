@@ -32,7 +32,7 @@ from benchmarks.evalplus_isolated_grader import compute_file_sha256, _to_wsl_pat
 
 def _bwrap_base_cmd(
     *,
-    wsl_runner: str,
+    wsl_runner: str | None = None,
     wsl_samples: str | None = None,
     wsl_home: str = "/home/jmc53",
 ) -> List[str]:
@@ -41,6 +41,7 @@ def _bwrap_base_cmd(
         "--unshare-all",
         "--die-with-parent",
         "--new-session",
+        "--clearenv",
         "--proc", "/proc",
         "--dev", "/dev",
         "--tmpfs", "/tmp",
@@ -52,12 +53,14 @@ def _bwrap_base_cmd(
         "--ro-bind", f"{wsl_home}/.local/share/uv/python", f"{wsl_home}/.local/share/uv/python",
         "--ro-bind", f"{wsl_home}/.evalplus-venv", f"{wsl_home}/.evalplus-venv",
         "--ro-bind-try", f"{wsl_home}/.cache/evalplus", "/tmp/evalplus",
-        "--ro-bind", wsl_runner, "/opt/runner.py",
+        "--setenv", "PATH", "/usr/bin:/bin",
         "--setenv", "HOME", "/tmp",
         "--setenv", "XDG_CACHE_HOME", "/tmp",
         "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
         "--chdir", "/tmp",
     ]
+    if wsl_runner is not None:
+        cmd.extend(["--ro-bind", wsl_runner, "/opt/runner.py"])
     if wsl_samples is not None:
         cmd.extend(["--ro-bind", wsl_samples, "/input/samples.jsonl"])
     return cmd
@@ -86,7 +89,11 @@ def run_containment_self_test(
         "except OSError as e:",
         "    res['readonly_binds_enforced'] = True",
         "    res['readonly_error'] = f'{type(e).__name__}:{e}'",
-        "res['all_boundaries_enforced'] = bool(res['host_c_blocked'] and res['host_home_blocked'] and res['network_blocked'] and res['readonly_binds_enforced'])",
+        "allowed_env = {'PATH', 'HOME', 'XDG_CACHE_HOME', 'PYTHONDONTWRITEBYTECODE', 'PWD', 'LC_CTYPE'}",
+        "env_keys = sorted(os.environ.keys())",
+        "res['env_keys'] = env_keys",
+        "res['env_cleared'] = set(env_keys).issubset(allowed_env)",
+        "res['all_boundaries_enforced'] = bool(res['host_c_blocked'] and res['host_home_blocked'] and res['network_blocked'] and res['readonly_binds_enforced'] and res['env_cleared'])",
         "print(json.dumps(res))",
     ])
     bwrap_cmd = _bwrap_base_cmd(wsl_runner=_to_wsl_path(runner_path), wsl_home=wsl_home)
@@ -104,10 +111,63 @@ def run_containment_self_test(
     if not out_lines:
         raise RuntimeError(f"No JSON from bwrap self-test: {proc.stdout}")
     report = json.loads(out_lines[-1])
-    report["containment_runtime"] = "wsl_ubuntu_bwrap_unshare_all"
-    report["flags"] = ["--unshare-all", "--die-with-parent", "--new-session", "--ro-bind", "--tmpfs /tmp", "no /mnt/c", "no /home"]
+    report["containment_runtime"] = "wsl_ubuntu_bwrap_unshare_all_clearenv"
+    report["flags"] = ["--unshare-all", "--die-with-parent", "--new-session", "--clearenv", "--ro-bind", "--tmpfs /tmp", "no /mnt/c", "no /home"]
     report["wrapper_sha256"] = compute_file_sha256(Path(__file__))
     return report
+
+
+def verify_python_candidate_bwrap(
+    code: str,
+    unit_tests: List[str],
+    *,
+    wsl_distro: str = "Ubuntu",
+    wsl_home: str = "/home/jmc53",
+    timeout_s: float = 10.0,
+) -> Dict[str, Any]:
+    """Execute untrusted Python candidate + assertions inside hardened `bwrap --unshare-all --clearenv`."""
+    worker = (
+        "import ast, json, sys\n"
+        "p = json.loads(sys.stdin.read())\n"
+        "code, tests = p['code'], p['tests']\n"
+        "try:\n"
+        "    ast.parse(code)\n"
+        "except SyntaxError as e:\n"
+        "    print(json.dumps({'ast_valid': False, 'tests_passed': False, 'error': f'SyntaxError: {e}'}))\n"
+        "    sys.exit(0)\n"
+        "ns = {}\n"
+        "try:\n"
+        "    exec(code, ns)\n"
+        "    for t in tests:\n"
+        "        exec(t, ns)\n"
+        "    print(json.dumps({'ast_valid': True, 'tests_passed': True, 'error': None}))\n"
+        "except Exception as e:\n"
+        "    print(json.dumps({'ast_valid': True, 'tests_passed': False, 'error': f'{type(e).__name__}: {e}'}))\n"
+    )
+    bwrap_cmd = _bwrap_base_cmd(wsl_home=wsl_home)
+    bwrap_cmd.extend([f"{wsl_home}/.evalplus-venv/bin/python", "-B", "-c", worker])
+    try:
+        proc = subprocess.run(
+            ["wsl", "-d", wsl_distro, "--", *bwrap_cmd],
+            input=json.dumps({"code": code, "tests": list(unit_tests)}),
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ast_valid": True, "tests_passed": False, "error": f"bwrap_timeout_{timeout_s}s", "containment": "bwrap_clearenv"}
+    out_lines = [ln.strip() for ln in (proc.stdout or "").splitlines() if ln.strip().startswith("{")]
+    if proc.returncode != 0 or not out_lines:
+        return {
+            "ast_valid": False,
+            "tests_passed": False,
+            "error": f"bwrap_rc_{proc.returncode}:{(proc.stderr or '')[:160]}",
+            "containment": "bwrap_clearenv",
+        }
+    res = json.loads(out_lines[-1])
+    res["containment"] = "bwrap_clearenv"
+    return res
 
 
 def grade_samples_sandboxed_bwrap(
