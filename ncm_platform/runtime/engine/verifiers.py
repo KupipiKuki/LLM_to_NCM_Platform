@@ -230,6 +230,15 @@ def verify_python_candidate(
     if not tests:
         return VerificationResult(ast_valid=True, tests_passed=True, error=None)
 
+    if os.getenv("NCM_BWRAP_VERIFY", "0").strip() == "1":
+        from benchmarks.wsl_sandboxed_evalplus import verify_python_candidate_bwrap
+        b_res = verify_python_candidate_bwrap(code, tests, timeout_s=max(float(timeout_sec), 10.0))
+        return VerificationResult(
+            ast_valid=bool(b_res.get("ast_valid", True)),
+            tests_passed=bool(b_res.get("tests_passed", False)),
+            error=b_res.get("error"),
+        )
+
     prelude, eff_timeout = _sandbox_prelude_for([code, *tests], timeout_sec)
     harness_script = (
         "import json, sys\n"
@@ -295,6 +304,11 @@ def verify_python_candidates_batch(
             valid_indices.append(idx)
 
     if not valid_indices:
+        return [r for r in results if r is not None]
+
+    if os.getenv("NCM_BWRAP_VERIFY", "0").strip() == "1":
+        for idx in valid_indices:
+            results[idx] = verify_python_candidate(candidates[idx], unit_tests=tests, timeout_sec=max(timeout_sec, 10.0))
         return [r for r in results if r is not None]
 
     valid_codes = [candidates[i] for i in valid_indices]

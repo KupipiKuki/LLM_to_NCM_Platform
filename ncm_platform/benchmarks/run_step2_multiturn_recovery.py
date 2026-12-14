@@ -578,7 +578,9 @@ def extract_safe_regression_tests(
 ) -> tuple[List[str], int]:
     """Extract up to `max_tests` restricted literal-equality assertions: `assert fn(lit, ...) ==|is lit`.
 
-    Returns `(accepted_tests, proposed_count)` so callers can record acceptance/dispatch counts.
+    Requires a resolved non-empty `target_fn_name`, rejects any optional assertion message
+    (`node.msg is not None`), and reconstructs canonical assertion text from the validated AST.
+    Returns `(accepted_tests, proposed_count)`.
     """
     import ast
     if not isinstance(parsed, Mapping):
@@ -590,6 +592,9 @@ def extract_safe_regression_tests(
     if not isinstance(raw_list, list):
         return [], 0
     proposed = len(raw_list)
+    if not target_fn_name or not target_fn_name.strip():
+        return [], proposed
+    clean_target = target_fn_name.strip()
     out: List[str] = []
     for item in raw_list:
         if not isinstance(item, str):
@@ -601,7 +606,10 @@ def extract_safe_regression_tests(
             tree = ast.parse(stmt, mode="exec")
             if len(tree.body) != 1 or not isinstance(tree.body[0], ast.Assert):
                 continue
-            test_node = tree.body[0].test
+            assert_node = tree.body[0]
+            if assert_node.msg is not None:
+                continue
+            test_node = assert_node.test
             if (
                 not isinstance(test_node, ast.Compare)
                 or len(test_node.ops) != 1
@@ -612,7 +620,7 @@ def extract_safe_regression_tests(
             call_node = test_node.left
             if not isinstance(call_node, ast.Call) or not isinstance(call_node.func, ast.Name):
                 continue
-            if target_fn_name and call_node.func.id != target_fn_name:
+            if call_node.func.id != clean_target:
                 continue
             if not all(_is_safe_literal_ast(a) for a in call_node.args):
                 continue
@@ -620,7 +628,8 @@ def extract_safe_regression_tests(
                 continue
             if not _is_safe_literal_ast(test_node.comparators[0]):
                 continue
-            out.append(stmt)
+            reconstructed = ast.unparse(ast.Assert(test=test_node, msg=None))
+            out.append(reconstructed)
         except SyntaxError:
             continue
         if len(out) >= max_tests:
@@ -863,6 +872,9 @@ def run_step2_multiturn_benchmark(
                 hidden2_ok = False
                 ncm_err2: Optional[str] = None
                 hidden_err2: Optional[str] = None
+                turn2_reg_proposed = 0
+                turn2_reg_accepted = 0
+                turn2_reg_dispatched = 0
                 if sc2_ok and isinstance(parsed2, dict):
                     if contract_mode == "authoritative_specialist_immutable_signature" and not dispatch2_ok:
                         ncm_err2 = dispatch2_reason
@@ -877,13 +889,17 @@ def run_step2_multiturn_benchmark(
                                 accepted_reg, proposed_reg = extract_safe_regression_tests(
                                     parsed2, target_fn_name=target_fn, max_tests=2
                                 )
+                                turn2_reg_proposed = proposed_reg
+                                turn2_reg_accepted = len(accepted_reg)
                                 reg_tests_proposed += proposed_reg
                                 reg_tests_accepted += len(accepted_reg)
-                                reg_tests_dispatched += len(accepted_reg)
                                 turn2_unit_tests.extend(accepted_reg)
                             exec2, code2 = _call_live_ncm_execution(
                                 ncm_url, dispatch_payload2, turn2_unit_tests, timeout_s=min(90.0, timeout_s)
                             )
+                            if exec2 is not None and turn2_reg_accepted > 0:
+                                turn2_reg_dispatched = turn2_reg_accepted
+                                reg_tests_dispatched += turn2_reg_accepted
                             if code2:
                                 hidden2_ok, hidden_err2 = _verify_hidden(code2, list(case["hidden_tests"]))
                             else:
@@ -909,6 +925,9 @@ def run_step2_multiturn_benchmark(
                     "hidden_error": hidden_err2,
                     "routing_ok": route2_ok,
                     "hidden_tests_passed": hidden2_ok,
+                    "regression_tests_proposed": turn2_reg_proposed,
+                    "regression_tests_accepted": turn2_reg_accepted,
+                    "regression_tests_dispatched": turn2_reg_dispatched,
                     "latency_s": round(lat2, 4),
                 }
 
@@ -1004,17 +1023,31 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--ncm-url", type=str, default=None)
     parser.add_argument("--max-tokens", type=int, default=2048)
     parser.add_argument("--timeout", type=float, default=180.0)
+    parser.add_argument("--suite", choices=("default25", "fresh25", "holdout_v5"), default="default25")
+    parser.add_argument("--contract-mode", default="legacy")
+    parser.add_argument("--matched-context-slope-ok", action="store_true")
+    parser.add_argument("--bwrap-verifier", action="store_true")
+    parser.add_argument("--serving-config-json", type=str, default=None)
+    parser.add_argument("--registry-path", type=str, default="config/registry_v32_15b_27experts.json")
     parser.add_argument("--out", type=Path, default=None)
     args = parser.parse_args(argv)
 
+    suite_map = {
+        "default25": MULTI_TURN_25_CASES,
+        "fresh25": MULTI_TURN_FRESH_25_CASES,
+        "holdout_v5": MULTI_TURN_HOLDOUT_V5_25_CASES,
+    }
     if args.mock_mode:
         report = run_step2_multiturn_benchmark(
             mode="mock",
             model_id=args.model,
+            cases=suite_map[args.suite],
+            contract_mode=args.contract_mode,
             gpu_sampler=lambda: GpuVramSnapshot(_utc_now(), 9.5, 16.0, "mock_device_telemetry"),
             host_sampler=lambda: HostRamSample(_utc_now(), 14.0, 32.0, 43.75, "mock_host_ram"),
         )
     elif args.live_url and args.model:
+        scfg = json.loads(args.serving_config_json) if args.serving_config_json else {}
         report = run_step2_multiturn_benchmark(
             mode="live",
             live_url=args.live_url,
@@ -1022,6 +1055,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ncm_url=args.ncm_url,
             max_tokens=args.max_tokens,
             timeout_s=args.timeout,
+            contract_mode=args.contract_mode,
+            matched_context_slope_ok=True if args.matched_context_slope_ok else False,
+            use_bwrap_verifier=bool(args.bwrap_verifier),
+            registry_path=args.registry_path,
+            serving_config=scfg,
+            cases=suite_map[args.suite],
         )
     else:
         parser.error("Pass --mock-mode or both --live-url and --model.")

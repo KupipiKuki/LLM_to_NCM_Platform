@@ -211,6 +211,50 @@ def grade_samples_sandboxed_bwrap(
     return result
 
 
+def grade_openai_infilling_sandboxed_bwrap(
+    *,
+    problems_wsl_gz: str,
+    completions_jsonl: Path | str,
+    wsl_distro: str = "Ubuntu",
+    wsl_home: str = "/home/jmc53",
+    timeout_s: float = 300.0,
+) -> Dict[str, Any]:
+    """Grade raw middle-only OpenAI HumanEval Infilling completions inside `bwrap --unshare-all --clearenv`."""
+    comp_path = Path(completions_jsonl).resolve()
+    runner_path = (BENCH_DIR / "wsl_openai_infilling_runner.py").resolve()
+    bwrap_cmd = _bwrap_base_cmd(
+        wsl_runner=_to_wsl_path(runner_path),
+        wsl_samples=_to_wsl_path(comp_path),
+        wsl_home=wsl_home,
+    )
+    bwrap_cmd.extend([
+        "--ro-bind", problems_wsl_gz, "/input/problems.jsonl.gz",
+        f"{wsl_home}/.evalplus-venv/bin/python", "-B", "/opt/runner.py",
+        "/input/problems.jsonl.gz", "/input/samples.jsonl",
+    ])
+    t0 = time.perf_counter()
+    proc = subprocess.run(
+        ["wsl", "-d", wsl_distro, "--", *bwrap_cmd],
+        capture_output=True,
+        text=True,
+        timeout=timeout_s,
+        check=False,
+    )
+    elapsed_s = round(time.perf_counter() - t0, 4)
+    if proc.returncode != 0:
+        raise RuntimeError(f"Sandboxed bwrap OpenAI infilling failed (rc={proc.returncode}): {proc.stderr[-600:] or proc.stdout[-600:]}")
+    out_lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip().startswith("{")]
+    if not out_lines:
+        raise RuntimeError(f"No JSON from sandboxed bwrap OpenAI infilling: {proc.stdout[-400:]}")
+    result = json.loads(out_lines[-1])
+    result["containment"] = "bwrap --unshare-all --die-with-parent --new-session --clearenv (no /mnt/c, no /home, no network, ro-bind)"
+    result["completions_sha256"] = compute_file_sha256(comp_path)
+    result["infilling_runner_sha256"] = compute_file_sha256(runner_path)
+    result["sandbox_wrapper_sha256"] = compute_file_sha256(Path(__file__))
+    result["grading_wall_s"] = elapsed_s
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Hardened bwrap EvalPlus Containment Self-Test & Grader.")
     parser.add_argument("--self-test", action="store_true")

@@ -201,12 +201,20 @@ def test_v5_holdout_disjoint_and_regression_test_extractor() -> None:
                 "assert f(0) == 1",
                 "assert other_fn(1) == 2",
                 "assert f(os.getcwd()) == 'x'",
+                "assert f(3) == 4, 'sneaky msg'",
                 "assert f(2) == 3",
             ]
         }
     }, target_fn_name="f", max_tests=2)
-    assert proposed == 6
+    assert proposed == 7
     assert extracted == ["assert f(1) == 2", "assert f(0) == 1"]
+
+    # Missing target_fn_name must reject all
+    extracted_none, prop_none = extract_safe_regression_tests(
+        {"arguments": {"regression_tests": ["assert f(1) == 2"]}},
+        target_fn_name=None,
+    )
+    assert prop_none == 1 and extracted_none == []
 
 
 def test_v6_infill_assembly_preserves_boundaries_and_newlines() -> None:
@@ -222,14 +230,27 @@ def test_v6_infill_assembly_preserves_boundaries_and_newlines() -> None:
     assert assembled.endswith(suffix)
     ast.parse(assembled)
 
-    # Also when completion duplicates suffix opening line and omits trailing newline
+    # Line-aligned completion duplicating suffix opening line and omitting trailing newline
     comp_dup = "    for x in xs:\n        total += x\n    return total"
     mid2 = NCMInferenceEngine._trim_infill_suffix_overlap(comp_dup, suffix, prefix)
     assembled2 = prefix + mid2 + suffix
-    # Also when completion emits FIM stop token `<|file_sep|>`
+    assert assembled2.startswith(prefix) and assembled2.endswith(suffix)
+    ast.parse(assembled2)
+
+    # FIM stop token `<|file_sep|>` stripped cleanly
     comp_sep = "    for x in xs:\n        total += x\n<|file_sep|>extra garbage"
     mid3 = NCMInferenceEngine._trim_infill_suffix_overlap(comp_sep, suffix, prefix)
     assembled3 = prefix + mid3 + suffix
     assert "<|file_sep|>" not in assembled3
     assert assembled3.startswith(prefix) and assembled3.endswith(suffix)
     ast.parse(assembled3)
+
+    # Inline-join edge case (Sol v6 finding): prefix ends with \n, middle + inline suffix form ONE expression
+    inline_prefix = "def inc(x: int) -> int:\n"
+    inline_mid = "    return x +"
+    inline_suffix = " 1\n"
+    mid4 = NCMInferenceEngine._trim_infill_suffix_overlap(inline_mid, inline_suffix, inline_prefix)
+    assembled4 = inline_prefix + mid4 + inline_suffix
+    assert mid4 == inline_mid  # MUST NOT insert a newline before ` 1\n`!
+    assert assembled4 == "def inc(x: int) -> int:\n    return x + 1\n"
+    ast.parse(assembled4)

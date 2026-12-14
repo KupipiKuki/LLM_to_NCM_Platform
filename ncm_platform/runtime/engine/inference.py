@@ -839,7 +839,7 @@ class NCMInferenceEngine:
 
     @staticmethod
     def _trim_infill_suffix_overlap(comp: str, suffix_text: str, prefix_text: str = "") -> str:
-        """Removes FIM stop tokens & trailing infill lines duplicating suffix opening while preserving newlines."""
+        """Removes FIM stop tokens & trailing infill lines duplicating suffix opening while preserving inline & line joins."""
         if not comp:
             return comp
         for stop_tok in ("<|file_sep|>", "<|fim_pad|>", "<|endoftext|>", "<|im_end|>", "<|repo_name|>"):
@@ -850,21 +850,37 @@ class NCMInferenceEngine:
             return comp
         first_suf = next((ln.strip() for ln in (suffix_text or "").splitlines() if ln.strip()), "")
         lines = comp.splitlines(keepends=True)
+        trimmed_overlap = False
         if first_suf:
             idx = len(lines) - 1
             while idx >= 0 and not lines[idx].strip():
                 idx -= 1
             if idx >= 0 and lines[idx].strip() == first_suf:
                 lines = lines[:idx]
+                trimmed_overlap = True
         cleaned = "".join(lines)
         if (
             cleaned
-            and (not prefix_text or prefix_text.endswith(("\n", "\r")))
             and suffix_text
             and not suffix_text.startswith(("\n", "\r"))
             and not cleaned.endswith(("\n", "\r"))
         ):
-            cleaned += "\n"
+            # Preserve inline joins when `prefix + cleaned + suffix` already parses cleanly;
+            # only insert `\n` when the raw join is a SyntaxError and inserting `\n` fixes it
+            # (or when overlap trimming removed a trailing newline from a line-aligned fill).
+            def _parses(src: str) -> bool:
+                try:
+                    ast.parse(src)
+                    return True
+                except SyntaxError:
+                    return False
+
+            direct_join = prefix_text + cleaned + suffix_text
+            newline_join = prefix_text + cleaned + "\n" + suffix_text
+            if not _parses(direct_join) and _parses(newline_join):
+                cleaned += "\n"
+            elif trimmed_overlap and (not prefix_text or prefix_text.endswith(("\n", "\r"))) and not _parses(direct_join):
+                cleaned += "\n"
         return cleaned
 
     @staticmethod
