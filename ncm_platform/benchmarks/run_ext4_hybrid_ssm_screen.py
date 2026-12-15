@@ -837,6 +837,7 @@ def stream_openai_chat_completion(
         "max_tokens": int(max_tokens),
         "temperature": float(temperature),
         "stream": True,
+        "stream_options": {"include_usage": True},
     }
     req = urllib.request.Request(
         url,
@@ -851,6 +852,9 @@ def stream_openai_chat_completion(
     chunks: List[str] = []
     reasoning_chunks: List[str] = []
     in_think = False
+    finish_reason: Optional[str] = None
+    completion_tokens: Optional[int] = None
+    prompt_tokens: Optional[int] = None
 
     with opener.open(req, timeout=timeout_s) as resp:  # noqa: S310
         for raw_line in resp:
@@ -864,9 +868,18 @@ def stream_openai_chat_completion(
                 evt = json.loads(data_str)
             except ValueError:
                 continue
+            usage = evt.get("usage")
+            if isinstance(usage, dict):
+                if usage.get("completion_tokens") is not None:
+                    completion_tokens = int(usage["completion_tokens"])
+                if usage.get("prompt_tokens") is not None:
+                    prompt_tokens = int(usage["prompt_tokens"])
             choices = evt.get("choices") or []
             if not choices or not isinstance(choices[0], dict):
                 continue
+            fr = choices[0].get("finish_reason")
+            if fr is not None:
+                finish_reason = str(fr)
             delta = choices[0].get("delta") or {}
             if not isinstance(delta, dict):
                 continue
@@ -908,6 +921,9 @@ def stream_openai_chat_completion(
         "extracted_output": extracted,
         "full_text": full_text,
         "think_chars": total_think_chars,
+        "finish_reason": finish_reason,
+        "completion_tokens": completion_tokens,
+        "prompt_tokens": prompt_tokens,
         "timestamps": ts,
     }
 

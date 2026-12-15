@@ -883,7 +883,7 @@ class NCMInferenceEngine:
                     for tok in tokenize.generate_tokens(io.StringIO(src).readline):
                         if tok.type not in (tokenize.ENDMARKER, tokenize.NL, tokenize.NEWLINE, tokenize.DEDENT):
                             last_tok_type = tok.type
-                except tokenize.TokenError:
+                except (tokenize.TokenError, IndentationError, SyntaxError):
                     return False
                 return last_tok_type == tokenize.COMMENT
 

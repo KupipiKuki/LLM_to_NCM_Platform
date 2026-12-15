@@ -264,3 +264,29 @@ def test_v6_infill_assembly_preserves_boundaries_and_newlines() -> None:
     assert mid5.endswith("\n")
     tree5 = ast.parse(assembled5)
     assert len(tree5.body[0].body) == 2  # Both `y = x + 1` AND `return y` preserved!
+
+    # Malformed-indentation edge case (Sol v8 finding): must NOT raise IndentationError in tokenizer!
+    bad_indent_prefix = "def g(x: int) -> int:\n    if x > 0:\n        y = 1\n"
+    bad_indent_mid = "      y = 2"  # unindent does not match any outer indentation level
+    bad_indent_suffix = "    return y\n"
+    mid6 = NCMInferenceEngine._trim_infill_suffix_overlap(bad_indent_mid, bad_indent_suffix, bad_indent_prefix)
+    assert isinstance(mid6, str)
+
+
+def test_openai_infilling_pipe_payload_validation() -> None:
+    """Sol v8 robustness check: non-pickle JSON pipe validates payload shape and status values."""
+    import importlib.util
+    runner_path = Path(__file__).resolve().parents[1] / "benchmarks" / "wsl_openai_infilling_runner.py"
+    spec = importlib.util.spec_from_file_location("wsl_openai_infilling_runner_test", runner_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod._parse_and_validate_child_payload(b'{"status":"pass","error":null}', 0) == ("pass", None)
+    assert mod._parse_and_validate_child_payload(b'{"status":"fail","error":"AssertionError"}', 0) == ("fail", "AssertionError")
+    st1, err1 = mod._parse_and_validate_child_payload(b'["not","a","dict"]', 0)
+    assert st1 == "fail" and "invalid_payload_type" in (err1 or "")
+    st2, err2 = mod._parse_and_validate_child_payload(b'{"status":"bogus","error":null}', 0)
+    assert st2 == "fail" and "invalid_status_value" in (err2 or "")
+    st3, err3 = mod._parse_and_validate_child_payload(b"", 137)
+    assert st3 == "fail" and "empty_pipe_status" in (err3 or "")

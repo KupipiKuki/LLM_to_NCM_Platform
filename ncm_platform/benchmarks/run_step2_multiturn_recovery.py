@@ -511,6 +511,158 @@ def _build_holdout_v5_25_cases() -> List[Dict[str, Any]]:
 MULTI_TURN_HOLDOUT_V5_25_CASES: List[Dict[str, Any]] = _build_holdout_v5_25_cases()
 
 
+def _build_holdout_v9_25_cases() -> List[Dict[str, Any]]:
+    """Build 25 brand-new, frozen independent holdout tasks (MTH9-01..25) disjoint from MT, MTF, and MTH."""
+    specs = [
+        # --- core (5) ---
+        ("MTH9-01", "core", "chunk_list(items: list, size: int) -> list",
+         "Split items into consecutive sublists of length size; return [] if size <= 0 or items is empty without mutating items.",
+         ["assert chunk_list([1, 2, 3, 4, 5], 2) == [[1, 2], [3, 4], [5]]"],
+         ["src=[1,2,3]; assert chunk_list(src, 0) == [] and src == [1, 2, 3]", "assert chunk_list([], 3) == []"],
+         "AssertionError: chunk_list([1, 2, 3], 0) raised ValueError from range step 0; return [] when size <= 0"),
+        ("MTH9-02", "core", "run_length_encode(seq: list) -> list",
+         "Return list of (value, count) tuples for consecutive equal runs in seq; return [] for empty seq.",
+         ["assert run_length_encode(['a', 'a', 'b']) == [('a', 2), ('b', 1)]"],
+         ["assert run_length_encode([]) == []", "assert run_length_encode([1, 2, 1]) == [(1, 1), (2, 1), (1, 1)]"],
+         None),
+        ("MTH9-03", "core", "flatten_one_level(nested: list) -> list",
+         "Flatten exactly one level of nested lists (keep non-list elements and deeper sublists intact without mutating input).",
+         ["assert flatten_one_level([[1, 2], [3]]) == [1, 2, 3]"],
+         ["assert flatten_one_level([1, [2, [3]], []]) == [1, 2, [3]]", "assert flatten_one_level([]) == []"],
+         "AssertionError: flatten_one_level([1, [2, [3]], []]) crashed on non-list int 1 or over-flattened [3]; only unpack direct list elements"),
+        ("MTH9-04", "core", "find_first_duplicate(items: list)",
+         "Return the first item whose second occurrence appears earliest in items, or None if all items are unique.",
+         ["assert find_first_duplicate([2, 1, 3, 2, 1]) == 2"],
+         ["assert find_first_duplicate([1, 2, 3]) is None", "assert find_first_duplicate([3, 1, 1, 3]) == 1"],
+         None),
+        ("MTH9-05", "core", "invert_mapping_grouped(d: dict) -> dict",
+         "Invert dict d so each value maps to a list of keys that had that value, preserving key insertion order.",
+         ["assert invert_mapping_grouped({'a': 1, 'b': 2, 'c': 1}) == {1: ['a', 'c'], 2: ['b']}"],
+         ["assert invert_mapping_grouped({}) == {}", "assert invert_mapping_grouped({'x': 0}) == {0: ['x']}"],
+         None),
+        # --- data (5) ---
+        ("MTH9-06", "data", "min_max_normalize(values: list) -> list",
+         "Scale numeric values into [0.0, 1.0] as floats; return all 0.0s if max == min, and [] if empty.",
+         ["assert min_max_normalize([10.0, 20.0, 30.0]) == [0.0, 0.5, 1.0]"],
+         ["assert min_max_normalize([5.0, 5.0]) == [0.0, 0.0]", "assert min_max_normalize([]) == []"],
+         "AssertionError: min_max_normalize([5.0, 5.0]) raised ZeroDivisionError when max == min; return [0.0] * len(values)"),
+        ("MTH9-07", "data", "group_sum_by_key(records: list, group_key: str, val_key: str) -> dict",
+         "Sum numeric val_key per group_key across list of dicts, skipping records missing either key.",
+         ["assert group_sum_by_key([{'k': 'a', 'v': 2}, {'k': 'a', 'v': 3}], 'k', 'v') == {'a': 5}"],
+         ["assert group_sum_by_key([{'k': 'a'}], 'k', 'v') == {}", "assert group_sum_by_key([], 'k', 'v') == {}"],
+         None),
+        ("MTH9-08", "data", "median_numeric(values: list) -> float",
+         "Return the median as float without mutating values; return 0.0 if values is empty.",
+         ["assert median_numeric([3, 1, 2]) == 2.0"],
+         ["src=[4, 1, 3, 2]; assert median_numeric(src) == 2.5 and src == [4, 1, 3, 2]", "assert median_numeric([]) == 0.0"],
+         "AssertionError: median_numeric([]) crashed or mutated input list; sort a copy and return 0.0 for empty input"),
+        ("MTH9-09", "data", "filter_records_eq(records: list, criteria: dict) -> list",
+         "Return new list of dicts from records matching every (k, v) pair in criteria.",
+         ["assert filter_records_eq([{'a': 1, 'b': 2}, {'a': 1, 'b': 3}], {'a': 1, 'b': 2}) == [{'a': 1, 'b': 2}]"],
+         ["assert filter_records_eq([{'a': 1}], {'b': 2}) == []", "assert filter_records_eq([{'a': 1}], {}) == [{'a': 1}]"],
+         None),
+        ("MTH9-10", "data", "cumulative_sums(nums: list) -> list",
+         "Return running cumulative sum list of nums; return [] if nums is empty.",
+         ["assert cumulative_sums([1, 2, 3]) == [1, 3, 6]"],
+         ["assert cumulative_sums([]) == []", "assert cumulative_sums([-1, 1, 5]) == [-1, 0, 5]"],
+         None),
+        # --- security_sast_hardening (5) ---
+        ("MTH9-11", "security_sast_hardening", "is_safe_http_header_value(val: str) -> bool",
+         "Return True iff val is a str containing no CR ('\\r'), LF ('\\n'), or NUL ('\\x00') characters.",
+         ["assert is_safe_http_header_value('application/json') is True"],
+         ["assert is_safe_http_header_value('ok\\r\\nX-Injected: 1') is False", "assert is_safe_http_header_value('a\\x00b') is False", "assert is_safe_http_header_value(None) is False"],
+         "AssertionError: is_safe_http_header_value(None) crashed or allowed NUL byte; check isinstance(val, str) and reject \\r, \\n, and \\x00"),
+        ("MTH9-12", "security_sast_hardening", "mask_api_key(key: str) -> str",
+         "If key has length <= 4 return '*' * len(key); otherwise mask all but the last 4 characters with '*'.",
+         ["assert mask_api_key('sk_test_1234') == '********1234'"],
+         ["assert mask_api_key('abcd') == '****'", "assert mask_api_key('') == ''"],
+         None),
+        ("MTH9-13", "security_sast_hardening", "is_safe_redirect_path(path: str) -> bool",
+         "Return True iff path is a str starting with single '/' (not '//'), with no backslash '\\\\' and no '://' scheme.",
+         ["assert is_safe_redirect_path('/dashboard/home') is True"],
+         ["assert is_safe_redirect_path('//evil.com') is False", "assert is_safe_redirect_path('/\\\\evil.com') is False", "assert is_safe_redirect_path('https://evil.com') is False"],
+         "AssertionError: is_safe_redirect_path('//evil.com') or '/\\\\evil.com' returned True; reject '//', '\\\\', and '://'"),
+        ("MTH9-14", "security_sast_hardening", "sanitize_filename(name: str) -> str",
+         "Replace any character not in [A-Za-z0-9._-] with '_', strip leading dots, and return 'file' if empty.",
+         ["assert sanitize_filename('report 2026.pdf') == 'report_2026.pdf'"],
+         ["assert sanitize_filename('...hidden') == 'hidden'", "assert sanitize_filename('...') == 'file'"],
+         None),
+        ("MTH9-15", "security_sast_hardening", "is_within_size_limit(data: bytes, max_bytes: int) -> bool",
+         "Return True iff isinstance(data, (bytes, bytearray)) and max_bytes >= 0 and len(data) <= max_bytes.",
+         ["assert is_within_size_limit(b'abc', 5) is True"],
+         ["assert is_within_size_limit(b'abcdef', 5) is False", "assert is_within_size_limit('abc', 5) is False", "assert is_within_size_limit(b'', -1) is False"],
+         None),
+        # --- regex_parsing (5) ---
+        ("MTH9-16", "regex_parsing", "is_iso_date(s: str) -> bool",
+         "Return True iff s is a str matching YYYY-MM-DD (4 digits, 01-12 month, 01-31 day) with no trailing newline.",
+         ["assert is_iso_date('2026-12-15') is True"],
+         ["assert is_iso_date('2026-13-01') is False", "assert is_iso_date('2026-12-15\\n') is False", "assert is_iso_date(None) is False"],
+         "AssertionError: is_iso_date('2026-12-15\\n') returned True or crashed on None; import re, check isinstance(s, str), validate month 01-12 and day 01-31 with fullmatch"),
+        ("MTH9-17", "regex_parsing", "extract_hashtags(text: str) -> list",
+         "Return list of hashtag words (without '#') matching #[A-Za-z][A-Za-z0-9_]* in order of appearance.",
+         ["assert extract_hashtags('Hello #python and #AI_2026!') == ['python', 'AI_2026']"],
+         ["assert extract_hashtags('no tags #123') == []", "assert extract_hashtags('#a #b') == ['a', 'b']"],
+         None),
+        ("MTH9-18", "regex_parsing", "parse_key_value_pairs(line: str) -> dict",
+         "Parse whitespace-separated 'key=value' tokens where key matches [A-Za-z_][A-Za-z0-9_]* into a dict, ignoring malformed tokens.",
+         ["assert parse_key_value_pairs('a=1 b=two') == {'a': '1', 'b': 'two'}"],
+         ["assert parse_key_value_pairs('bad x=10 9bad=2 y=a=b') == {'x': '10', 'y': 'a=b'}", "assert parse_key_value_pairs('') == {}"],
+         "AssertionError: parse_key_value_pairs('y=a=b') failed on multiple '='; use split('=', 1) and validate key identifier"),
+        ("MTH9-19", "regex_parsing", "extract_ipv4_addresses(text: str) -> list",
+         "Return list of valid IPv4 strings (4 dot-separated octets each 0..255) found in text.",
+         ["assert extract_ipv4_addresses('host 192.168.1.1 ok') == ['192.168.1.1']"],
+         ["assert extract_ipv4_addresses('bad 999.1.1.1 good 10.0.0.1') == ['10.0.0.1']", "assert extract_ipv4_addresses('none') == []"],
+         None),
+        ("MTH9-20", "regex_parsing", "normalize_whitespace(text: str) -> str",
+         "Collapse all consecutive whitespace runs into a single ASCII space and strip leading/trailing whitespace.",
+         ["assert normalize_whitespace('  a\\t\\nb   c  ') == 'a b c'"],
+         ["assert normalize_whitespace('   ') == ''", "assert normalize_whitespace('x') == 'x'"],
+         None),
+        # --- bugfix_diff_patch (5) ---
+        ("MTH9-21", "bugfix_diff_patch", "remove_prefix_exact(text: str, prefix: str) -> str",
+         "Remove prefix once from start of text if present (never strip character-set like lstrip, handle empty prefix).",
+         ["assert remove_prefix_exact('unhappy', 'un') == 'happy'"],
+         ["assert remove_prefix_exact('aaa', 'a') == 'aa'", "assert remove_prefix_exact('hello', '') == 'hello'"],
+         "AssertionError: remove_prefix_exact('aaa', 'a') returned '' because lstrip stripped all 'a'; check startswith and slice once"),
+        ("MTH9-22", "bugfix_diff_patch", "safe_list_get(items: list, index: int, default=None)",
+         "Return items[index] if -len(items) <= index < len(items) and index is not a bool; otherwise return default.",
+         ["assert safe_list_get([10, 20], 1) == 20"],
+         ["assert safe_list_get([10, 20], 5, -1) == -1", "assert safe_list_get([10, 20], True, -1) == -1"],
+         None),
+        ("MTH9-23", "bugfix_diff_patch", "merge_dicts_shallow(base: dict, override: dict) -> dict",
+         "Return a new dict merging base and override (override wins) without mutating either input dict.",
+         ["assert merge_dicts_shallow({'a': 1}, {'b': 2}) == {'a': 1, 'b': 2}"],
+         ["d1={'a': 1}; d2={'a': 2}; out=merge_dicts_shallow(d1, d2); assert out=={'a': 2} and d1=={'a': 1} and d2=={'a': 2}"],
+         "AssertionError: merge_dicts_shallow mutated base dict d1 in place; copy into a new dict before updating"),
+        ("MTH9-24", "bugfix_diff_patch", "parse_int_strict(text: str, default: int = 0) -> int",
+         "Parse base-10 integer string (optional leading +/- with digits only, no surrounding whitespace or floats); return default on invalid or non-str.",
+         ["assert parse_int_strict('-42') == -42"],
+         ["assert parse_int_strict(' 42 ', -1) == -1", "assert parse_int_strict('3.14', -1) == -1", "assert parse_int_strict(True, -1) == -1"],
+         None),
+        ("MTH9-25", "bugfix_diff_patch", "dedupe_preserve_order(items: list) -> list",
+         "Return a new list with unique elements from items preserving first-seen order without mutating items.",
+         ["assert dedupe_preserve_order([3, 1, 3, 2, 1]) == [3, 1, 2]"],
+         ["src=[2, 2, 1]; out=dedupe_preserve_order(src); assert out==[2, 1] and src==[2, 2, 1]", "assert dedupe_preserve_order([]) == []"],
+         None),
+    ]
+    out: List[Dict[str, Any]] = []
+    for cid, spec, sig, desc, pub, hid, tb in specs:
+        out.append({
+            "case_id": cid,
+            "expected_specialist": spec,
+            "allowed_specialists": [spec, "core"] if spec != "core" else ["core"],
+            "signature": sig,
+            "instruction": f"Route to `{spec}` to implement `def {sig}:` — {desc}",
+            "public_tests": pub,
+            "hidden_tests": hid,
+            "seeded_assertion_traceback": tb,
+        })
+    return out
+
+
+MULTI_TURN_HOLDOUT_V9_25_CASES: List[Dict[str, Any]] = _build_holdout_v9_25_cases()
+
+
 def resolve_step2_dispatch(
     parsed: Optional[Mapping[str, Any]],
     allowed_roster: Sequence[str] = ALLOWED_ROSTER,
@@ -697,6 +849,8 @@ def run_step2_multiturn_benchmark(
     reg_tests_proposed = 0
     reg_tests_accepted = 0
     reg_tests_dispatched = 0
+    finish_reason_counts: Dict[str, int] = {}
+    structured_output_failures: List[Dict[str, Any]] = []
 
     def _verify_hidden(cand_code: str, hidden_tests: List[str]) -> tuple[bool, Optional[str]]:
         if mode == "live" and use_bwrap_verifier:
@@ -738,6 +892,8 @@ def run_step2_multiturn_benchmark(
                 lat1 = 0.35
                 think1 = 0
                 ttft1, tttc1 = 40.0, 95.0
+                fr1 = "stop"
+                ctok1 = None
             else:
                 assert live_url is not None
                 s1 = stream_openai_chat_completion(
@@ -757,6 +913,9 @@ def run_step2_multiturn_benchmark(
                 think1 = int(s1["think_chars"])
                 ttft1 = m1["ttft_ms"]
                 tttc1 = m1["time_to_tool_call_ms"]
+                fr1 = s1.get("finish_reason") or "unknown"
+                ctok1 = s1.get("completion_tokens")
+            finish_reason_counts[str(fr1)] = finish_reason_counts.get(str(fr1), 0) + 1
 
             turn1_latencies.append(lat1)
             think_chars_list.append(think1)
@@ -768,6 +927,15 @@ def run_step2_multiturn_benchmark(
             sc1_ok, parsed1, sc1_reason = validate_raw_tool_call_schema(raw_t1)
             if sc1_ok:
                 schema_ok_turns += 1
+            else:
+                structured_output_failures.append({
+                    "case_id": case["case_id"],
+                    "turn": "turn1",
+                    "finish_reason": fr1,
+                    "completion_tokens": ctok1,
+                    "think_chars": think1,
+                    "schema_reason": sc1_reason,
+                })
             hdr1_ok = sc1_ok and parsed1 is not None and _header_token_count(parsed1) < 80
             if hdr1_ok:
                 header_ok_turns += 1
@@ -830,6 +998,9 @@ def run_step2_multiturn_benchmark(
                 if mode == "mock":
                     raw_t2 = raw_t1
                     lat2 = 0.30
+                    think2 = 0
+                    fr2 = "stop"
+                    ctok2 = None
                 else:
                     assert live_url is not None
                     s2 = stream_openai_chat_completion(
@@ -848,12 +1019,25 @@ def run_step2_multiturn_benchmark(
                     raw_t2 = s2["extracted_output"]
                     m2 = evaluate_streaming_metrics(s2["timestamps"])
                     lat2 = float(m2["decision_latency_s"] or 0.0)
+                    think2 = int(s2["think_chars"])
+                    fr2 = s2.get("finish_reason") or "unknown"
+                    ctok2 = s2.get("completion_tokens")
+                finish_reason_counts[str(fr2)] = finish_reason_counts.get(str(fr2), 0) + 1
                 recovery_latencies.append(lat2)
 
                 sc2_ok, parsed2, sc2_reason = validate_raw_tool_call_schema(raw_t2)
                 if sc2_ok:
                     schema_ok_turns += 1
                     recovery_schema_ok += 1
+                else:
+                    structured_output_failures.append({
+                        "case_id": case["case_id"],
+                        "turn": "recovery",
+                        "finish_reason": fr2,
+                        "completion_tokens": ctok2,
+                        "think_chars": think2,
+                        "schema_reason": sc2_reason,
+                    })
                 hdr2_ok = sc2_ok and parsed2 is not None and _header_token_count(parsed2) < 80
                 if hdr2_ok:
                     header_ok_turns += 1
@@ -928,6 +1112,9 @@ def run_step2_multiturn_benchmark(
                     "regression_tests_proposed": turn2_reg_proposed,
                     "regression_tests_accepted": turn2_reg_accepted,
                     "regression_tests_dispatched": turn2_reg_dispatched,
+                    "finish_reason": fr2,
+                    "completion_tokens": ctok2,
+                    "think_chars": think2,
                     "latency_s": round(lat2, 4),
                 }
 
@@ -946,6 +1133,8 @@ def run_step2_multiturn_benchmark(
                     "hidden_error": hidden_err1,
                     "routing_ok": route1_ok,
                     "hidden_tests_passed": hidden1_ok,
+                    "finish_reason": fr1,
+                    "completion_tokens": ctok1,
                     "latency_s": round(lat1, 4),
                     "think_chars": think1,
                 },
@@ -995,6 +1184,10 @@ def run_step2_multiturn_benchmark(
             "regression_tests_accepted_count": reg_tests_accepted,
             "regression_tests_dispatched_count": reg_tests_dispatched,
             "hidden_verifier_containment": "bwrap_clearenv" if (mode == "live" and use_bwrap_verifier) else "local_python",
+            "verification_namespace_contract": "clean_empty_namespace_both_stages" if (mode == "live" and use_bwrap_verifier) else "legacy_stdlib_prelude",
+            "finish_reason_counts": finish_reason_counts,
+            "structured_output_failure_count": len(structured_output_failures),
+            "structured_output_failures": structured_output_failures,
             "mean_think_chars": round(sum(think_chars_list) / max(1, len(think_chars_list)), 1),
             "mean_ttft_ms": round(sum(ttft_list) / len(ttft_list), 2) if ttft_list else None,
             "mean_tttc_ms": round(sum(tttc_list) / len(tttc_list), 2) if tttc_list else None,
@@ -1023,7 +1216,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--ncm-url", type=str, default=None)
     parser.add_argument("--max-tokens", type=int, default=2048)
     parser.add_argument("--timeout", type=float, default=180.0)
-    parser.add_argument("--suite", choices=("default25", "fresh25", "holdout_v5"), default="default25")
+    parser.add_argument("--suite", choices=("default25", "fresh25", "holdout_v5", "holdout_v9"), default="default25")
     parser.add_argument("--contract-mode", default="legacy")
     parser.add_argument("--matched-context-slope-ok", action="store_true")
     parser.add_argument("--bwrap-verifier", action="store_true")
@@ -1036,6 +1229,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "default25": MULTI_TURN_25_CASES,
         "fresh25": MULTI_TURN_FRESH_25_CASES,
         "holdout_v5": MULTI_TURN_HOLDOUT_V5_25_CASES,
+        "holdout_v9": MULTI_TURN_HOLDOUT_V9_25_CASES,
     }
     if args.mock_mode:
         report = run_step2_multiturn_benchmark(

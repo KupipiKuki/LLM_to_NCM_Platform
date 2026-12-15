@@ -13,7 +13,10 @@ import gzip
 import json
 import os
 from pathlib import Path
-import resource
+try:
+    import resource
+except ImportError:
+    resource = None  # type: ignore[assignment]
 import signal
 import sys
 from typing import Any, Dict, List
@@ -51,7 +54,29 @@ def _exec_check_child(program: str, timeout_s: float, write_fd: int) -> None:
             os.close(write_fd)
 
 
+def _parse_and_validate_child_payload(raw: bytes, deadline_rc: Any) -> tuple[str, str | None]:
+    """Validate bounded non-executable JSON pipe payload shape before accepting."""
+    if not raw:
+        return "fail", f"empty_pipe_status_{deadline_rc}"
+    try:
+        obj = json.loads(raw.decode("utf-8", errors="replace"))
+    except Exception as exc:
+        return "fail", f"json_decode_error:{exc}"
+    if not isinstance(obj, dict):
+        return "fail", f"invalid_payload_type:{type(obj).__name__}"
+    status = obj.get("status")
+    if not isinstance(status, str) or status not in ("pass", "fail", "timeout"):
+        return "fail", f"invalid_status_value:{status!r}"
+    err = obj.get("error")
+    if err is not None and not isinstance(err, str):
+        err = str(err)[:200]
+    return status, err
+
+
 def _run_in_forked_child(program: str, timeout_s: float = 5.0) -> tuple[str, str | None]:
+    import select
+    import time
+
     r_fd, w_fd = os.pipe()
     pid = os.fork()
     if pid == 0:
@@ -60,9 +85,10 @@ def _run_in_forked_child(program: str, timeout_s: float = 5.0) -> tuple[str, str
         os._exit(0)
     os.close(w_fd)
     deadline_rc = None
+    chunks: List[bytes] = []
+    total_bytes = 0
     try:
-        # Wait with bounded wall-clock timeout
-        import time
+        # Wait with bounded wall-clock timeout covering BOTH process exit and pipe read
         deadline = time.monotonic() + timeout_s + 1.5
         while True:
             wpid, wstatus = os.waitpid(pid, os.WNOHANG)
@@ -77,17 +103,23 @@ def _run_in_forked_child(program: str, timeout_s: float = 5.0) -> tuple[str, str
                     pass
                 return "timeout", f"process_timeout_{timeout_s + 1.5}s"
             time.sleep(0.01)
-        raw = os.read(r_fd, 4096)
+
+        while total_bytes < 4096:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return "timeout", f"pipe_read_timeout_{timeout_s + 1.5}s"
+            ready, _, _ = select.select([r_fd], [], [], remaining)
+            if not ready:
+                return "timeout", f"pipe_read_timeout_{timeout_s + 1.5}s"
+            part = os.read(r_fd, 4096 - total_bytes)
+            if not part:
+                break
+            chunks.append(part)
+            total_bytes += len(part)
     finally:
         os.close(r_fd)
 
-    if not raw:
-        return "fail", f"empty_pipe_status_{deadline_rc}"
-    try:
-        obj = json.loads(raw.decode("utf-8", errors="replace"))
-        return str(obj.get("status", "fail")), obj.get("error")
-    except Exception as exc:
-        return "fail", f"json_decode_error:{exc}"
+    return _parse_and_validate_child_payload(b"".join(chunks), deadline_rc)
 
 
 def main() -> int:
