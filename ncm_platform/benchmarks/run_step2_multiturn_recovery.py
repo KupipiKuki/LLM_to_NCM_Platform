@@ -835,23 +835,87 @@ def resolve_step2_dispatch(
     return True, chosen, "ok"
 
 
-def assemble_deterministic_header(source_signature: str, guidance: str = "", imports: str = "") -> str:
-    """Deterministically compose valid multi-line Python header preserving exact source signature & imports."""
+ALLOWED_STDLIB_IMPORTS = frozenset({
+    "re", "json", "math", "hmac", "hashlib", "collections", "itertools",
+    "functools", "heapq", "bisect", "string", "datetime", "decimal",
+    "fractions", "statistics", "operator",
+})
+
+
+def extract_source_contract(instruction: str) -> str:
+    """Extract the verbatim authoritative source contract after the em-dash separator."""
+    raw = (instruction or "").strip()
+    for sep in (" — ", "—", " -- "):
+        if sep in raw:
+            tail = raw.split(sep, 1)[1].strip()
+            if tail:
+                return tail
+    return raw
+
+
+def resolve_allowlisted_imports(
+    parsed: Optional[Mapping[str, Any]],
+    *,
+    specialist: Optional[str] = None,
+    source_contract: str = "",
+) -> List[str]:
+    """Return sorted allowlisted stdlib module names from controller request + domain/contract hints."""
+    mods: set[str] = set()
+    if isinstance(parsed, Mapping):
+        args = parsed.get("arguments")
+        if isinstance(args, Mapping):
+            raw_imp = args.get("imports")
+            if isinstance(raw_imp, list):
+                for item in raw_imp:
+                    if isinstance(item, str):
+                        m = item.strip()
+                        if m.startswith("import "):
+                            m = m[7:].strip()
+                        if m in ALLOWED_STDLIB_IMPORTS:
+                            mods.add(m)
+    spec = (specialist or "").strip()
+    low_contract = (source_contract or "").lower()
+    if spec == "regex_parsing" or "regex" in low_contract:
+        mods.add("re")
+    if "json" in low_contract:
+        mods.add("json")
+    if "hmac" in low_contract:
+        mods.add("hmac")
+    return sorted(mods)
+
+
+def assemble_deterministic_header(
+    source_signature: str,
+    guidance: str = "",
+    imports: str = "",
+    source_contract: str = "",
+) -> str:
+    """Deterministically compose valid multi-line Python header preserving exact source signature, optional source contract & imports."""
     clean_sig = source_signature.strip()
     if clean_sig.startswith("def "):
         clean_sig = clean_sig[4:].strip()
     if clean_sig.endswith(":"):
         clean_sig = clean_sig[:-1].strip()
-    norm_guidance = (
-        (guidance or "")
-        .replace("\u2011", "-")
-        .replace("\u2013", "-")
-        .replace("\u2014", "-")
-        .replace('"""', "'")
-    )
-    clean_doc = " ".join(norm_guidance.split()).strip()
-    if not clean_doc:
-        clean_doc = f"Implement {clean_sig}."
+
+    def _norm(txt: str) -> str:
+        s = (
+            (txt or "")
+            .replace("\u2011", "-")
+            .replace("\u2013", "-")
+            .replace("\u2014", "-")
+            .replace('"""', "'")
+        )
+        return " ".join(s.split()).strip()
+
+    clean_guidance = _norm(guidance)
+    clean_contract = _norm(source_contract)
+    if clean_contract:
+        if clean_guidance and clean_guidance.lower() != clean_contract.lower():
+            clean_doc = f"{clean_contract}\n\n    Guidance: {clean_guidance}"
+        else:
+            clean_doc = clean_contract
+    else:
+        clean_doc = clean_guidance or f"Implement {clean_sig}."
     prefix = f"{imports.rstrip()}\n\n" if imports.strip() else ""
     return f'{prefix}def {clean_sig}:\n    """{clean_doc}"""'
 
@@ -959,6 +1023,8 @@ def run_step2_multiturn_benchmark(
     matched_context_slope_ok: Optional[bool] = None,
     use_bwrap_verifier: bool = True,
     response_format: Optional[Mapping[str, Any]] = None,
+    preserve_source_contract: bool = False,
+    explicit_stdlib_imports: bool = False,
     serving_config: Optional[Mapping[str, Any]] = None,
     registry_path: str = "config/registry_v32_15b_27experts.json",
     cases: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -968,12 +1034,18 @@ def run_step2_multiturn_benchmark(
     """Run the 25-prompt multi-turn repository + AssertionError recovery benchmark."""
     active_cases = list(cases or MULTI_TURN_25_CASES)
     if contract_mode == "authoritative_specialist_immutable_signature":
+        imp_hint = (
+            ' Optional `"imports": ["re", ...]` (allowlisted stdlib module names only) may be included in `arguments`.'
+            if explicit_stdlib_imports
+            else ""
+        )
         system_prompt = (
             "You are an NCM Architect controller. Respond with ONLY a single strict JSON object matching:\n"
             '{"role": "ncm-delivery", "specialist": "<expert>", "tool": "ncm_generate_function", '
             '"arguments": {"guidance": "<concise 1-sentence implementation docstring under 60 tokens>"}}.\n'
             f"Allowed specialists: {list(ALLOWED_ROSTER)}. "
-            "Do NOT rewrite the function signature (the runtime preserves it verbatim). "
+            "Do NOT rewrite the function signature (the runtime preserves it verbatim)."
+            f"{imp_hint} "
             "Do NOT output prose outside the JSON object."
         )
     else:
@@ -1097,14 +1169,26 @@ def run_step2_multiturn_benchmark(
             args1 = parsed1.get("arguments") if isinstance(parsed1, dict) and isinstance(parsed1.get("arguments"), dict) else {}
             arg_exp1 = args1.get("expert")
             dispatch1_ok, resolved_spec1, dispatch1_reason = resolve_step2_dispatch(parsed1, ALLOWED_ROSTER)
+            src_contract = extract_source_contract(str(case.get("instruction") or "")) if preserve_source_contract else ""
+            imp1_mods: List[str] = []
             if contract_mode == "authoritative_specialist_immutable_signature" and sc1_ok and isinstance(parsed1, dict):
                 guidance1 = str(args1.get("guidance") or args1.get("header") or case["instruction"])
-                assembled_hdr1 = assemble_deterministic_header(case["signature"], guidance1)
-                hdr_prev1 = assembled_hdr1[:240]
+                if explicit_stdlib_imports:
+                    imp1_mods = resolve_allowlisted_imports(
+                        parsed1,
+                        specialist=resolved_spec1,
+                        source_contract=extract_source_contract(str(case.get("instruction") or "")),
+                    )
+                imp1_str = "\n".join(f"import {m}" for m in imp1_mods)
+                assembled_hdr1 = assemble_deterministic_header(
+                    case["signature"], guidance1, imports=imp1_str, source_contract=src_contract
+                )
+                hdr_prev1 = assembled_hdr1[:320]
             else:
                 assembled_hdr1 = str(args1.get("header") or args1.get("prefix_code") or "")
-                hdr_prev1 = assembled_hdr1[:240]
+                hdr_prev1 = assembled_hdr1[:320]
             exec1: Optional[str] = None
+            pub1_ok = False
             hidden1_ok = False
             ncm_err1: Optional[str] = None
             hidden_err1: Optional[str] = None
@@ -1121,14 +1205,16 @@ def run_step2_multiturn_benchmark(
                             ncm_url, dispatch_payload1, case["public_tests"], timeout_s=min(90.0, timeout_s)
                         )
                         if code1:
+                            pub1_ok, _ = _verify_hidden(code1, list(case["public_tests"]))
                             hidden1_ok, hidden_err1 = _verify_hidden(code1, list(case["hidden_tests"]))
                         else:
                             hidden_err1 = "empty_ncm_code"
                     except Exception as exc:
-                        exec1, hidden1_ok = None, False
+                        exec1, pub1_ok, hidden1_ok = None, False, False
                         ncm_err1 = str(exc)[:200]
                 else:
                     exec1 = resolved_spec1 if contract_mode == "authoritative_specialist_immutable_signature" else pred1
+                    pub1_ok = True
                     hidden1_ok = True
             route1_ok = bool(pred1) and pred1 in set(case["allowed_specialists"]) and exec1 == pred1
             if route1_ok:
@@ -1200,14 +1286,25 @@ def run_step2_multiturn_benchmark(
                 args2 = parsed2.get("arguments") if isinstance(parsed2, dict) and isinstance(parsed2.get("arguments"), dict) else {}
                 arg_exp2 = args2.get("expert")
                 dispatch2_ok, resolved_spec2, dispatch2_reason = resolve_step2_dispatch(parsed2, ALLOWED_ROSTER)
+                imp2_mods: List[str] = []
                 if contract_mode == "authoritative_specialist_immutable_signature" and sc2_ok and isinstance(parsed2, dict):
                     guidance2 = str(args2.get("guidance") or args2.get("header") or case["instruction"])
-                    assembled_hdr2 = assemble_deterministic_header(case["signature"], guidance2)
-                    hdr_prev2 = assembled_hdr2[:240]
+                    if explicit_stdlib_imports:
+                        imp2_mods = resolve_allowlisted_imports(
+                            parsed2,
+                            specialist=resolved_spec2,
+                            source_contract=extract_source_contract(str(case.get("instruction") or "")),
+                        )
+                    imp2_str = "\n".join(f"import {m}" for m in imp2_mods)
+                    assembled_hdr2 = assemble_deterministic_header(
+                        case["signature"], guidance2, imports=imp2_str, source_contract=src_contract
+                    )
+                    hdr_prev2 = assembled_hdr2[:320]
                 else:
                     assembled_hdr2 = str(args2.get("header") or args2.get("prefix_code") or "")
-                    hdr_prev2 = assembled_hdr2[:240]
+                    hdr_prev2 = assembled_hdr2[:320]
                 exec2: Optional[str] = None
+                pub2_ok = False
                 hidden2_ok = False
                 ncm_err2: Optional[str] = None
                 hidden_err2: Optional[str] = None
@@ -1240,14 +1337,16 @@ def run_step2_multiturn_benchmark(
                                 turn2_reg_dispatched = turn2_reg_accepted
                                 reg_tests_dispatched += turn2_reg_accepted
                             if code2:
+                                pub2_ok, _ = _verify_hidden(code2, list(case["public_tests"]))
                                 hidden2_ok, hidden_err2 = _verify_hidden(code2, list(case["hidden_tests"]))
                             else:
                                 hidden_err2 = "empty_ncm_code"
                         except Exception as exc:
-                            exec2, hidden2_ok = None, False
+                            exec2, pub2_ok, hidden2_ok = None, False, False
                             ncm_err2 = str(exc)[:200]
                     else:
                         exec2 = resolved_spec2 if contract_mode == "authoritative_specialist_immutable_signature" else pred2
+                        pub2_ok = True
                         hidden2_ok = True
                 route2_ok = bool(pred2) and pred2 in set(case["allowed_specialists"]) and exec2 == pred2
                 if route2_ok:
@@ -1260,9 +1359,11 @@ def run_step2_multiturn_benchmark(
                     "header_under_80_tokens": hdr2_ok,
                     "arguments_expert": arg_exp2,
                     "header_preview": hdr_prev2,
+                    "header_imports": imp2_mods,
                     "ncm_error": ncm_err2,
                     "hidden_error": hidden_err2,
                     "routing_ok": route2_ok,
+                    "public_tests_passed": pub2_ok,
                     "hidden_tests_passed": hidden2_ok,
                     "regression_tests_proposed": turn2_reg_proposed,
                     "regression_tests_accepted": turn2_reg_accepted,
@@ -1284,9 +1385,11 @@ def run_step2_multiturn_benchmark(
                     "arguments_expert": arg_exp1,
                     "executed_specialist": exec1,
                     "header_preview": hdr_prev1,
+                    "header_imports": imp1_mods,
                     "ncm_error": ncm_err1,
                     "hidden_error": hidden_err1,
                     "routing_ok": route1_ok,
+                    "public_tests_passed": pub1_ok,
                     "hidden_tests_passed": hidden1_ok,
                     "finish_reason": fr1,
                     "completion_tokens": ctok1,
@@ -1322,6 +1425,8 @@ def run_step2_multiturn_benchmark(
             "registry_path": registry_path,
             "cases_sha256": canonical_sha256(active_cases),
             "response_format": dict(response_format) if response_format is not None else None,
+            "preserve_source_contract": bool(preserve_source_contract),
+            "explicit_stdlib_imports": bool(explicit_stdlib_imports),
             "serving_config": dict(serving_config or {}),
         },
         "summary": {
@@ -1375,6 +1480,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--suite", choices=("default25", "fresh25", "holdout_v5", "holdout_v9", "holdout_v10"), default="default25")
     parser.add_argument("--cases-json", type=Path, default=None)
     parser.add_argument("--response-format-json", action="store_true")
+    parser.add_argument("--preserve-source-contract", action="store_true")
+    parser.add_argument("--explicit-stdlib-imports", action="store_true")
     parser.add_argument("--contract-mode", default="legacy")
     parser.add_argument("--matched-context-slope-ok", action="store_true")
     parser.add_argument("--bwrap-verifier", action="store_true")
@@ -1415,6 +1522,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             matched_context_slope_ok=True if args.matched_context_slope_ok else False,
             use_bwrap_verifier=bool(args.bwrap_verifier),
             response_format=req_response_format,
+            preserve_source_contract=bool(args.preserve_source_contract),
+            explicit_stdlib_imports=bool(args.explicit_stdlib_imports),
             registry_path=args.registry_path,
             serving_config=scfg,
             cases=selected_cases,

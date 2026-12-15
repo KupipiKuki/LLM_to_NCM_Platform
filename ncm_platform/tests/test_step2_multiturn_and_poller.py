@@ -290,3 +290,34 @@ def test_openai_infilling_pipe_payload_validation() -> None:
     assert st2 == "fail" and "invalid_status_value" in (err2 or "")
     st3, err3 = mod._parse_and_validate_child_payload(b"", 137)
     assert st3 == "fail" and "empty_pipe_status" in (err3 or "")
+
+
+def test_source_contract_and_allowlisted_imports_header_assembly() -> None:
+    """Sol v11 ablation check: source contract preservation and allowlisted stdlib imports are orthogonal and safe."""
+    from benchmarks.run_step2_multiturn_recovery import (
+        assemble_deterministic_header,
+        extract_source_contract,
+        resolve_allowlisted_imports,
+    )
+
+    instr = "Route to `data` to implement `def latest_sensor_values(rows: list) -> dict:` — Rows are (sensor, timestamp, value) tuples."
+    contract = extract_source_contract(instr)
+    assert contract == "Rows are (sensor, timestamp, value) tuples."
+
+    # Forbidden modules (os, subprocess, sys) are strictly rejected; allowlisted modules pass
+    mods = resolve_allowlisted_imports(
+        {"arguments": {"imports": ["re", "os", "subprocess", "sys", "import math"]}},
+        specialist="regex_parsing",
+        source_contract="Serialize to compact JSON",
+    )
+    assert mods == ["json", "math", "re"]
+
+    hdr = assemble_deterministic_header(
+        "latest_sensor_values(rows: list) -> dict",
+        guidance="Keep later row on tied timestamp.",
+        imports="import re",
+        source_contract=contract,
+    )
+    assert hdr.startswith("import re\n\ndef latest_sensor_values(rows: list) -> dict:")
+    assert "Rows are (sensor, timestamp, value) tuples." in hdr
+    assert "Guidance: Keep later row on tied timestamp." in hdr
