@@ -88,16 +88,20 @@ def _call_chat_completion(
     max_tokens: int = 512,
     temperature: float = 0.0,
     timeout_s: float = 180.0,
+    response_format: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
+    payload: Dict[str, Any] = {
+        "model": model,
+        "messages": list(messages),
+        "max_tokens": int(max_tokens),
+        "temperature": float(temperature),
+        "stream": False,
+    }
+    if response_format is not None:
+        payload["response_format"] = dict(response_format)
     req = urllib.request.Request(
         f"{base_url.rstrip('/')}/v1/chat/completions",
-        data=json.dumps({
-            "model": model,
-            "messages": list(messages),
-            "max_tokens": int(max_tokens),
-            "temperature": float(temperature),
-            "stream": False,
-        }).encode("utf-8"),
+        data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",
     )

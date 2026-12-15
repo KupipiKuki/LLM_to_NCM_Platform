@@ -828,10 +828,11 @@ def stream_openai_chat_completion(
     max_tokens: int = 512,
     temperature: float = 0.0,
     timeout_s: float = 180.0,
+    response_format: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Call OpenAI-compatible `/v1/chat/completions` with SSE streaming and monotonic timestamps."""
     url = f"{base_url.rstrip('/')}/v1/chat/completions"
-    payload = {
+    payload: Dict[str, Any] = {
         "model": model,
         "messages": list(messages),
         "max_tokens": int(max_tokens),
@@ -839,6 +840,8 @@ def stream_openai_chat_completion(
         "stream": True,
         "stream_options": {"include_usage": True},
     }
+    if response_format is not None:
+        payload["response_format"] = dict(response_format)
     req = urllib.request.Request(
         url,
         data=json.dumps(payload).encode("utf-8"),

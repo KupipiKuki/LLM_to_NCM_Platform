@@ -663,6 +663,158 @@ def _build_holdout_v9_25_cases() -> List[Dict[str, Any]]:
 MULTI_TURN_HOLDOUT_V9_25_CASES: List[Dict[str, Any]] = _build_holdout_v9_25_cases()
 
 
+def _build_holdout_v10_25_cases() -> List[Dict[str, Any]]:
+    """Build 25 brand-new, frozen independent holdout tasks (MTH10-01..25) disjoint from MT, MTF, MTH, and MTH9."""
+    specs = [
+        # --- core (5) ---
+        ("MTH10-01", "core", "sliding_pairs(items: list) -> list",
+         "Return list of adjacent 2-tuples (items[i], items[i+1]) without mutating items; return [] if len(items) < 2.",
+         ["assert sliding_pairs([1, 2, 3]) == [(1, 2), (2, 3)]"],
+         ["src=[9]; assert sliding_pairs(src) == [] and src == [9]", "assert sliding_pairs([]) == []"],
+         "AssertionError: sliding_pairs([9]) raised IndexError or returned wrong value; return [] when len(items) < 2"),
+        ("MTH10-02", "core", "split_by_predicate(items: list, predicate) -> tuple",
+         "Return (matched, unmatched) lists preserving original order without mutating items.",
+         ["assert split_by_predicate([1, 2, 3, 4], lambda x: x > 2) == ([3, 4], [1, 2])"],
+         ["assert split_by_predicate([], lambda x: True) == ([], [])", "assert split_by_predicate([0, 1], bool) == ([1], [0])"],
+         None),
+        ("MTH10-03", "core", "repeat_elements(items: list, times: int) -> list",
+         "Return a new list with each element of items repeated times times; return [] if times <= 0 or items is empty.",
+         ["assert repeat_elements(['a', 'b'], 2) == ['a', 'a', 'b', 'b']"],
+         ["assert repeat_elements([1, 2], 0) == []", "assert repeat_elements([1, 2], -3) == []"],
+         "AssertionError: repeat_elements([1, 2], -3) returned non-empty or raised error; return [] whenever times <= 0"),
+        ("MTH10-04", "core", "common_elements_ordered(a: list, b: list) -> list",
+         "Return unique elements present in both a and b preserving first-seen order in a.",
+         ["assert common_elements_ordered([3, 1, 2, 1], [2, 3, 4]) == [3, 2]"],
+         ["assert common_elements_ordered([1, 2], [3, 4]) == []", "assert common_elements_ordered([], [1]) == []"],
+         None),
+        ("MTH10-05", "core", "pad_list_right(items: list, length: int, fill=None) -> list",
+         "Return a new list padded on the right with fill up to length (or copy of items if already >= length) without mutating items.",
+         ["assert pad_list_right([1, 2], 4, 0) == [1, 2, 0, 0]"],
+         ["src=[1, 2, 3]; out=pad_list_right(src, 2, 0); assert out==[1, 2, 3] and src==[1, 2, 3] and out is not src"],
+         None),
+        # --- data (5) ---
+        ("MTH10-06", "data", "moving_average(values: list, window: int) -> list",
+         "Return list of float arithmetic means for each contiguous window of length window; return [] if window <= 0 or window > len(values).",
+         ["assert moving_average([2.0, 4.0, 6.0], 2) == [3.0, 5.0]"],
+         ["assert moving_average([1.0, 2.0], 0) == []", "assert moving_average([1.0, 2.0], 5) == []"],
+         "AssertionError: moving_average([1.0, 2.0], 0) raised ZeroDivisionError; return [] when window <= 0 or window > len(values)"),
+        ("MTH10-07", "data", "count_by_field(records: list, field: str) -> dict",
+         "Count occurrences of each value of field across list of dicts, skipping dicts missing field.",
+         ["assert count_by_field([{'t': 'x'}, {'t': 'y'}, {'t': 'x'}], 't') == {'x': 2, 'y': 1}"],
+         ["assert count_by_field([{'a': 1}], 't') == {}", "assert count_by_field([], 't') == {}"],
+         None),
+        ("MTH10-08", "data", "z_scores(values: list) -> list",
+         "Return population z-scores (v - mean) / std as floats; return all 0.0s if std == 0, and [] if empty.",
+         ["assert z_scores([2.0, 4.0]) == [-1.0, 1.0]"],
+         ["assert z_scores([7.0, 7.0, 7.0]) == [0.0, 0.0, 0.0]", "assert z_scores([]) == []"],
+         "AssertionError: z_scores([7.0, 7.0, 7.0]) raised ZeroDivisionError when std == 0; return [0.0] * len(values)"),
+        ("MTH10-09", "data", "project_fields(records: list, fields: list) -> list",
+         "Return new list of dicts containing only keys in fields that exist in each record.",
+         ["assert project_fields([{'a': 1, 'b': 2, 'c': 3}], ['a', 'c']) == [{'a': 1, 'c': 3}]"],
+         ["assert project_fields([{'a': 1}], ['b']) == [{}]", "assert project_fields([], ['a']) == []"],
+         None),
+        ("MTH10-10", "data", "percentile_rank(values: list, target: float) -> float",
+         "Return fraction (0.0..1.0) of elements in values strictly <= target; return 0.0 if values is empty.",
+         ["assert percentile_rank([10, 20, 30, 40], 20) == 0.5"],
+         ["assert percentile_rank([], 5.0) == 0.0", "assert percentile_rank([1, 2], 0) == 0.0"],
+         None),
+        # --- security_sast_hardening (5) ---
+        ("MTH10-11", "security_sast_hardening", "is_safe_env_key(key: str) -> bool",
+         "Return True iff key is a non-empty str matching ^[A-Z_][A-Z0-9_]*$ with no trailing newline.",
+         ["assert is_safe_env_key('API_TOKEN_1') is True"],
+         ["assert is_safe_env_key('api_token') is False", "assert is_safe_env_key('OK\\n') is False", "assert is_safe_env_key(None) is False"],
+         "AssertionError: is_safe_env_key('OK\\n') returned True or crashed on None; import re, check isinstance(key, str), and use re.fullmatch"),
+        ("MTH10-12", "security_sast_hardening", "redact_bearer_token(header: str) -> str",
+         "If header is a str starting with 'Bearer ' (case-insensitive), return 'Bearer [REDACTED]'; otherwise return header unchanged.",
+         ["assert redact_bearer_token('Bearer secret123') == 'Bearer [REDACTED]'"],
+         ["assert redact_bearer_token('bearer abc') == 'Bearer [REDACTED]'", "assert redact_bearer_token('Basic xyz') == 'Basic xyz'"],
+         None),
+        ("MTH10-13", "security_sast_hardening", "is_safe_subpath(root: str, target: str) -> bool",
+         "Return True iff target is a relative str with no leading '/', no drive ':', no NUL, and no '..' segment after normalizing separators.",
+         ["assert is_safe_subpath('/srv', 'data/file.txt') is True"],
+         ["assert is_safe_subpath('/srv', '../etc/passwd') is False", "assert is_safe_subpath('/srv', 'a\\\\..\\\\b') is False", "assert is_safe_subpath('/srv', '/etc/passwd') is False"],
+         "AssertionError: is_safe_subpath('/srv', 'a\\\\..\\\\b') returned True; normalize backslashes to '/' and reject any '..' segment, ':', NUL, or leading '/'"),
+        ("MTH10-14", "security_sast_hardening", "escape_html_basic(text: str) -> str",
+         "Escape &, <, >, \", and ' to HTML entities (&amp;, &lt;, &gt;, &quot;, &#x27;).",
+         ["assert escape_html_basic('<a href=\"x\">a&b</a>') == '&lt;a href=&quot;x&quot;&gt;a&amp;b&lt;/a&gt;'"],
+         ["assert escape_html_basic(\"it's\") == 'it&#x27;s'", "assert escape_html_basic('plain') == 'plain'"],
+         None),
+        ("MTH10-15", "security_sast_hardening", "is_allowed_mime_type(mime: str, allowed: set) -> bool",
+         "Strip optional parameters after ';', lowercase and trim whitespace, and check membership in lowercase allowed set; return False for non-str.",
+         ["assert is_allowed_mime_type('application/json; charset=utf-8', {'application/json'}) is True"],
+         ["assert is_allowed_mime_type('TEXT/HTML; charset=utf-8', {'application/json'}) is False", "assert is_allowed_mime_type(None, {'application/json'}) is False"],
+         None),
+        # --- regex_parsing (5) ---
+        ("MTH10-16", "regex_parsing", "is_semver_core(s: str) -> bool",
+         "Return True iff s is a str matching MAJOR.MINOR.PATCH (non-negative integers without leading zeros except '0' itself) and no trailing newline.",
+         ["assert is_semver_core('1.2.3') is True"],
+         ["assert is_semver_core('01.2.3') is False", "assert is_semver_core('1.2.3\\n') is False", "assert is_semver_core('0.0.1') is True"],
+         "AssertionError: is_semver_core('01.2.3') or '1.2.3\\n' returned True; import re, reject leading zeros like '01', and use re.fullmatch"),
+        ("MTH10-17", "regex_parsing", "extract_emails_basic(text: str) -> list",
+         "Return list of email-like substrings matching [A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,} in order.",
+         ["assert extract_emails_basic('contact a@b.com or c.d@x.org.') == ['a@b.com', 'c.d@x.org']"],
+         ["assert extract_emails_basic('none here @bad') == []", "assert extract_emails_basic('u@host.io') == ['u@host.io']"],
+         None),
+        ("MTH10-18", "regex_parsing", "extract_markdown_links(text: str) -> list",
+         "Return list of (label, url) tuples from Markdown links [label](url) without nested brackets/parens.",
+         ["assert extract_markdown_links('see [docs](https://a.test) and [api](https://b.test)') == [('docs', 'https://a.test'), ('api', 'https://b.test')]"],
+         ["assert extract_markdown_links('no links [only]') == []", "assert extract_markdown_links('[x](/p)') == [('x', '/p')]"],
+         "AssertionError: extract_markdown_links returned wrong tuple format or missed links; import re and use re.findall(r'\\[([^\\[\\]]+)\\]\\(([^()]+)\\)', text)"),
+        ("MTH10-19", "regex_parsing", "snake_to_camel(ident: str) -> str",
+         "Convert lower_snake_case identifier to lowerCamelCase, ignoring leading/trailing underscores.",
+         ["assert snake_to_camel('parse_http_header') == 'parseHttpHeader'"],
+         ["assert snake_to_camel('_leading_val_') == 'leadingVal'", "assert snake_to_camel('') == ''"],
+         None),
+        ("MTH10-20", "regex_parsing", "extract_integers(text: str) -> list",
+         "Return list of signed base-10 ints (optional leading '-') found in text in order of appearance.",
+         ["assert extract_integers('temp -5 to 12 deg') == [-5, 12]"],
+         ["assert extract_integers('no digits') == []", "assert extract_integers('a-1b2') == [-1, 2]"],
+         None),
+        # --- bugfix_diff_patch (5) ---
+        ("MTH10-21", "bugfix_diff_patch", "replace_last(text: str, old: str, new: str) -> str",
+         "Replace only the last occurrence of old in text with new (if old is empty or not found, return text unchanged).",
+         ["assert replace_last('a-b-c', '-', ':') == 'a-b:c'"],
+         ["assert replace_last('hello', '', 'x') == 'hello'", "assert replace_last('hello', 'z', 'x') == 'hello'"],
+         "AssertionError: replace_last('hello', '', 'x') inserted 'x' at end; return text unchanged when old == '' or old not in text"),
+        ("MTH10-22", "bugfix_diff_patch", "safe_float_div(a: float, b: float, default: float = 0.0) -> float",
+         "Return float a / b, or default if b == 0 or either arg is a bool or NaN.",
+         ["assert safe_float_div(5.0, 2.0) == 2.5"],
+         ["assert safe_float_div(5.0, 0.0, -1.0) == -1.0", "assert safe_float_div(True, 2.0, -1.0) == -1.0"],
+         None),
+        ("MTH10-23", "bugfix_diff_patch", "append_unique_copy(items: list, value) -> list",
+         "Return a new list with value appended only if not already present (using strict equality + type for bool/int distinction), without mutating items.",
+         ["assert append_unique_copy([1, 2], 3) == [1, 2, 3]"],
+         ["src=[1, 2]; out=append_unique_copy(src, 2); assert out==[1, 2] and out is not src and src==[1, 2]", "assert append_unique_copy([1], True) == [1, True]"],
+         "AssertionError: append_unique_copy([1], True) treated True == 1 as duplicate or mutated src; compare type(x) is type(value) and x == value in a new list"),
+        ("MTH10-24", "bugfix_diff_patch", "truncate_ellipsis(text: str, max_len: int) -> str",
+         "If len(text) <= max_len return text; if max_len <= 3 return text[:max(0, max_len)]; otherwise return text[:max_len-3] + '...'.",
+         ["assert truncate_ellipsis('abcdefgh', 6) == 'abc...'"],
+         ["assert truncate_ellipsis('abc', 6) == 'abc'", "assert truncate_ellipsis('abcdef', 2) == 'ab'", "assert truncate_ellipsis('abc', 0) == ''"],
+         None),
+        ("MTH10-25", "bugfix_diff_patch", "pop_key_copy(d: dict, key: str) -> dict",
+         "Return a shallow copy of dict d without key (if present), without mutating d.",
+         ["assert pop_key_copy({'a': 1, 'b': 2}, 'a') == {'b': 2}"],
+         ["src={'a': 1}; out=pop_key_copy(src, 'a'); assert out=={} and src=={'a': 1}", "assert pop_key_copy({'a': 1}, 'z') == {'a': 1}"],
+         None),
+    ]
+    out: List[Dict[str, Any]] = []
+    for cid, spec, sig, desc, pub, hid, tb in specs:
+        out.append({
+            "case_id": cid,
+            "expected_specialist": spec,
+            "allowed_specialists": [spec, "core"] if spec != "core" else ["core"],
+            "signature": sig,
+            "instruction": f"Route to `{spec}` to implement `def {sig}:` — {desc}",
+            "public_tests": pub,
+            "hidden_tests": hid,
+            "seeded_assertion_traceback": tb,
+        })
+    return out
+
+
+MULTI_TURN_HOLDOUT_V10_25_CASES: List[Dict[str, Any]] = _build_holdout_v10_25_cases()
+
+
 def resolve_step2_dispatch(
     parsed: Optional[Mapping[str, Any]],
     allowed_roster: Sequence[str] = ALLOWED_ROSTER,
@@ -806,6 +958,7 @@ def run_step2_multiturn_benchmark(
     contract_mode: str = "legacy",
     matched_context_slope_ok: Optional[bool] = None,
     use_bwrap_verifier: bool = True,
+    response_format: Optional[Mapping[str, Any]] = None,
     serving_config: Optional[Mapping[str, Any]] = None,
     registry_path: str = "config/registry_v32_15b_27experts.json",
     cases: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -906,6 +1059,7 @@ def run_step2_multiturn_benchmark(
                     max_tokens=max_tokens,
                     temperature=0.0,
                     timeout_s=timeout_s,
+                    response_format=response_format,
                 )
                 raw_t1 = s1["extracted_output"]
                 m1 = evaluate_streaming_metrics(s1["timestamps"])
@@ -1015,6 +1169,7 @@ def run_step2_multiturn_benchmark(
                         max_tokens=max_tokens,
                         temperature=0.0,
                         timeout_s=timeout_s,
+                        response_format=response_format,
                     )
                     raw_t2 = s2["extracted_output"]
                     m2 = evaluate_streaming_metrics(s2["timestamps"])
@@ -1166,6 +1321,7 @@ def run_step2_multiturn_benchmark(
             "ncm_url": ncm_url,
             "registry_path": registry_path,
             "cases_sha256": canonical_sha256(active_cases),
+            "response_format": dict(response_format) if response_format is not None else None,
             "serving_config": dict(serving_config or {}),
         },
         "summary": {
@@ -1216,7 +1372,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--ncm-url", type=str, default=None)
     parser.add_argument("--max-tokens", type=int, default=2048)
     parser.add_argument("--timeout", type=float, default=180.0)
-    parser.add_argument("--suite", choices=("default25", "fresh25", "holdout_v5", "holdout_v9"), default="default25")
+    parser.add_argument("--suite", choices=("default25", "fresh25", "holdout_v5", "holdout_v9", "holdout_v10"), default="default25")
+    parser.add_argument("--cases-json", type=Path, default=None)
+    parser.add_argument("--response-format-json", action="store_true")
     parser.add_argument("--contract-mode", default="legacy")
     parser.add_argument("--matched-context-slope-ok", action="store_true")
     parser.add_argument("--bwrap-verifier", action="store_true")
@@ -1230,13 +1388,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "fresh25": MULTI_TURN_FRESH_25_CASES,
         "holdout_v5": MULTI_TURN_HOLDOUT_V5_25_CASES,
         "holdout_v9": MULTI_TURN_HOLDOUT_V9_25_CASES,
+        "holdout_v10": MULTI_TURN_HOLDOUT_V10_25_CASES,
     }
+    selected_cases = json.loads(args.cases_json.read_text(encoding="utf-8")) if args.cases_json else suite_map[args.suite]
+    req_response_format = {"type": "json_object"} if args.response_format_json else None
     if args.mock_mode:
         report = run_step2_multiturn_benchmark(
             mode="mock",
             model_id=args.model,
-            cases=suite_map[args.suite],
+            cases=selected_cases,
             contract_mode=args.contract_mode,
+            response_format=req_response_format,
             gpu_sampler=lambda: GpuVramSnapshot(_utc_now(), 9.5, 16.0, "mock_device_telemetry"),
             host_sampler=lambda: HostRamSample(_utc_now(), 14.0, 32.0, 43.75, "mock_host_ram"),
         )
@@ -1252,9 +1414,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             contract_mode=args.contract_mode,
             matched_context_slope_ok=True if args.matched_context_slope_ok else False,
             use_bwrap_verifier=bool(args.bwrap_verifier),
+            response_format=req_response_format,
             registry_path=args.registry_path,
             serving_config=scfg,
-            cases=suite_map[args.suite],
+            cases=selected_cases,
         )
     else:
         parser.error("Pass --mock-mode or both --live-url and --model.")
