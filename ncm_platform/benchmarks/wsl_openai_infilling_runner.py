@@ -1,14 +1,9 @@
 """Published OpenAI HumanEval Infilling Protocol Evaluator (executed inside `bwrap --unshare-all --clearenv`).
 
-Consumes:
-  1. Pinned OpenAI infilling dataset (`/input/problems.jsonl.gz`, e.g., `HumanEval-SingleLineInfilling.jsonl.gz`).
-  2. Raw middle-only completions JSONL (`/input/completions.jsonl`) keyed by original OpenAI infill `task_id`
-     with fields `{"task_id": "SingleLineInfilling/HumanEval/0/L1", "completion": "<raw middle>"}`.
-
-Evaluates each completion using the published OpenAI HumanEval Infilling protocol:
-  `check_program = problem["prompt"] + completion + problem["suffix"] + "\n" + problem["test"] + f"\ncheck({problem['entry_point']})"`
-inside a per-case forked child process with POSIX `SIGALRM` timeout and `resource.setrlimit` memory cap,
-recording separate `ast_valid`, `passed`, `status`, and `error` per original infill task_id.
+Security-hardened result transport:
+  - Uses a bounded non-executable JSON pipe (`os.pipe()` + `json.dumps`/`json.loads`, max 4096 bytes)
+    between the child execution process and parent evaluator — ZERO `pickle` or `multiprocessing.Queue`!
+  - Reports both unconstrained functional pass AND matched single-line-constrained pass (`<= 1` nonblank line).
 """
 
 from __future__ import annotations
@@ -16,7 +11,7 @@ from __future__ import annotations
 import ast
 import gzip
 import json
-import multiprocessing
+import os
 from pathlib import Path
 import resource
 import signal
@@ -24,28 +19,75 @@ import sys
 from typing import Any, Dict, List
 
 
-def _exec_check_child(program: str, timeout_s: float, result_q: multiprocessing.Queue) -> None:
+def _exec_check_child(program: str, timeout_s: float, write_fd: int) -> None:
     def _on_alarm(_signum, _frame):
         raise TimeoutError(f"timeout_{timeout_s}s")
 
     try:
-        # Cap virtual address space to 2 GiB per candidate process
         limit_bytes = 2 * 1024 * 1024 * 1024
         resource.setrlimit(resource.RLIMIT_AS, (limit_bytes, limit_bytes))
     except Exception:
         pass
     signal.signal(signal.SIGALRM, _on_alarm)
     signal.setitimer(signal.ITIMER_REAL, timeout_s)
+    status = "fail"
+    err = None
     try:
         ns: Dict[str, Any] = {}
         exec(program, ns)  # noqa: S102
-        result_q.put(("pass", None))
+        status = "pass"
     except TimeoutError as exc:
-        result_q.put(("timeout", str(exc)))
+        status = "timeout"
+        err = str(exc)[:200]
     except Exception as exc:
-        result_q.put(("fail", f"{type(exc).__name__}: {exc}"[:200]))
+        status = "fail"
+        err = f"{type(exc).__name__}: {exc}"[:200]
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
+        payload = json.dumps({"status": status, "error": err}, ensure_ascii=True).encode("utf-8")[:2048]
+        try:
+            os.write(write_fd, payload)
+        finally:
+            os.close(write_fd)
+
+
+def _run_in_forked_child(program: str, timeout_s: float = 5.0) -> tuple[str, str | None]:
+    r_fd, w_fd = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        os.close(r_fd)
+        _exec_check_child(program, timeout_s, w_fd)
+        os._exit(0)
+    os.close(w_fd)
+    deadline_rc = None
+    try:
+        # Wait with bounded wall-clock timeout
+        import time
+        deadline = time.monotonic() + timeout_s + 1.5
+        while True:
+            wpid, wstatus = os.waitpid(pid, os.WNOHANG)
+            if wpid == pid:
+                deadline_rc = wstatus
+                break
+            if time.monotonic() >= deadline:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                    os.waitpid(pid, 0)
+                except OSError:
+                    pass
+                return "timeout", f"process_timeout_{timeout_s + 1.5}s"
+            time.sleep(0.01)
+        raw = os.read(r_fd, 4096)
+    finally:
+        os.close(r_fd)
+
+    if not raw:
+        return "fail", f"empty_pipe_status_{deadline_rc}"
+    try:
+        obj = json.loads(raw.decode("utf-8", errors="replace"))
+        return str(obj.get("status", "fail")), obj.get("error")
+    except Exception as exc:
+        return "fail", f"json_decode_error:{exc}"
 
 
 def main() -> int:
@@ -70,12 +112,18 @@ def main() -> int:
 
     per_case: List[Dict[str, Any]] = []
     passed = 0
+    single_line_count = 0
+    single_line_passed = 0
     ast_valid_count = 0
     timeout_count = 0
 
     for item in completions:
         tid = str(item["task_id"])
         mid = str(item["completion"])
+        nonblank_lines = [ln for ln in mid.splitlines() if ln.strip()]
+        is_single_line = len(nonblank_lines) <= 1
+        if is_single_line:
+            single_line_count += 1
         prob = problems[tid]
         reconstructed = prob["prompt"] + mid + prob["suffix"]
         try:
@@ -83,9 +131,10 @@ def main() -> int:
             ast_ok = True
             ast_valid_count += 1
         except SyntaxError as exc:
-            ast_ok = False
             per_case.append({
                 "task_id": tid,
+                "nonblank_lines": len(nonblank_lines),
+                "is_single_line": is_single_line,
                 "ast_valid": False,
                 "passed": False,
                 "status": "syntax_error",
@@ -94,26 +143,18 @@ def main() -> int:
             continue
 
         check_program = reconstructed + "\n" + prob["test"] + f"\ncheck({prob['entry_point']})\n"
-        q: multiprocessing.Queue = multiprocessing.Queue()
-        p = multiprocessing.Process(target=_exec_check_child, args=(check_program, 5.0, q))
-        p.start()
-        p.join(timeout=6.0)
-        if p.is_alive():
-            p.kill()
-            p.join()
-            status, err = "timeout", "process_timeout_6s"
-        elif not q.empty():
-            status, err = q.get_nowait()
-        else:
-            status, err = "fail", f"child_exit_rc_{p.exitcode}"
-
+        status, err = _run_in_forked_child(check_program, timeout_s=5.0)
         ok = (status == "pass")
         if ok:
             passed += 1
+            if is_single_line:
+                single_line_passed += 1
         if status == "timeout":
             timeout_count += 1
         per_case.append({
             "task_id": tid,
+            "nonblank_lines": len(nonblank_lines),
+            "is_single_line": is_single_line,
             "ast_valid": ast_ok,
             "passed": ok,
             "status": status,
@@ -122,14 +163,19 @@ def main() -> int:
 
     n = len(completions)
     print(json.dumps({
-        "evaluator": "published_openai_humaneval_infilling_protocol_bwrap_clearenv",
+        "evaluator": "published_openai_humaneval_infilling_protocol_bwrap_json_pipe",
+        "result_transport": "os.pipe_bounded_json_4096b_no_pickle",
         "protocol": "prompt + raw_middle_completion + suffix + official_test + check(entry_point)",
         "total": n,
         "dataset_total_tasks": len(problems),
         "ast_valid_count": ast_valid_count,
         "ast_valid_pct": round(ast_valid_count / max(1, n) * 100.0, 2),
+        "single_line_count": single_line_count,
+        "single_line_pct": round(single_line_count / max(1, n) * 100.0, 2),
         "passed": passed,
         "pass_pct": round(passed / max(1, n) * 100.0, 2),
+        "single_line_passed": single_line_passed,
+        "single_line_pass_pct": round(single_line_passed / max(1, n) * 100.0, 2),
         "timeout_count": timeout_count,
         "per_case": per_case,
     }))

@@ -254,3 +254,13 @@ def test_v6_infill_assembly_preserves_boundaries_and_newlines() -> None:
     assert mid4 == inline_mid  # MUST NOT insert a newline before ` 1\n`!
     assert assembled4 == "def inc(x: int) -> int:\n    return x + 1\n"
     ast.parse(assembled4)
+
+    # Trailing-comment edge case (Sol v7 finding): direct join parses ONLY because suffix gets swallowed in `# comment`!
+    comment_prefix = "def f(x: int) -> int:\n"
+    comment_mid = "    y = x + 1  # compute next"
+    comment_suffix = "    return y\n"
+    mid5 = NCMInferenceEngine._trim_infill_suffix_overlap(comment_mid, comment_suffix, comment_prefix)
+    assembled5 = comment_prefix + mid5 + comment_suffix
+    assert mid5.endswith("\n")
+    tree5 = ast.parse(assembled5)
+    assert len(tree5.body[0].body) == 2  # Both `y = x + 1` AND `return y` preserved!

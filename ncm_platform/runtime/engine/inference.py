@@ -875,9 +875,23 @@ class NCMInferenceEngine:
                 except SyntaxError:
                     return False
 
+            def _ends_with_comment(src: str) -> bool:
+                import io
+                import tokenize
+                last_tok_type = None
+                try:
+                    for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+                        if tok.type not in (tokenize.ENDMARKER, tokenize.NL, tokenize.NEWLINE, tokenize.DEDENT):
+                            last_tok_type = tok.type
+                except tokenize.TokenError:
+                    return False
+                return last_tok_type == tokenize.COMMENT
+
             direct_join = prefix_text + cleaned + suffix_text
             newline_join = prefix_text + cleaned + "\n" + suffix_text
-            if not _parses(direct_join) and _parses(newline_join):
+            if _ends_with_comment(prefix_text + cleaned) and _parses(newline_join):
+                cleaned += "\n"
+            elif not _parses(direct_join) and _parses(newline_join):
                 cleaned += "\n"
             elif trimmed_overlap and (not prefix_text or prefix_text.endswith(("\n", "\r"))) and not _parses(direct_join):
                 cleaned += "\n"
