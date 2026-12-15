@@ -321,3 +321,46 @@ def test_source_contract_and_allowlisted_imports_header_assembly() -> None:
     assert hdr.startswith("import re\n\ndef latest_sensor_values(rows: list) -> dict:")
     assert "Rows are (sensor, timestamp, value) tuples." in hdr
     assert "Guidance: Keep later row on tied timestamp." in hdr
+
+
+def test_incumbent_candidate_retention_policy() -> None:
+    """Sol v12 check: incumbent is retained only when route-qualified and passing public + accepted regression checks."""
+    from benchmarks.run_step2_multiturn_recovery import select_recovery_candidate
+
+    def fake_verify(code: str, checks: list[str]) -> tuple[bool, str | None]:
+        return ("GOOD" in code, None if "GOOD" in code else "AssertionError")
+
+    # Eligible route-qualified incumbent is retained even if new candidate also passes
+    r1 = select_recovery_candidate(
+        incumbent_code="def f(): return 'GOOD_1'",
+        incumbent_route_ok=True,
+        new_code="def f(): return 'GOOD_2'",
+        available_checks=["assert f()"],
+        verifier_fn=fake_verify,
+    )
+    assert r1["incumbent_eligible"] is True
+    assert r1["selected_candidate"] == "incumbent"
+    assert r1["selected_code"] == "def f(): return 'GOOD_1'"
+
+    # Failing incumbent is replaced by new recovery candidate
+    r2 = select_recovery_candidate(
+        incumbent_code="def f(): return 'BAD_1'",
+        incumbent_route_ok=True,
+        new_code="def f(): return 'GOOD_2'",
+        available_checks=["assert f()"],
+        verifier_fn=fake_verify,
+    )
+    assert r2["incumbent_eligible"] is False
+    assert r2["selected_candidate"] == "new_recovery_candidate"
+    assert r2["selected_code"] == "def f(): return 'GOOD_2'"
+
+    # Non-route-qualified incumbent is NOT eligible even if code passes checks
+    r3 = select_recovery_candidate(
+        incumbent_code="def f(): return 'GOOD_1'",
+        incumbent_route_ok=False,
+        new_code="def f(): return 'BAD_2'",
+        available_checks=["assert f()"],
+        verifier_fn=fake_verify,
+    )
+    assert r3["incumbent_eligible"] is False
+    assert r3["selected_candidate"] == "new_recovery_candidate"

@@ -920,6 +920,46 @@ def assemble_deterministic_header(
     return f'{prefix}def {clean_sig}:\n    """{clean_doc}"""'
 
 
+def select_recovery_candidate(
+    *,
+    incumbent_code: Optional[str],
+    incumbent_route_ok: bool,
+    new_code: Optional[str],
+    available_checks: Sequence[str],
+    verifier_fn: Callable[[str, List[str]], tuple[bool, Optional[str]]],
+) -> Dict[str, Any]:
+    """Verify incumbent and new candidate against the exact same public + accepted-regression checks.
+
+    Keeps the unchanged Turn-1 incumbent when it is route-qualified, passes all available checks,
+    and no new candidate demonstrates an improvement on those checks. Never accesses hidden tests.
+    """
+    import time as _time
+    checks = [c for c in available_checks if isinstance(c, str) and c.strip()]
+    t0 = _time.perf_counter()
+    inc_ok = False
+    if incumbent_code and incumbent_route_ok:
+        inc_ok, _ = verifier_fn(incumbent_code, checks) if checks else (True, None)
+    new_ok = False
+    if new_code:
+        new_ok, _ = verifier_fn(new_code, checks) if checks else (True, None)
+    overhead_s = round(_time.perf_counter() - t0, 4)
+
+    incumbent_eligible = bool(incumbent_code and incumbent_route_ok and inc_ok)
+    if incumbent_eligible:
+        selected_code = incumbent_code
+        selected_candidate = "incumbent"
+    else:
+        selected_code = new_code
+        selected_candidate = "new_recovery_candidate"
+    return {
+        "selected_code": selected_code,
+        "selected_candidate": selected_candidate,
+        "incumbent_eligible": incumbent_eligible,
+        "new_candidate_avail_checks_passed": bool(new_code and new_ok),
+        "verification_overhead_s": overhead_s,
+    }
+
+
 def _is_safe_literal_ast(node: Any) -> bool:
     """Allow ONLY pure Python literals (Constants, unary +/- numbers, and literal containers)."""
     import ast
@@ -1025,6 +1065,7 @@ def run_step2_multiturn_benchmark(
     response_format: Optional[Mapping[str, Any]] = None,
     preserve_source_contract: bool = False,
     explicit_stdlib_imports: bool = False,
+    retain_incumbent_candidate: bool = False,
     serving_config: Optional[Mapping[str, Any]] = None,
     registry_path: str = "config/registry_v32_15b_27experts.json",
     cases: Optional[Sequence[Mapping[str, Any]]] = None,
@@ -1068,9 +1109,14 @@ def run_step2_multiturn_benchmark(
     header_ok_turns = 0
     routing_ok_turns = 0
     turn1_hidden_pass = 0
+    turn1_route_qualified_hidden_pass = 0
     recovery_total = 0
     recovery_schema_ok = 0
     recovery_hidden_pass = 0
+    incumbent_eligible_count = 0
+    incumbent_selected_count = 0
+    new_recovery_selected_count = 0
+    total_retention_verify_overhead_s = 0.0
     reg_tests_proposed = 0
     reg_tests_accepted = 0
     reg_tests_dispatched = 0
@@ -1188,6 +1234,7 @@ def run_step2_multiturn_benchmark(
                 assembled_hdr1 = str(args1.get("header") or args1.get("prefix_code") or "")
                 hdr_prev1 = assembled_hdr1[:320]
             exec1: Optional[str] = None
+            code1: Optional[str] = None
             pub1_ok = False
             hidden1_ok = False
             ncm_err1: Optional[str] = None
@@ -1221,6 +1268,8 @@ def run_step2_multiturn_benchmark(
                 routing_ok_turns += 1
             if hidden1_ok:
                 turn1_hidden_pass += 1
+                if sc1_ok and route1_ok:
+                    turn1_route_qualified_hidden_pass += 1
 
             rec_entry: Optional[Dict[str, Any]] = None
             if case.get("seeded_assertion_traceback"):
@@ -1311,6 +1360,10 @@ def run_step2_multiturn_benchmark(
                 turn2_reg_proposed = 0
                 turn2_reg_accepted = 0
                 turn2_reg_dispatched = 0
+                incumbent_eligible: Optional[bool] = None
+                new_cand_avail_ok: Optional[bool] = None
+                selected_candidate = "new_recovery_candidate"
+                retention_overhead_s = 0.0
                 if sc2_ok and isinstance(parsed2, dict):
                     if contract_mode == "authoritative_specialist_immutable_signature" and not dispatch2_ok:
                         ncm_err2 = dispatch2_reason
@@ -1336,9 +1389,30 @@ def run_step2_multiturn_benchmark(
                             if exec2 is not None and turn2_reg_accepted > 0:
                                 turn2_reg_dispatched = turn2_reg_accepted
                                 reg_tests_dispatched += turn2_reg_accepted
-                            if code2:
-                                pub2_ok, _ = _verify_hidden(code2, list(case["public_tests"]))
-                                hidden2_ok, hidden_err2 = _verify_hidden(code2, list(case["hidden_tests"]))
+                            final_code2 = code2
+                            if retain_incumbent_candidate:
+                                sel = select_recovery_candidate(
+                                    incumbent_code=code1,
+                                    incumbent_route_ok=route1_ok,
+                                    new_code=code2,
+                                    available_checks=turn2_unit_tests,
+                                    verifier_fn=_verify_hidden,
+                                )
+                                final_code2 = sel["selected_code"]
+                                selected_candidate = sel["selected_candidate"]
+                                incumbent_eligible = sel["incumbent_eligible"]
+                                new_cand_avail_ok = sel["new_candidate_avail_checks_passed"]
+                                retention_overhead_s = sel["verification_overhead_s"]
+                                total_retention_verify_overhead_s += retention_overhead_s
+                                if incumbent_eligible:
+                                    incumbent_eligible_count += 1
+                                if selected_candidate == "incumbent":
+                                    incumbent_selected_count += 1
+                                else:
+                                    new_recovery_selected_count += 1
+                            if final_code2:
+                                pub2_ok, _ = _verify_hidden(final_code2, list(case["public_tests"]))
+                                hidden2_ok, hidden_err2 = _verify_hidden(final_code2, list(case["hidden_tests"]))
                             else:
                                 hidden_err2 = "empty_ncm_code"
                         except Exception as exc:
@@ -1368,6 +1442,10 @@ def run_step2_multiturn_benchmark(
                     "regression_tests_proposed": turn2_reg_proposed,
                     "regression_tests_accepted": turn2_reg_accepted,
                     "regression_tests_dispatched": turn2_reg_dispatched,
+                    "incumbent_eligible": incumbent_eligible,
+                    "new_candidate_avail_checks_passed": new_cand_avail_ok,
+                    "selected_candidate": selected_candidate,
+                    "retention_verify_overhead_s": retention_overhead_s,
                     "finish_reason": fr2,
                     "completion_tokens": ctok2,
                     "think_chars": think2,
@@ -1427,6 +1505,7 @@ def run_step2_multiturn_benchmark(
             "response_format": dict(response_format) if response_format is not None else None,
             "preserve_source_contract": bool(preserve_source_contract),
             "explicit_stdlib_imports": bool(explicit_stdlib_imports),
+            "retain_incumbent_candidate": bool(retain_incumbent_candidate),
             "serving_config": dict(serving_config or {}),
         },
         "summary": {
@@ -1437,10 +1516,15 @@ def run_step2_multiturn_benchmark(
             "routing_accuracy_pct": routing_pct,
             "turn1_hidden_pass_count": turn1_hidden_pass,
             "turn1_hidden_pass_pct": t1_hidden_pct,
+            "turn1_route_qualified_hidden_pass_count": turn1_route_qualified_hidden_pass,
             "recovery_turn_count": recovery_total,
             "recovery_schema_ok_pct": rec_schema_pct,
             "recovery_hidden_pass_count": recovery_hidden_pass,
             "recovery_hidden_pass_pct": rec_hidden_pct,
+            "incumbent_eligible_count": incumbent_eligible_count,
+            "incumbent_selected_count": incumbent_selected_count,
+            "new_recovery_selected_count": new_recovery_selected_count,
+            "total_retention_verify_overhead_s": round(total_retention_verify_overhead_s, 4),
             "regression_tests_proposed_count": reg_tests_proposed,
             "regression_tests_accepted_count": reg_tests_accepted,
             "regression_tests_dispatched_count": reg_tests_dispatched,
@@ -1482,6 +1566,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--response-format-json", action="store_true")
     parser.add_argument("--preserve-source-contract", action="store_true")
     parser.add_argument("--explicit-stdlib-imports", action="store_true")
+    parser.add_argument("--retain-incumbent-candidate", action="store_true")
     parser.add_argument("--contract-mode", default="legacy")
     parser.add_argument("--matched-context-slope-ok", action="store_true")
     parser.add_argument("--bwrap-verifier", action="store_true")
@@ -1524,6 +1609,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             response_format=req_response_format,
             preserve_source_contract=bool(args.preserve_source_contract),
             explicit_stdlib_imports=bool(args.explicit_stdlib_imports),
+            retain_incumbent_candidate=bool(args.retain_incumbent_candidate),
             registry_path=args.registry_path,
             serving_config=scfg,
             cases=selected_cases,
