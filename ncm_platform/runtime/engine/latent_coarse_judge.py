@@ -47,8 +47,9 @@ def dedupe_and_prune_before_sandbox(candidates: Sequence[str]) -> PreSandboxPrun
     """Zero-loss pre-sandbox pruning for `hf_lora` candidates before spawning `bwrap` containers.
 
     1. Rejects empty / SyntaxError candidates without spawning a container.
-    2. Deduplicates exact / whitespace-stripped identical candidates so each unique AST-valid
-       program is verified at most once and its verification outcome is mapped back to all copies.
+    2. Deduplicates strictly byte-identical candidates (`norm_key = src`) so each unique AST-valid
+       program is verified at most once and its verification outcome is mapped back to identical
+       copies without ever stripping whitespace inside multiline string literals.
     """
     unique_valid_indices: List[int] = []
     duplicate_to_canonical: Dict[int, int] = {}
@@ -65,7 +66,7 @@ def dedupe_and_prune_before_sandbox(candidates: Sequence[str]) -> PreSandboxPrun
         except SyntaxError as exc:
             syntax_invalid_errors[idx] = f"SyntaxError: {exc.msg} (line {exc.lineno})"
             continue
-        norm_key = "\n".join(ln.rstrip() for ln in src.strip().splitlines())
+        norm_key = src
         if norm_key in seen_key_to_idx:
             duplicate_to_canonical[idx] = seen_key_to_idx[norm_key]
         else:

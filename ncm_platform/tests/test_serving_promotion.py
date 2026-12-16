@@ -135,6 +135,7 @@ def test_fastapi_serving_profile_and_generate_promotion_routes(monkeypatch) -> N
         executed_expert: Optional[str] = None
 
     captured_headers: List[str] = []
+    captured_unit_tests: List[List[str]] = []
 
     class _FakeRegistry:
         registry_path = Path("config/registry_v32_15b_27experts.json")
@@ -162,7 +163,8 @@ def test_fastapi_serving_profile_and_generate_promotion_routes(monkeypatch) -> N
             captured_headers.append(header)
             return {"header": header, "n": num_candidates}
 
-        def generate_candidates(self, expert_name: str, **_kwargs):
+        def generate_candidates(self, expert_name: str, **kwargs):
+            captured_unit_tests.append(list(kwargs.get("unit_tests") or []))
             return _FakeResult(
                 code=self.next_code,
                 ast_valid=True,
@@ -187,6 +189,8 @@ def test_fastapi_serving_profile_and_generate_promotion_routes(monkeypatch) -> N
     assert body["profile"]["profile_id"] == "m1-qwen35-4b-ncm-27experts-v1"
     assert body["runtime_posture"]["bwrap_verify_enabled"] is True
     assert body["runtime_posture"]["loaded_experts_count"] == 2
+    assert "registry_file_sha256" in body["runtime_posture"]
+    assert body["runtime_posture"]["registry_canonical_sha256"] == body["runtime_posture"]["registry_sha256"]
 
     # 2. POST /v1/ncm/generate with authoritative header + deterministic_regex_import
     r_re = client.post(
@@ -225,3 +229,28 @@ def test_fastapi_serving_profile_and_generate_promotion_routes(monkeypatch) -> N
     assert d_ret["new_candidate_rank"] == [0, 0, 0]
     assert d_ret["code"] == "def inc(x: int) -> int:\n    return x + 1\n"
     assert d_ret["ast_valid"] is True
+
+    # 4. POST /v1/ncm/generate with separate public_tests & unit_tests: winning new candidate displaces failing incumbent
+    fake_engine.next_code = "def inc(x: int) -> int:\n    return x + 1 if x >= 0 else 0\n"
+    r_win = client.post(
+        "/v1/ncm/generate",
+        json={
+            "expert": "core",
+            "header": "def inc(x: int) -> int:\n    \"\"\"Increment non-negative x else 0.\"\"\"",
+            "public_tests": ["assert inc(1) == 2"],
+            "unit_tests": ["assert inc(-5) == 0"],
+            "incumbent_code": "def inc(x: int) -> int:\n    return x + 1\n",
+            "incumbent_route_ok": True,
+        },
+    )
+    assert r_win.status_code == 200
+    # Combined checks passed to engine.generate_candidates must include both public_tests and unit_tests
+    assert captured_unit_tests[-1] == ["assert inc(1) == 2", "assert inc(-5) == 0"]
+    d_win = r_win.json()
+    assert d_win["selected_candidate"] == "new_recovery_candidate"
+    assert d_win["incumbent_rank"] == [1, 1, 0]
+    assert d_win["new_candidate_rank"] == [1, 1, 1]
+    assert d_win["selected_passed_recovery_assertions"] is True
+    assert d_win["tests_passed"] is True
+    assert d_win["error"] is None
+    assert "else 0" in d_win["code"]

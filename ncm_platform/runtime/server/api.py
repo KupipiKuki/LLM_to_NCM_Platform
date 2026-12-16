@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import hashlib
 import hmac
 import os
 from pathlib import Path
@@ -349,13 +350,18 @@ def create_app(
     def get_serving_profile() -> Dict:
         reg: NCMModelRegistry = app.state.registry
         profile = load_serving_profile()
+        reg_path_obj = Path(reg.registry_path)
+        raw_reg_sha = hashlib.sha256(reg_path_obj.read_bytes()).hexdigest() if reg_path_obj.is_file() else None
+        canonical_reg_sha = reg.canonical_registry_sha256()
         return {
             "profile": profile,
             "runtime_posture": {
                 "bwrap_verify_enabled": os.environ.get("NCM_BWRAP_VERIFY", "0").strip() == "1",
                 "benchmark_mode": os.environ.get("NCM_BENCHMARK_MODE", "").strip().lower() in ("1", "true", "yes"),
                 "registry_path": str(reg.registry_path),
-                "registry_sha256": reg.canonical_registry_sha256(),
+                "registry_file_sha256": raw_reg_sha,
+                "registry_canonical_sha256": canonical_reg_sha,
+                "registry_sha256": canonical_reg_sha,
                 "loaded_experts_count": len(reg.experts),
             },
         }
@@ -378,11 +384,13 @@ def create_app(
                 effective_header = req.header
                 if req.deterministic_regex_import and resolved_expert == "regex_parsing" and "import re" not in effective_header:
                     effective_header = f"import re\n\n{effective_header}"
+            pub_checks = list(req.public_tests) if req.public_tests is not None else list(req.unit_tests)
+            combined_checks = list(dict.fromkeys([*pub_checks, *req.unit_tests]))
             cond = engine.pack_header_condition(resolved_expert, effective_header, num_candidates=req.num_candidates)
             res = engine.generate_candidates(
                 expert_name=resolved_expert,
                 cond_tokens=cond,
-                unit_tests=req.unit_tests,
+                unit_tests=combined_checks,
                 temperature=req.temperature,
                 enable_branching=req.enable_branching,
                 required_selectors=req.required_selectors,
@@ -397,8 +405,8 @@ def create_app(
                     incumbent_code=req.incumbent_code,
                     incumbent_route_ok=req.incumbent_route_ok,
                     new_code=res.code,
-                    available_checks=req.unit_tests,
-                    public_tests=req.public_tests if req.public_tests is not None else req.unit_tests,
+                    available_checks=combined_checks,
+                    public_tests=pub_checks,
                     verifier_fn=_verify_cb,
                 )
                 resp_data["selected_candidate"] = sel["selected_candidate"]
@@ -408,6 +416,11 @@ def create_app(
                 if sel["selected_candidate"] == "incumbent" and sel["selected_code"] is not None:
                     resp_data["code"] = sel["selected_code"]
                     resp_data["ast_valid"] = bool(sel["incumbent_rank"][0] == 1)
+                    resp_data["tests_passed"] = bool(sel["selected_passed_recovery_assertions"])
+                    if resp_data["tests_passed"]:
+                        resp_data["error"] = None
+                elif sel["selected_candidate"] == "new_recovery_candidate":
+                    resp_data["ast_valid"] = bool(sel["new_candidate_rank"][0] == 1)
                     resp_data["tests_passed"] = bool(sel["selected_passed_recovery_assertions"])
                     if resp_data["tests_passed"]:
                         resp_data["error"] = None
@@ -423,7 +436,7 @@ def create_app(
                     entropy_score=res.entropy_score,
                     branched_to=res.branched_to,
                     latency_ms=res.latency_ms,
-                    unit_tests=req.unit_tests,
+                    unit_tests=combined_checks,
                 )
             return CodeResponse(**resp_data)
         except KeyError as e:

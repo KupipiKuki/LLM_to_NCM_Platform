@@ -22,7 +22,7 @@ from runtime.engine.latent_coarse_judge import (  # noqa: E402
 def test_pre_sandbox_dedupe_and_syntax_pruning_zero_loss() -> None:
     cands = [
         "def f(x):\n    return x + 1\n",
-        "def f(x):\n    return x + 1   \n",  # trailing-space duplicate of 0
+        "def f(x):\n    return x + 1\n",     # exact byte-identical duplicate of 0
         "def f(x):\n    return [x + 1",      # SyntaxError
         "",                                  # empty
         "def f(x):\n    return x + 2\n",     # distinct valid candidate
@@ -33,6 +33,40 @@ def test_pre_sandbox_dedupe_and_syntax_pruning_zero_loss() -> None:
     assert set(plan.syntax_invalid_errors.keys()) == {2, 3}
     assert plan.pruned_count == 3
     assert plan.prune_ratio == 0.6
+
+
+def test_pre_sandbox_dedupe_preserves_whitespace_sensitive_multiline_literals(monkeypatch) -> None:
+    """Two functions differing only by trailing spaces inside a multiline string literal
+    must NOT be deduplicated and must receive independent verification results."""
+    import runtime.engine.verifiers as ver_mod
+
+    cand_with_spaces = 'def render():\n    return """alpha  \nbeta"""\n'
+    cand_no_spaces = 'def render():\n    return """alpha\nbeta"""\n'
+    plan = dedupe_and_prune_before_sandbox([cand_with_spaces, cand_no_spaces])
+    assert plan.unique_valid_indices == [0, 1]
+    assert plan.duplicate_to_canonical == {}
+
+    calls = []
+
+    def fake_verify_single(code: str, unit_tests=None, timeout_sec: float = 2.0):
+        calls.append(code)
+        passed = "alpha  \nbeta" in code
+        return ver_mod.VerificationResult(
+            ast_valid=True,
+            tests_passed=passed,
+            error=None if passed else "AssertionError",
+        )
+
+    monkeypatch.setenv("NCM_BWRAP_VERIFY", "1")
+    monkeypatch.setattr(ver_mod, "verify_python_candidate", fake_verify_single)
+
+    out = ver_mod.verify_python_candidates_batch(
+        [cand_with_spaces, cand_no_spaces],
+        unit_tests=['assert render() == "alpha  \\nbeta"'],
+    )
+    assert len(calls) == 2
+    assert out[0].tests_passed is True
+    assert out[1].tests_passed is False
 
 
 def test_recall_first_calibration_and_min_survivors_floor() -> None:
@@ -99,14 +133,14 @@ def test_bwrap_batch_verifier_deduplicates_redundant_calls(monkeypatch) -> None:
 
     cands = [
         "def f(x):\n    return x + 1\n",
-        "def f(x):\n    return x + 1  \n",
+        "def f(x):\n    return x + 1\n",
         "def f(x):\n    return x + 1\n",
         "def f(x):\n    return x + 2\n",
     ]
     out = ver_mod.verify_python_candidates_batch(cands, unit_tests=["assert f(1) == 2"])
     assert len(out) == 4
     assert all(r.ast_valid and r.tests_passed for r in out)
-    # 4 candidates -> only 2 unique bwrap calls (50% fewer container spawns, 0% accuracy loss!)
+    # 4 candidates (3 byte-identical + 1 distinct) -> only 2 unique bwrap calls (50% fewer container spawns)
     assert len(calls) == 2
 
 
