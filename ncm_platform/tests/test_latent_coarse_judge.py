@@ -78,6 +78,7 @@ def test_recall_first_calibration_and_min_survivors_floor() -> None:
     cal = calibrate_recall_first_threshold(probs, labels, target_recall=0.98, min_prune_rate_gate=0.40)
     assert cal["recall"] >= 0.98
     assert cal["prune_rate"] >= 0.40
+    assert cal["auroc"] == 1.0
     assert cal["stop_gate_2_passed"] is True
 
     # Normal pruning drops doomed candidates while keeping winners

@@ -81,6 +81,30 @@ def dedupe_and_prune_before_sandbox(candidates: Sequence[str]) -> PreSandboxPrun
     )
 
 
+def _compute_binary_auroc(probs: Sequence[float], labels: Sequence[bool]) -> Optional[float]:
+    """Exact binary ROC-AUC via average-rank Mann-Whitney U (pure Python, tie-aware)."""
+    n = len(probs)
+    pos = sum(1 for y in labels if y)
+    neg = n - pos
+    if pos == 0 or neg == 0:
+        return None
+    order = sorted(range(n), key=lambda i: float(probs[i]))
+    ranks = [0.0] * n
+    i = 0
+    while i < n:
+        j = i
+        val = float(probs[order[i]])
+        while j + 1 < n and float(probs[order[j + 1]]) == val:
+            j += 1
+        avg_rank = 0.5 * (i + j) + 1.0
+        for k in range(i, j + 1):
+            ranks[order[k]] = avg_rank
+        i = j + 1
+    pos_rank_sum = sum(ranks[idx] for idx, y in enumerate(labels) if y)
+    u = pos_rank_sum - pos * (pos + 1) / 2.0
+    return round(u / float(pos * neg), 6)
+
+
 def calibrate_recall_first_threshold(
     probs: Sequence[float],
     labels: Sequence[bool],
@@ -92,6 +116,7 @@ def calibrate_recall_first_threshold(
     n = len(probs)
     if n == 0 or len(labels) != n:
         raise ValueError("probs and labels must be non-empty sequences of equal length")
+    auroc = _compute_binary_auroc(probs, labels)
     pairs = sorted(zip([float(p) for p in probs], [bool(y) for y in labels]), key=lambda x: x[0])
     total_pos = sum(1 for _, y in pairs if y)
     if total_pos == 0:
@@ -99,6 +124,7 @@ def calibrate_recall_first_threshold(
             "tau_prune": 0.0,
             "recall": 1.0,
             "prune_rate": 0.0,
+            "auroc": auroc,
             "total_samples": n,
             "total_positives": 0,
             "stop_gate_2_passed": False,
@@ -123,6 +149,7 @@ def calibrate_recall_first_threshold(
         "tau_prune": round(best_tau, 6),
         "recall": round(best_recall, 6),
         "prune_rate": round(best_prune, 6),
+        "auroc": auroc,
         "total_samples": n,
         "total_positives": total_pos,
         "stop_gate_2_passed": bool(best_recall >= target_recall and best_prune >= min_prune_rate_gate),
