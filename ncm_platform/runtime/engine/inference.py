@@ -55,6 +55,14 @@ class NCMInferenceEngine:
 
     def __init__(self, registry: NCMModelRegistry):
         self.registry = registry
+        self._coarse_latent_records: List[Dict[str, Any]] = []
+        self._last_hf_coarse_features: List[Dict[str, Any]] = []
+
+    def drain_coarse_latent_telemetry(self) -> List[Dict[str, Any]]:
+        """Return and clear captured coarse-latent trajectory records."""
+        out = list(self._coarse_latent_records)
+        self._coarse_latent_records.clear()
+        return out
 
     @staticmethod
     def route_expert(prompt: str, available_experts: Optional[Set[str]] = None) -> str:
@@ -1023,6 +1031,43 @@ class NCMInferenceEngine:
             hf_model.set_adapter(adapter_name)
         return True
 
+    @staticmethod
+    def _extract_hf_step_coarse_features(
+        scores: Any,
+        batch_size: int,
+        k_steps: int = 16,
+    ) -> List[Dict[str, Any]]:
+        """Extract compact `(k_steps, 4)` coarse trajectory features `[entropy, top1_logp, margin, step_frac]` + `[mean_H, max_H]`."""
+        per_cand_steps: List[List[List[float]]] = [[] for _ in range(batch_size)]
+        per_cand_ent: List[List[float]] = [[] for _ in range(batch_size)]
+        n_steps = min(len(scores), k_steps)
+        for t in range(n_steps):
+            logits = scores[t].float()
+            log_probs = F.log_softmax(logits, dim=-1)
+            probs = torch.exp(log_probs)
+            # Safe entropy under top_p/top_k -inf logit masking: avoid 0.0 * (-inf) = NaN
+            safe_terms = torch.where(probs > 0.0, probs * log_probs, torch.zeros_like(probs))
+            ent = -safe_terms.sum(dim=-1)
+            top2_lp, _ = torch.topk(log_probs, k=min(2, log_probs.size(-1)), dim=-1)
+            top2_lp = torch.clamp(top2_lp, min=-50.0, max=0.0)
+            for b in range(min(batch_size, logits.size(0))):
+                h_val = float(ent[b].item())
+                lp1 = float(top2_lp[b, 0].item())
+                lp2 = float(top2_lp[b, 1].item()) if top2_lp.size(-1) >= 2 else lp1
+                per_cand_ent[b].append(h_val)
+                per_cand_steps[b].append([h_val, lp1, lp1 - lp2, float(t + 1) / float(k_steps)])
+        out: List[Dict[str, Any]] = []
+        for b in range(batch_size):
+            steps = per_cand_steps[b]
+            while len(steps) < k_steps:
+                steps.append([0.0, 0.0, 0.0, 0.0])
+            ents = per_cand_ent[b] or [0.0]
+            out.append({
+                "z_coarse": steps[:k_steps],
+                "level_entropy": [round(sum(ents) / len(ents), 6), round(max(ents), 6)],
+            })
+        return out
+
     @torch.inference_mode()
     def _generate_hf_lora_candidates(
         self,
@@ -1031,6 +1076,7 @@ class NCMInferenceEngine:
         cond: HFTextCondition,
         temperature: float,
         num_candidates: Optional[int] = None,
+        capture_coarse_latents: bool = False,
     ) -> List[str]:
         hf_model = pool.hf_model
         hf_tok = pool.hf_tokenizer
@@ -1075,6 +1121,7 @@ class NCMInferenceEngine:
             )
 
             eos_ids = self._get_eos_token_ids(hf_tok)
+            captured_feats: List[Dict[str, Any]] = []
             with ctx:
                 out_texts: List[str] = []
                 if temperature <= 1e-5 or B == 1:
@@ -1089,7 +1136,14 @@ class NCMInferenceEngine:
                         gen_kwargs["stopping_criteria"] = stopping
                     if temperature > 1e-5:
                         gen_kwargs.update({"temperature": temperature, "top_p": 0.90})
-                    out_ids = hf_model.generate(**inputs, **gen_kwargs)
+                    if capture_coarse_latents:
+                        gen_kwargs.update({"return_dict_in_generate": True, "output_scores": True})
+                        gen_out = hf_model.generate(**inputs, **gen_kwargs)
+                        out_ids = gen_out.sequences
+                        if getattr(gen_out, "scores", None):
+                            captured_feats = self._extract_hf_step_coarse_features(gen_out.scores, int(out_ids.size(0)))
+                    else:
+                        out_ids = hf_model.generate(**inputs, **gen_kwargs)
                     for row in out_ids:
                         out_texts.append(hf_tok.decode(row[prompt_len:], skip_special_tokens=True))
                 else:
@@ -1105,9 +1159,18 @@ class NCMInferenceEngine:
                     }
                     if stopping is not None:
                         gen_kwargs["stopping_criteria"] = stopping
-                    s_ids = hf_model.generate(**inputs, **gen_kwargs)
+                    if capture_coarse_latents:
+                        gen_kwargs.update({"return_dict_in_generate": True, "output_scores": True})
+                        gen_out = hf_model.generate(**inputs, **gen_kwargs)
+                        s_ids = gen_out.sequences
+                        if getattr(gen_out, "scores", None):
+                            captured_feats = self._extract_hf_step_coarse_features(gen_out.scores, int(s_ids.size(0)))
+                    else:
+                        s_ids = hf_model.generate(**inputs, **gen_kwargs)
                     for row in s_ids:
                         out_texts.append(hf_tok.decode(row[prompt_len:], skip_special_tokens=True))
+            if capture_coarse_latents:
+                self._last_hf_coarse_features = captured_feats
 
         candidates: List[str] = []
         for comp in out_texts:
@@ -1126,6 +1189,8 @@ class NCMInferenceEngine:
         temperature: Optional[float] = None,
         enable_branching: bool = True,
         required_selectors: Optional[List[str]] = None,
+        capture_coarse_latents: bool = False,
+        run_id: Optional[str] = None,
     ) -> GenerationResponse:
         t0 = time.perf_counter()
         if isinstance(cond_tokens, HFTextCondition):
@@ -1161,25 +1226,51 @@ class NCMInferenceEngine:
         if pool.backend == "hf_lora":
             assert isinstance(cond_tokens, HFTextCondition)
             mean_entropy = 0.0
+            collected_feats: List[Dict[str, Any]] = []
             # Two-stage speculative verification: check greedy N=1 first when B>1 & temp>0
             if cond_tokens.num_candidates > 1 and temp > 1e-5:
                 greedy_cands = self._generate_hf_lora_candidates(
-                    expert, pool, cond_tokens, temperature=0.0, num_candidates=1
+                    expert, pool, cond_tokens, temperature=0.0, num_candidates=1,
+                    capture_coarse_latents=capture_coarse_latents,
                 )
+                if capture_coarse_latents:
+                    collected_feats.extend(self._last_hf_coarse_features)
                 greedy_ver = _verify_all(greedy_cands)
                 if greedy_ver and greedy_ver[0].ast_valid and greedy_ver[0].tests_passed:
                     decoded_candidates = greedy_cands
                     ver_results = greedy_ver
                 else:
                     rest_cands = self._generate_hf_lora_candidates(
-                        expert, pool, cond_tokens, temperature=temp, num_candidates=cond_tokens.num_candidates - 1
+                        expert, pool, cond_tokens, temperature=temp, num_candidates=cond_tokens.num_candidates - 1,
+                        capture_coarse_latents=capture_coarse_latents,
                     )
+                    if capture_coarse_latents:
+                        collected_feats.extend(self._last_hf_coarse_features)
                     rest_ver = _verify_all(rest_cands)
                     decoded_candidates = greedy_cands + rest_cands
                     ver_results = greedy_ver + rest_ver
             else:
-                decoded_candidates = self._generate_hf_lora_candidates(expert, pool, cond_tokens, temp)
+                decoded_candidates = self._generate_hf_lora_candidates(
+                    expert, pool, cond_tokens, temp, capture_coarse_latents=capture_coarse_latents
+                )
+                if capture_coarse_latents:
+                    collected_feats.extend(self._last_hf_coarse_features)
                 ver_results = _verify_all(decoded_candidates)
+
+            if capture_coarse_latents and collected_feats:
+                import hashlib as _hl
+                p_sha = _hl.sha256(cond_tokens.prompt_text.encode("utf-8")).hexdigest()
+                for c_idx, (feat, vr) in enumerate(zip(collected_feats, ver_results)):
+                    self._coarse_latent_records.append({
+                        "run_id": run_id or "default",
+                        "expert": resolved_name,
+                        "prompt_sha256": p_sha,
+                        "candidate_index": c_idx,
+                        "z_coarse": feat["z_coarse"],
+                        "level_entropy": feat["level_entropy"],
+                        "ast_valid": bool(vr.ast_valid),
+                        "tests_passed": bool(vr.tests_passed),
+                    })
         else:
             assert isinstance(cond_tokens, torch.Tensor)
             tokens, entropy = self._run_parallel_k_steps(expert, pool, cond_tokens, temp)

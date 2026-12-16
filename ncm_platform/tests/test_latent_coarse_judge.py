@@ -108,3 +108,63 @@ def test_bwrap_batch_verifier_deduplicates_redundant_calls(monkeypatch) -> None:
     assert all(r.ast_valid and r.tests_passed for r in out)
     # 4 candidates -> only 2 unique bwrap calls (50% fewer container spawns, 0% accuracy loss!)
     assert len(calls) == 2
+
+
+def test_train_calibrate_save_and_load_coarse_judge(tmp_path: Path) -> None:
+    torch = pytest.importorskip("torch")
+    from runtime.engine.latent_coarse_judge import (
+        load_calibrated_judge,
+        save_calibrated_judge,
+        train_and_calibrate_coarse_judge,
+    )
+
+    torch.manual_seed(7)
+    # Separable synthetic coarse trajectories: passing (+1.5 mean) vs failing (-1.5 mean)
+    n_train, n_cal = 160, 80
+    y_train = torch.cat([torch.zeros(n_train // 2), torch.ones(n_train // 2)])
+    y_cal = torch.cat([torch.zeros(n_cal // 2), torch.ones(n_cal // 2)])
+    z_train = torch.randn(n_train, 16, 4) + (y_train[:, None, None] * 3.0 - 1.5)
+    z_cal = torch.randn(n_cal, 16, 4) + (y_cal[:, None, None] * 3.0 - 1.5)
+    ent_train = torch.randn(n_train, 2) + (1.0 - y_train[:, None]) * 2.0
+    ent_cal = torch.randn(n_cal, 2) + (1.0 - y_cal[:, None]) * 2.0
+    exp_train = torch.zeros(n_train, dtype=torch.long)
+
+    model, cal = train_and_calibrate_coarse_judge(
+        z_train=z_train,
+        ent_train=ent_train,
+        pass_train=y_train,
+        ast_train=y_train,
+        expert_train=exp_train,
+        z_cal=z_cal,
+        ent_cal=ent_cal,
+        pass_cal=y_cal,
+        epochs=15,
+        target_recall=0.98,
+    )
+    assert cal["recall"] >= 0.98
+    assert cal["prune_rate"] >= 0.40
+    assert cal["stop_gate_2_passed"] is True
+
+    ckpt_path = tmp_path / "latent_coarse_judge.pt"
+    save_calibrated_judge(model, cal, ckpt_path)
+    loaded, loaded_cal = load_calibrated_judge(ckpt_path)
+    assert loaded_cal["tau_prune"] == cal["tau_prune"]
+    with torch.inference_mode():
+        p1 = model(z_cal[:4], level_entropy=ent_cal[:4])["pass_prob"]
+        p2 = loaded(z_cal[:4], level_entropy=ent_cal[:4])["pass_prob"]
+    assert torch.allclose(p1, p2, atol=1e-6)
+
+
+def test_hf_step_coarse_features_handles_neg_inf_top_p_masking() -> None:
+    torch = pytest.importorskip("torch")
+    import math
+    from runtime.engine.inference import NCMInferenceEngine
+
+    # Simulate nucleus/top_p masking where filtered logits are -inf
+    step0 = torch.tensor([[2.0, float("-inf"), float("-inf"), 0.5], [1.0, float("-inf"), float("-inf"), float("-inf")]])
+    feats = NCMInferenceEngine._extract_hf_step_coarse_features([step0], batch_size=2, k_steps=4)
+    assert len(feats) == 2
+    for f in feats:
+        for row in f["z_coarse"]:
+            assert all(math.isfinite(x) for x in row)
+        assert all(math.isfinite(x) for x in f["level_entropy"])

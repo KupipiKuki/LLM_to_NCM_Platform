@@ -151,7 +151,7 @@ def prune_candidates_recall_first(
 if nn is not None:
 
     class LatentCoarseJudge(nn.Module):
-        """Dual-head 2-layer Transformer Encoder probe (~1.5M params, ~5 MB VRAM) for coarse scales l2/l4."""
+        """Dual-head 2-layer Transformer Encoder probe (~1.5M params, ~5 MB VRAM) for coarse trajectories."""
 
         def __init__(
             self,
@@ -161,10 +161,13 @@ if nn is not None:
             dim_feedforward: int = 1024,
             num_experts: int = 27,
             dropout: float = 0.1,
+            input_dim: Optional[int] = None,
         ) -> None:
             super().__init__()
             self.d_model = d_model
+            self.input_dim = int(input_dim) if input_dim is not None else d_model
             self.num_experts = num_experts
+            self.in_proj = nn.Linear(self.input_dim, d_model) if self.input_dim != d_model else nn.Identity()
             enc_layer = nn.TransformerEncoderLayer(
                 d_model=d_model,
                 nhead=nhead,
@@ -191,8 +194,8 @@ if nn is not None:
             cond_emb: Optional["torch.Tensor"] = None,
             level_entropy: Optional["torch.Tensor"] = None,
         ) -> Dict[str, "torch.Tensor"]:
-            """Forward pass on coarse latent sequence `z_coarse` of shape `(B, L_k, d_model)`."""
-            h = self.encoder(z_coarse)
+            """Forward pass on coarse trajectory `z_coarse` of shape `(B, L_k, input_dim)`."""
+            h = self.encoder(self.in_proj(z_coarse))
             weights = torch.softmax(self.attn_pool(h), dim=1)
             pooled = (h * weights).sum(dim=1)
             if cond_emb is not None:
@@ -212,5 +215,99 @@ if nn is not None:
 
         def parameter_count(self) -> int:
             return sum(p.numel() for p in self.parameters())
+
+
+    def train_and_calibrate_coarse_judge(
+        *,
+        z_train: "torch.Tensor",
+        ent_train: "torch.Tensor",
+        pass_train: "torch.Tensor",
+        ast_train: "torch.Tensor",
+        expert_train: "torch.Tensor",
+        z_cal: "torch.Tensor",
+        ent_cal: "torch.Tensor",
+        pass_cal: "torch.Tensor",
+        num_experts: int = 27,
+        epochs: int = 20,
+        lr: float = 1e-3,
+        batch_size: int = 64,
+        target_recall: float = 0.98,
+        device: str = "cpu",
+        seed: int = 42,
+    ) -> Tuple["LatentCoarseJudge", Dict[str, Any]]:
+        """Train dual-head `LatentCoarseJudge` offline and calibrate recall-first `tau_prune` on disjoint calibration split."""
+        torch.manual_seed(seed)
+        input_dim = int(z_train.shape[-1])
+        model = LatentCoarseJudge(d_model=256, nhead=4, num_layers=2, dim_feedforward=1024, num_experts=num_experts, input_dim=input_dim).to(device)
+        opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+        bce = nn.BCEWithLogitsLoss()
+        ce = nn.CrossEntropyLoss()
+
+        n = int(z_train.shape[0])
+        model.train()
+        final_loss = 0.0
+        for _ in range(max(1, int(epochs))):
+            perm = torch.randperm(n)
+            for start in range(0, n, batch_size):
+                idx = perm[start : start + batch_size]
+                zb = z_train[idx].to(device)
+                eb = ent_train[idx].to(device)
+                pb = pass_train[idx].float().to(device)
+                ab = ast_train[idx].float().to(device)
+                xb = expert_train[idx].long().to(device)
+                out = model(zb, level_entropy=eb)
+                loss = bce(out["pass_logit"], pb) + 0.3 * bce(out["ast_logit"], ab) + 0.2 * ce(out["router_logits"], xb)
+                opt.zero_grad()
+                loss.backward()
+                opt.step()
+                final_loss = float(loss.item())
+
+        model.eval()
+        with torch.inference_mode():
+            cal_out = model(z_cal.to(device), level_entropy=ent_cal.to(device))
+            cal_probs = cal_out["pass_prob"].detach().cpu().tolist()
+        cal_labels = [bool(x) for x in pass_cal.detach().cpu().tolist()]
+        cal_report = calibrate_recall_first_threshold(cal_probs, cal_labels, target_recall=target_recall)
+        cal_report["final_train_loss"] = round(final_loss, 6)
+        cal_report["train_samples"] = n
+        cal_report["cal_samples"] = len(cal_labels)
+        cal_report["input_dim"] = input_dim
+        cal_report["parameter_count"] = model.parameter_count()
+        return model, cal_report
+
+
+    def save_calibrated_judge(model: "LatentCoarseJudge", cal_report: Dict[str, Any], path: Any) -> None:
+        from pathlib import Path as _Path
+        p = _Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(
+            {
+                "schema_version": 1,
+                "config": {
+                    "d_model": model.d_model,
+                    "input_dim": model.input_dim,
+                    "num_experts": model.num_experts,
+                },
+                "state_dict": model.state_dict(),
+                "calibration": cal_report,
+            },
+            str(p),
+        )
+
+
+    def load_calibrated_judge(path: Any, device: str = "cpu") -> Tuple["LatentCoarseJudge", Dict[str, Any]]:
+        ckpt = torch.load(str(path), map_location=device, weights_only=True)
+        cfg = ckpt["config"]
+        model = LatentCoarseJudge(
+            d_model=int(cfg["d_model"]),
+            input_dim=int(cfg["input_dim"]),
+            num_experts=int(cfg["num_experts"]),
+        ).to(device)
+        model.load_state_dict(ckpt["state_dict"])
+        model.eval()
+        return model, dict(ckpt.get("calibration") or {})
 else:  # pragma: no cover
     LatentCoarseJudge = None  # type: ignore[assignment,misc]
+    train_and_calibrate_coarse_judge = None  # type: ignore[assignment]
+    save_calibrated_judge = None  # type: ignore[assignment]
+    load_calibrated_judge = None  # type: ignore[assignment]
