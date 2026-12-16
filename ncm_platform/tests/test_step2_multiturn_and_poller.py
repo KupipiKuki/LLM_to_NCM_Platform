@@ -364,3 +364,38 @@ def test_incumbent_candidate_retention_policy() -> None:
     )
     assert r3["incumbent_eligible"] is False
     assert r3["selected_candidate"] == "new_recovery_candidate"
+
+    # Sol v14 ranked fallback regression (QA12-01): AST-valid public-passing incumbent MUST NOT
+    # be displaced by a SyntaxError or public-failing new candidate even when incumbent fails recovery reg asserts!
+    def split_verify(code: str, checks: list[str]) -> tuple[bool, str | None]:
+        if "REC_CHECK" in checks:
+            return ("PASS_ALL" in code, None if "PASS_ALL" in code else "AssertionError")
+        return ("PASS_PUB" in code or "PASS_ALL" in code, None)
+
+    r4 = select_recovery_candidate(
+        incumbent_code="def f(): return 'PASS_PUB'",
+        incumbent_route_ok=True,
+        new_code="def f(): return [1, 2",  # SyntaxError!
+        public_tests=["PUB_CHECK"],
+        available_checks=["PUB_CHECK", "REC_CHECK"],
+        verifier_fn=split_verify,
+    )
+    assert r4["incumbent_eligible"] is False
+    assert r4["incumbent_rank"] == [1, 1, 0]
+    assert r4["new_candidate_rank"] == [0, 0, 0]
+    assert r4["selected_candidate"] == "incumbent"
+    assert r4["selected_passed_recovery_assertions"] is False
+
+    # Conversely, a new candidate that passes BOTH public AND recovery checks DOES displace incumbent
+    r5 = select_recovery_candidate(
+        incumbent_code="def f(): return 'PASS_PUB'",
+        incumbent_route_ok=True,
+        new_code="def f(): return 'PASS_ALL'",
+        public_tests=["PUB_CHECK"],
+        available_checks=["PUB_CHECK", "REC_CHECK"],
+        verifier_fn=split_verify,
+    )
+    assert r5["incumbent_rank"] == [1, 1, 0]
+    assert r5["new_candidate_rank"] == [1, 1, 1]
+    assert r5["selected_candidate"] == "new_recovery_candidate"
+    assert r5["selected_passed_recovery_assertions"] is True

@@ -927,35 +927,71 @@ def select_recovery_candidate(
     new_code: Optional[str],
     available_checks: Sequence[str],
     verifier_fn: Callable[[str, List[str]], tuple[bool, Optional[str]]],
+    public_tests: Optional[Sequence[str]] = None,
 ) -> Dict[str, Any]:
-    """Verify incumbent and new candidate against the exact same public + accepted-regression checks.
-
-    Keeps the unchanged Turn-1 incumbent when it is route-qualified, passes all available checks,
-    and no new candidate demonstrates an improvement on those checks. Never accesses hidden tests.
+    """Rank route-qualified incumbent and new candidate lexicographically by:
+      (ast_valid, original_public_tests_passed, all_available_checks_passed)
+    preferring the incumbent on a tie. Never accesses hidden tests.
     """
+    import ast as _ast
     import time as _time
-    checks = [c for c in available_checks if isinstance(c, str) and c.strip()]
+
+    def _is_ast_valid(src: Optional[str]) -> bool:
+        if not src or not src.strip():
+            return False
+        try:
+            _ast.parse(src)
+            return True
+        except SyntaxError:
+            return False
+
+    all_checks = [c for c in available_checks if isinstance(c, str) and c.strip()]
+    pub_checks = [c for c in (public_tests if public_tests is not None else available_checks) if isinstance(c, str) and c.strip()]
     t0 = _time.perf_counter()
-    inc_ok = False
-    if incumbent_code and incumbent_route_ok:
-        inc_ok, _ = verifier_fn(incumbent_code, checks) if checks else (True, None)
-    new_ok = False
-    if new_code:
-        new_ok, _ = verifier_fn(new_code, checks) if checks else (True, None)
+
+    inc_ast = bool(incumbent_route_ok and _is_ast_valid(incumbent_code))
+    inc_pub = False
+    inc_all = False
+    if inc_ast and incumbent_code:
+        inc_pub = verifier_fn(incumbent_code, pub_checks)[0] if pub_checks else True
+        if pub_checks == all_checks:
+            inc_all = inc_pub
+        elif inc_pub:
+            inc_all = verifier_fn(incumbent_code, all_checks)[0] if all_checks else True
+
+    new_ast = _is_ast_valid(new_code)
+    new_pub = False
+    new_all = False
+    if new_ast and new_code:
+        new_pub = verifier_fn(new_code, pub_checks)[0] if pub_checks else True
+        if pub_checks == all_checks:
+            new_all = new_pub
+        elif new_pub:
+            new_all = verifier_fn(new_code, all_checks)[0] if all_checks else True
+
     overhead_s = round(_time.perf_counter() - t0, 4)
 
-    incumbent_eligible = bool(incumbent_code and incumbent_route_ok and inc_ok)
-    if incumbent_eligible:
+    inc_rank = (int(inc_ast), int(inc_pub), int(inc_all)) if (incumbent_code and incumbent_route_ok) else (-1, -1, -1)
+    new_rank = (int(new_ast), int(new_pub), int(new_all)) if new_code else (-1, -1, -1)
+    incumbent_eligible = bool(incumbent_code and incumbent_route_ok and inc_all)
+
+    if inc_rank >= new_rank and incumbent_code and incumbent_route_ok:
         selected_code = incumbent_code
         selected_candidate = "incumbent"
+        selected_passed_recovery_assertions = inc_all
     else:
         selected_code = new_code
         selected_candidate = "new_recovery_candidate"
+        selected_passed_recovery_assertions = new_all
+
     return {
         "selected_code": selected_code,
         "selected_candidate": selected_candidate,
         "incumbent_eligible": incumbent_eligible,
-        "new_candidate_avail_checks_passed": bool(new_code and new_ok),
+        "incumbent_rank": list(inc_rank),
+        "new_candidate_rank": list(new_rank),
+        "new_candidate_avail_checks_passed": bool(new_code and new_all),
+        "selected_passed_recovery_assertions": bool(selected_passed_recovery_assertions),
         "verification_overhead_s": overhead_s,
     }
 
@@ -1065,6 +1101,7 @@ def run_step2_multiturn_benchmark(
     response_format: Optional[Mapping[str, Any]] = None,
     preserve_source_contract: bool = False,
     explicit_stdlib_imports: bool = False,
+    deterministic_regex_import: bool = False,
     retain_incumbent_candidate: bool = False,
     serving_config: Optional[Mapping[str, Any]] = None,
     registry_path: str = "config/registry_v32_15b_27experts.json",
@@ -1225,6 +1262,8 @@ def run_step2_multiturn_benchmark(
                         specialist=resolved_spec1,
                         source_contract=extract_source_contract(str(case.get("instruction") or "")),
                     )
+                elif deterministic_regex_import and resolved_spec1 == "regex_parsing":
+                    imp1_mods = ["re"]
                 imp1_str = "\n".join(f"import {m}" for m in imp1_mods)
                 assembled_hdr1 = assemble_deterministic_header(
                     case["signature"], guidance1, imports=imp1_str, source_contract=src_contract
@@ -1344,6 +1383,8 @@ def run_step2_multiturn_benchmark(
                             specialist=resolved_spec2,
                             source_contract=extract_source_contract(str(case.get("instruction") or "")),
                         )
+                    elif deterministic_regex_import and resolved_spec2 == "regex_parsing":
+                        imp2_mods = ["re"]
                     imp2_str = "\n".join(f"import {m}" for m in imp2_mods)
                     assembled_hdr2 = assemble_deterministic_header(
                         case["signature"], guidance2, imports=imp2_str, source_contract=src_contract
@@ -1361,7 +1402,10 @@ def run_step2_multiturn_benchmark(
                 turn2_reg_accepted = 0
                 turn2_reg_dispatched = 0
                 incumbent_eligible: Optional[bool] = None
+                incumbent_rank: Optional[List[int]] = None
+                new_cand_rank: Optional[List[int]] = None
                 new_cand_avail_ok: Optional[bool] = None
+                selected_passed_rec_asserts: Optional[bool] = None
                 selected_candidate = "new_recovery_candidate"
                 retention_overhead_s = 0.0
                 if sc2_ok and isinstance(parsed2, dict):
@@ -1396,12 +1440,16 @@ def run_step2_multiturn_benchmark(
                                     incumbent_route_ok=route1_ok,
                                     new_code=code2,
                                     available_checks=turn2_unit_tests,
+                                    public_tests=list(case["public_tests"]),
                                     verifier_fn=_verify_hidden,
                                 )
                                 final_code2 = sel["selected_code"]
                                 selected_candidate = sel["selected_candidate"]
                                 incumbent_eligible = sel["incumbent_eligible"]
+                                incumbent_rank = sel["incumbent_rank"]
+                                new_cand_rank = sel["new_candidate_rank"]
                                 new_cand_avail_ok = sel["new_candidate_avail_checks_passed"]
+                                selected_passed_rec_asserts = sel["selected_passed_recovery_assertions"]
                                 retention_overhead_s = sel["verification_overhead_s"]
                                 total_retention_verify_overhead_s += retention_overhead_s
                                 if incumbent_eligible:
@@ -1443,7 +1491,10 @@ def run_step2_multiturn_benchmark(
                     "regression_tests_accepted": turn2_reg_accepted,
                     "regression_tests_dispatched": turn2_reg_dispatched,
                     "incumbent_eligible": incumbent_eligible,
+                    "incumbent_rank": incumbent_rank,
+                    "new_candidate_rank": new_cand_rank,
                     "new_candidate_avail_checks_passed": new_cand_avail_ok,
+                    "selected_passed_recovery_assertions": selected_passed_rec_asserts,
                     "selected_candidate": selected_candidate,
                     "retention_verify_overhead_s": retention_overhead_s,
                     "finish_reason": fr2,
@@ -1505,6 +1556,7 @@ def run_step2_multiturn_benchmark(
             "response_format": dict(response_format) if response_format is not None else None,
             "preserve_source_contract": bool(preserve_source_contract),
             "explicit_stdlib_imports": bool(explicit_stdlib_imports),
+            "deterministic_regex_import": bool(deterministic_regex_import),
             "retain_incumbent_candidate": bool(retain_incumbent_candidate),
             "serving_config": dict(serving_config or {}),
         },
@@ -1566,6 +1618,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--response-format-json", action="store_true")
     parser.add_argument("--preserve-source-contract", action="store_true")
     parser.add_argument("--explicit-stdlib-imports", action="store_true")
+    parser.add_argument("--deterministic-regex-import", action="store_true")
     parser.add_argument("--retain-incumbent-candidate", action="store_true")
     parser.add_argument("--contract-mode", default="legacy")
     parser.add_argument("--matched-context-slope-ok", action="store_true")
@@ -1609,6 +1662,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             response_format=req_response_format,
             preserve_source_contract=bool(args.preserve_source_contract),
             explicit_stdlib_imports=bool(args.explicit_stdlib_imports),
+            deterministic_regex_import=bool(args.deterministic_regex_import),
             retain_incumbent_candidate=bool(args.retain_incumbent_candidate),
             registry_path=args.registry_path,
             serving_config=scfg,
