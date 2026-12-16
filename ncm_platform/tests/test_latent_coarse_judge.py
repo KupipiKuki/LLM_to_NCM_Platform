@@ -1,0 +1,110 @@
+"""Focused Unit & Latency Tests for Track 2: LatentCoarseJudge & Pre-Sandbox Candidate Pruning."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import time
+
+import pytest
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from runtime.engine.latent_coarse_judge import (  # noqa: E402
+    calibrate_recall_first_threshold,
+    dedupe_and_prune_before_sandbox,
+    prune_candidates_recall_first,
+)
+
+
+def test_pre_sandbox_dedupe_and_syntax_pruning_zero_loss() -> None:
+    cands = [
+        "def f(x):\n    return x + 1\n",
+        "def f(x):\n    return x + 1   \n",  # trailing-space duplicate of 0
+        "def f(x):\n    return [x + 1",      # SyntaxError
+        "",                                  # empty
+        "def f(x):\n    return x + 2\n",     # distinct valid candidate
+    ]
+    plan = dedupe_and_prune_before_sandbox(cands)
+    assert plan.unique_valid_indices == [0, 4]
+    assert plan.duplicate_to_canonical == {1: 0}
+    assert set(plan.syntax_invalid_errors.keys()) == {2, 3}
+    assert plan.pruned_count == 3
+    assert plan.prune_ratio == 0.6
+
+
+def test_recall_first_calibration_and_min_survivors_floor() -> None:
+    # 10 failing trajectories (low scores 0.05..0.35) + 10 passing trajectories (high scores 0.65..0.95)
+    probs = [0.05, 0.08, 0.12, 0.15, 0.18, 0.22, 0.25, 0.28, 0.31, 0.35] + [
+        0.65, 0.70, 0.72, 0.75, 0.80, 0.82, 0.85, 0.88, 0.91, 0.95
+    ]
+    labels = [False] * 10 + [True] * 10
+    cal = calibrate_recall_first_threshold(probs, labels, target_recall=0.98, min_prune_rate_gate=0.40)
+    assert cal["recall"] >= 0.98
+    assert cal["prune_rate"] >= 0.40
+    assert cal["stop_gate_2_passed"] is True
+
+    # Normal pruning drops doomed candidates while keeping winners
+    surv, pruned = prune_candidates_recall_first([0.1, 0.9, 0.2, 0.8], tau_prune=0.5, min_survivors=2)
+    assert surv == [1, 3]
+    assert pruned == [0, 2]
+
+    # Hard safety floor: min_survivors=2 enforced even when all scores < tau_prune
+    surv_floor, pruned_floor = prune_candidates_recall_first([0.05, 0.12, 0.09, 0.02], tau_prune=0.8, min_survivors=2)
+    assert len(surv_floor) == 2
+    assert surv_floor == [1, 2]
+    assert pruned_floor == [0, 3]
+
+
+def test_latent_coarse_judge_forward_param_budget_and_latency() -> None:
+    torch = pytest.importorskip("torch")
+    from runtime.engine.latent_coarse_judge import LatentCoarseJudge
+
+    model = LatentCoarseJudge(d_model=256, nhead=4, num_layers=2, dim_feedforward=1024, num_experts=27)
+    model.eval()
+    n_params = model.parameter_count()
+    # Plan budget: ~1.5M parameters (~5-7 MB FP32)
+    assert 1_000_000 <= n_params <= 2_200_000
+
+    z_l4 = torch.randn(4, 16, 256)
+    cond = torch.randn(4, 256)
+    ent = torch.randn(4, 2)
+    with torch.inference_mode():
+        # Warmup
+        _ = model(z_l4, cond_emb=cond, level_entropy=ent)
+        t0 = time.perf_counter()
+        out = model(z_l4, cond_emb=cond, level_entropy=ent)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+    assert out["pass_prob"].shape == (4,)
+    assert out["ast_logit"].shape == (4,)
+    assert out["router_logits"].shape == (4, 27)
+    assert bool(((out["pass_prob"] >= 0.0) & (out["pass_prob"] <= 1.0)).all())
+    assert elapsed_ms < 50.0  # fast CPU forward pass (<1ms on GPU)
+
+
+def test_bwrap_batch_verifier_deduplicates_redundant_calls(monkeypatch) -> None:
+    import runtime.engine.verifiers as ver_mod
+
+    calls = []
+
+    def fake_verify_single(code: str, unit_tests=None, timeout_sec: float = 2.0):
+        calls.append(code)
+        return ver_mod.VerificationResult(ast_valid=True, tests_passed=True, error=None)
+
+    monkeypatch.setenv("NCM_BWRAP_VERIFY", "1")
+    monkeypatch.setattr(ver_mod, "verify_python_candidate", fake_verify_single)
+
+    cands = [
+        "def f(x):\n    return x + 1\n",
+        "def f(x):\n    return x + 1  \n",
+        "def f(x):\n    return x + 1\n",
+        "def f(x):\n    return x + 2\n",
+    ]
+    out = ver_mod.verify_python_candidates_batch(cands, unit_tests=["assert f(1) == 2"])
+    assert len(out) == 4
+    assert all(r.ast_valid and r.tests_passed for r in out)
+    # 4 candidates -> only 2 unique bwrap calls (50% fewer container spawns, 0% accuracy loss!)
+    assert len(calls) == 2

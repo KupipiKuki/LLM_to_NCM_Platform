@@ -307,8 +307,18 @@ def verify_python_candidates_batch(
         return [r for r in results if r is not None]
 
     if os.getenv("NCM_BWRAP_VERIFY", "0").strip() == "1":
-        for idx in valid_indices:
-            results[idx] = verify_python_candidate(candidates[idx], unit_tests=tests, timeout_sec=max(timeout_sec, 10.0))
+        from runtime.engine.latent_coarse_judge import dedupe_and_prune_before_sandbox
+        plan = dedupe_and_prune_before_sandbox([candidates[i] for i in valid_indices])
+        canon_results: Dict[int, VerificationResult] = {}
+        for local_idx in plan.unique_valid_indices:
+            orig_idx = valid_indices[local_idx]
+            vr = verify_python_candidate(candidates[orig_idx], unit_tests=tests, timeout_sec=max(timeout_sec, 10.0))
+            canon_results[local_idx] = vr
+            results[orig_idx] = vr
+        for dup_local, canon_local in plan.duplicate_to_canonical.items():
+            results[valid_indices[dup_local]] = canon_results[canon_local]
+        for err_local, err_msg in plan.syntax_invalid_errors.items():
+            results[valid_indices[err_local]] = VerificationResult(ast_valid=False, tests_passed=False, error=err_msg)
         return [r for r in results if r is not None]
 
     valid_codes = [candidates[i] for i in valid_indices]
