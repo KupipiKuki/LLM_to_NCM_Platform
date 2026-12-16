@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "profile_id": "m1-qwen35-4b-ncm-27experts-v1",
+  "status": "promoted_candidate_from_milestone1_qualification",
+  "qualification_baseline": {
+    "git_tag": "v1.0-milestone1-qualified",
+    "git_commit": "3243611061bad7f77ac76185c7218876b3ddb921",
+    "sol_signoff": "sol-review-v16.md",
+    "hardware_qualified": "NVIDIA GeForce RTX 5080 Laptop GPU (15.921 GiB VRAM)",
+    "verified_gates": {
+      "qa13_schema_adherence": "35/35 (100.0%)",
+      "qa13_routing_accuracy": "34/35 (97.14%)",
+      "qa13_hidden_recovery": "7/10 (70.0%, +2 new, 0 regressions)",
+      "qa13_live_peak_vram_gib": 5.6348,
+      "matched_8k_vram_ratio_vs_qwen32b": 0.4,
+      "calibrated_64k_prompt_tokens": 65386,
+      "calibrated_64k_peak_vram_pct": 56.35
+    }
+  },
+  "controller": {
+    "model_alias": "Qwen3.5-4B",
+    "model_gguf": "Qwen3.5-4B-Q4_K_M.gguf",
+    "model_sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+    "default_ctx_size": 8192,
+    "long_context_ctx_size": 73728,
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
+    "reasoning_budget": 1024,
+    "max_tokens": 1536,
+    "response_format": {
+      "type": "json_object"
+    },
+    "jinja_enabled": true
+  },
+  "ncm_runtime": {
+    "registry_path": "config/registry_v32_15b_27experts.json",
+    "registry_sha256": "c5c1ab8c06465608f6614145e7a5b12dab0e12fc8f21dfec13fd414b21c72a79",
+    "num_candidates": 4,
+    "containment": {
+      "candidate_selection_env": "NCM_BWRAP_VERIFY=1",
+      "bwrap_flags": "--unshare-all --die-with-parent --new-session --clearenv",
+      "namespace_contract": "clean_empty_namespace_both_stages"
+    }
+  },
+  "recovery_policy": {
+    "contract_mode": "authoritative_specialist_immutable_signature",
+    "preserve_source_contract": true,
+    "retain_incumbent_candidate": true,
+    "deterministic_regex_import": true,
+    "explicit_stdlib_imports": false,
+    "ranked_fallback_order": [
+      "ast_valid",
+      "original_public_tests_passed",
+      "all_available_checks_passed"
+    ],
+    "tie_breaker": "incumbent",
+    "max_regression_tests": 2
+  }
+}

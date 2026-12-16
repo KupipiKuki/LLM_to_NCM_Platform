@@ -12,6 +12,12 @@ from pydantic import BaseModel, Field
 
 from runtime.engine.inference import NCMInferenceEngine, WindowExceededError
 from runtime.engine.loader import NCMModelRegistry
+from runtime.engine.recovery_policy import (
+    assemble_authoritative_header,
+    load_serving_profile,
+    select_ranked_recovery_candidate,
+)
+from runtime.engine.verifiers import verify_python_candidate
 from runtime.server.api_ensemble_route import create_ensemble_router
 from runtime.server.api_orchestrator_route import create_orchestrator_router
 from runtime.telemetry.knowledge_db import NCMKnowledgeDB
@@ -19,12 +25,18 @@ from runtime.telemetry.knowledge_db import NCMKnowledgeDB
 
 class GenerateRequest(BaseModel):
     expert: str = Field(..., description="Specialist name from registry (e.g., 'core', 'scimath', 'godot_4_7', 'web_ui').")
-    header: str = Field(..., min_length=1, description="Function signature + docstring / doc-comment.")
+    header: str = Field(..., min_length=1, description="Function signature + docstring / doc-comment (or guidance when source_signature is set).")
     unit_tests: List[str] = Field(default_factory=list, description="Inline assert statements for sandbox verification.")
     required_selectors: Optional[List[str]] = Field(default=None, description="Optional CSS selectors for web_ui verification.")
     num_candidates: int = Field(default=4, ge=1, le=8)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.5)
     enable_branching: bool = Field(default=True)
+    source_signature: Optional[str] = Field(default=None, description="Optional immutable source signature for authoritative header assembly.")
+    source_contract: Optional[str] = Field(default=None, description="Optional verbatim source contract preserved in docstring.")
+    deterministic_regex_import: bool = Field(default=False, description="Prepend `import re` deterministically for `regex_parsing` under clean namespace.")
+    incumbent_code: Optional[str] = Field(default=None, description="Optional route-qualified Turn-1 incumbent candidate for ranked recovery retention.")
+    incumbent_route_ok: bool = Field(default=True, description="Whether incumbent_code was route-qualified.")
+    public_tests: Optional[List[str]] = Field(default=None, description="Optional original public smoke tests separated from recovery regression tests.")
 
 
 class InfillRequest(BaseModel):
@@ -47,6 +59,10 @@ class CodeResponse(BaseModel):
     candidate_index: int
     pool_id: str = "default"
     executed_expert: Optional[str] = None
+    selected_candidate: Optional[str] = None
+    incumbent_rank: Optional[List[int]] = None
+    new_candidate_rank: Optional[List[int]] = None
+    selected_passed_recovery_assertions: Optional[bool] = None
 
 
 class ReloadRequest(BaseModel):
@@ -329,13 +345,40 @@ def create_app(
             },
         }
 
+    @app.get("/v1/ncm/serving-profile")
+    def get_serving_profile() -> Dict:
+        reg: NCMModelRegistry = app.state.registry
+        profile = load_serving_profile()
+        return {
+            "profile": profile,
+            "runtime_posture": {
+                "bwrap_verify_enabled": os.environ.get("NCM_BWRAP_VERIFY", "0").strip() == "1",
+                "benchmark_mode": os.environ.get("NCM_BENCHMARK_MODE", "").strip().lower() in ("1", "true", "yes"),
+                "registry_path": str(reg.registry_path),
+                "registry_sha256": reg.canonical_registry_sha256(),
+                "loaded_experts_count": len(reg.experts),
+            },
+        }
+
     @app.post("/v1/ncm/generate", response_model=CodeResponse)
     def generate_function(req: GenerateRequest, request: Request) -> CodeResponse:
         engine: NCMInferenceEngine = app.state.engine
         db: Optional[NCMKnowledgeDB] = app.state.knowledge_db
         try:
             resolved_expert = engine.resolve_expert_name(req.expert, req.header)
-            cond = engine.pack_header_condition(resolved_expert, req.header, num_candidates=req.num_candidates)
+            if req.source_signature:
+                effective_header = assemble_authoritative_header(
+                    req.source_signature,
+                    guidance=req.header,
+                    source_contract=req.source_contract or "",
+                    specialist=resolved_expert,
+                    deterministic_regex_import=req.deterministic_regex_import,
+                )
+            else:
+                effective_header = req.header
+                if req.deterministic_regex_import and resolved_expert == "regex_parsing" and "import re" not in effective_header:
+                    effective_header = f"import re\n\n{effective_header}"
+            cond = engine.pack_header_condition(resolved_expert, effective_header, num_candidates=req.num_candidates)
             res = engine.generate_candidates(
                 expert_name=resolved_expert,
                 cond_tokens=cond,
@@ -344,21 +387,45 @@ def create_app(
                 enable_branching=req.enable_branching,
                 required_selectors=req.required_selectors,
             )
+            resp_data = dict(res.__dict__)
+            if req.incumbent_code is not None:
+                def _verify_cb(src: str, checks: List[str]) -> Tuple[bool, Optional[str]]:
+                    vr = verify_python_candidate(src, checks)
+                    return bool(vr.ast_valid and vr.tests_passed), vr.error
+
+                sel = select_ranked_recovery_candidate(
+                    incumbent_code=req.incumbent_code,
+                    incumbent_route_ok=req.incumbent_route_ok,
+                    new_code=res.code,
+                    available_checks=req.unit_tests,
+                    public_tests=req.public_tests if req.public_tests is not None else req.unit_tests,
+                    verifier_fn=_verify_cb,
+                )
+                resp_data["selected_candidate"] = sel["selected_candidate"]
+                resp_data["incumbent_rank"] = sel["incumbent_rank"]
+                resp_data["new_candidate_rank"] = sel["new_candidate_rank"]
+                resp_data["selected_passed_recovery_assertions"] = sel["selected_passed_recovery_assertions"]
+                if sel["selected_candidate"] == "incumbent" and sel["selected_code"] is not None:
+                    resp_data["code"] = sel["selected_code"]
+                    resp_data["ast_valid"] = bool(sel["incumbent_rank"][0] == 1)
+                    resp_data["tests_passed"] = bool(sel["selected_passed_recovery_assertions"])
+                    if resp_data["tests_passed"]:
+                        resp_data["error"] = None
             if _should_log_telemetry(request, db):
                 db.log_invocation(
                     expert=resolved_expert,
                     pool_id=res.pool_id,
-                    header=req.header,
-                    code=res.code,
-                    ast_valid=res.ast_valid,
-                    tests_passed=res.tests_passed,
-                    error=res.error,
+                    header=effective_header,
+                    code=resp_data["code"],
+                    ast_valid=resp_data["ast_valid"],
+                    tests_passed=resp_data["tests_passed"],
+                    error=resp_data["error"],
                     entropy_score=res.entropy_score,
                     branched_to=res.branched_to,
                     latency_ms=res.latency_ms,
                     unit_tests=req.unit_tests,
                 )
-            return CodeResponse(**res.__dict__)
+            return CodeResponse(**resp_data)
         except KeyError as e:
             raise HTTPException(status_code=404, detail=str(e))
         except WindowExceededError as e:
