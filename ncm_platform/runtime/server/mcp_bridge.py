@@ -1,7 +1,8 @@
 """
 Model Context Protocol (MCP) Stdio JSON-RPC Bridge for NCM Multi-Pool Runtime.
-Forwards `ncm_generate_function`, `ncm_infill_block`, and `ncm_list_experts`
-to the local FastAPI NCM Inference Daemon (`http://127.0.0.1:8765`).
+Forwards `ncm_generate_function`, `ncm_infill_block`, `ncm_ensemble_generate`,
+`ncm_list_experts`, and `ncm_serving_profile` to the local FastAPI NCM Inference
+Daemon (`http://127.0.0.1:8765`, promoted profile `m1-qwen35-4b-ncm-27experts-v1`).
 """
 import json
 import os
@@ -11,29 +12,64 @@ from typing import Any, Dict, List, Optional
 from runtime.visual.contracts import is_visual_profile_enabled
 
 DAEMON_URL = os.environ.get("NCM_DAEMON_URL", "http://127.0.0.1:8765")
+CONTROLLER_URL = os.environ.get("NCM_CONTROLLER_URL", "http://127.0.0.1:19932")
+
+ALL_27_EXPERTS_ENUM = [
+    "auto",
+    "core",
+    "algo_competitive",
+    "data",
+    "scimath",
+    "grid",
+    "godot_4_7",
+    "web_ui",
+    "web_js",
+    "java_core",
+    "matlab_sim",
+    "logic_reasoner",
+    "math_pot",
+    "stem_mcq_cot",
+    "sql_analytics",
+    "shell_cli_ops",
+    "devops_config_yaml",
+    "security_sast_hardening",
+    "structured_data_extract",
+    "bugfix_diff_patch",
+    "api_schema_contracts",
+    "typescript_strict",
+    "unit_test_synth",
+    "fastapi_backend",
+    "regex_parsing",
+    "git_workflow_ops",
+    "task_planner_router",
+    "code_review_critique",
+]
 
 MCP_TOOLS = [
     {
         "name": "ncm_generate_function",
         "description": (
             "Generates a standalone function or UI component using a fast parallel "
-            "Next-Concept Modeling (NCM) specialist and verifies it via static & sandbox tests."
+            "Next-Concept Modeling (NCM) specialist and verifies it via static & sandbox tests "
+            "(supports Milestone-1 authoritative header assembly, deterministic regex import, "
+            "and ranked incumbent recovery retention)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "expert": {
                     "type": "string",
-                    "description": "Specialist name from NCM roster (auto, core, algo_competitive, data, scimath, grid, godot_4_7, web_ui, web_js, java_core, matlab_sim, logic_reasoner, math_pot, stem_mcq_cot, sql_analytics).",
+                    "enum": ALL_27_EXPERTS_ENUM,
+                    "description": "Specialist name from the 27-expert NCM roster (or 'auto' for automatic routing).",
                 },
                 "header": {
                     "type": "string",
-                    "description": "Function signature with type hints and concise docstring / doc-comment.",
+                    "description": "Function signature with type hints and concise docstring / doc-comment (or guidance when source_signature is set).",
                 },
                 "unit_tests": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Self-contained assert statements using inline mock inputs.",
+                    "description": "Self-contained assert statements (or recovery regression assertions when public_tests is also supplied).",
                 },
                 "required_selectors": {
                     "type": "array",
@@ -47,6 +83,33 @@ MCP_TOOLS = [
                     "maximum": 1.5,
                     "description": "Sampling temperature (omit to use the expert's registry.json default).",
                 },
+                "source_signature": {
+                    "type": "string",
+                    "description": "Optional immutable source signature for authoritative header assembly.",
+                },
+                "source_contract": {
+                    "type": "string",
+                    "description": "Optional verbatim source contract preserved in the docstring.",
+                },
+                "deterministic_regex_import": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Deterministically prepend `import re` for `regex_parsing` under clean Bubblewrap namespace.",
+                },
+                "incumbent_code": {
+                    "type": "string",
+                    "description": "Optional route-qualified Turn-1 incumbent candidate for lexicographic ranked recovery retention.",
+                },
+                "incumbent_route_ok": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "Whether incumbent_code was route-qualified.",
+                },
+                "public_tests": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional original public smoke tests separated from recovery regression assertions.",
+                },
             },
             "required": ["expert", "header"],
         },
@@ -57,7 +120,7 @@ MCP_TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "expert": {"type": "string"},
+                "expert": {"type": "string", "enum": ALL_27_EXPERTS_ENUM},
                 "prefix_code": {"type": "string"},
                 "suffix_code": {"type": "string"},
                 "unit_tests": {"type": "array", "items": {"type": "string"}},
@@ -95,6 +158,11 @@ MCP_TOOLS = [
     {
         "name": "ncm_list_experts",
         "description": "Lists currently loaded NCM latent pools, specialist models, sequence window sizes, and VRAM usage.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "ncm_serving_profile",
+        "description": "Returns the pinned promoted serving profile (m1-qwen35-4b-ncm-27experts-v1), Bubblewrap containment posture, and live registry SHA-256 digests.",
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]
@@ -190,10 +258,12 @@ def handle_tool_call(
     try:
         if name == "ncm_list_experts":
             resp = client.get("/v1/ncm/roster")
+        elif name == "ncm_serving_profile":
+            resp = client.get("/v1/ncm/serving-profile")
         elif name == "ncm_generate_function":
-            resp = client.post("/v1/ncm/generate", json=args)
+            resp = client.post("/v1/ncm/generate", json=args, timeout=90.0)
         elif name == "ncm_infill_block":
-            resp = client.post("/v1/ncm/infill", json=args)
+            resp = client.post("/v1/ncm/infill", json=args, timeout=90.0)
         elif name == "ncm_ensemble_generate":
             resp = client.post("/v1/ncm/ensemble", json=args, timeout=90.0)
         elif name == "ncm_visual_discover":

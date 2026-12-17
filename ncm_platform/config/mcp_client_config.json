@@ -1,14 +1,18 @@
 {
   "mcpServers": {
     "ncm-platform": {
-      "command": "O:/Data/Programming/Github/NCM_Workflow/ncm_platform/.venv/Scripts/python.exe",
+      "command": "C:/Git/LLM_to_NCM_Platform-worktrees/2.5gb-model/ncm_platform/.venv/Scripts/python.exe",
       "args": [
+        "-B",
         "-m",
         "runtime.server.mcp_bridge"
       ],
-      "cwd": "O:/Data/Programming/Github/NCM_Workflow/ncm_platform",
+      "cwd": "C:/Git/LLM_to_NCM_Platform/ncm_platform",
       "env": {
-        "NCM_DAEMON_URL": "http://127.0.0.1:8765"
+        "NCM_DAEMON_URL": "http://127.0.0.1:8765",
+        "NCM_CONTROLLER_URL": "http://127.0.0.1:19932",
+        "PYTHONPATH": "C:/Git/LLM_to_NCM_Platform/ncm_platform",
+        "PYTHONDONTWRITEBYTECODE": "1"
       }
     }
   }

@@ -464,29 +464,15 @@ def test_mcp_schema_parity_and_frontier_resolution():
         "ncm_infill_block",
         "ncm_ensemble_generate",
         "ncm_list_experts",
+        "ncm_serving_profile",
     }
 
     gen_props = bridge_tools["ncm_generate_function"]["inputSchema"]["properties"]
     skill_gen_props = skill_tools["ncm_generate_function"]["parameters"]["properties"]
     assert "required_selectors" in gen_props and "required_selectors" in skill_gen_props
     assert "default" not in gen_props["temperature"] and "default" not in skill_gen_props["temperature"]
-    assert set(skill_gen_props["expert"]["enum"]) == {
-        "auto",
-        "core",
-        "algo_competitive",
-        "data",
-        "scimath",
-        "grid",
-        "godot_4_7",
-        "web_ui",
-        "web_js",
-        "java_core",
-        "matlab_sim",
-        "logic_reasoner",
-        "math_pot",
-        "stem_mcq_cot",
-        "sql_analytics",
-    }
+    from runtime.server.mcp_bridge import ALL_27_EXPERTS_ENUM
+    assert set(skill_gen_props["expert"]["enum"]) == set(gen_props["expert"]["enum"]) == set(ALL_27_EXPERTS_ENUM)
 
     infill_props = bridge_tools["ncm_infill_block"]["inputSchema"]["properties"]
     skill_infill_props = skill_tools["ncm_infill_block"]["parameters"]["properties"]

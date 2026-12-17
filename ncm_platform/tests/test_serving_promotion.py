@@ -254,3 +254,64 @@ def test_fastapi_serving_profile_and_generate_promotion_routes(monkeypatch) -> N
     assert d_win["tests_passed"] is True
     assert d_win["error"] is None
     assert "else 0" in d_win["code"]
+
+
+def test_mcp_bridge_promoted_profile_and_schema_parity() -> None:
+    import json
+    from runtime.server.mcp_bridge import ALL_27_EXPERTS_ENUM, MCP_TOOLS, handle_tool_call
+
+    # 1. Exact parity between MCP_TOOLS and skills/ncm_orchestrator_skill/schemas/ncm_tools.json
+    schema_path = ROOT_DIR / "skills" / "ncm_orchestrator_skill" / "schemas" / "ncm_tools.json"
+    schema_tools = {t["name"]: t for t in json.loads(schema_path.read_text(encoding="utf-8"))}
+    bridge_tools = {t["name"]: t for t in MCP_TOOLS}
+    assert set(schema_tools.keys()) == set(bridge_tools.keys())
+    assert "ncm_serving_profile" in bridge_tools
+    assert len(ALL_27_EXPERTS_ENUM) == 28  # 'auto' + 27 experts
+    for name, btool in bridge_tools.items():
+        assert set(btool["inputSchema"]["properties"].keys()) == set(schema_tools[name]["parameters"]["properties"].keys())
+
+    # 2. Fake HTTP client verifying ncm_serving_profile & promoted ncm_generate_function forwarding
+    calls: List[tuple[str, str, Any]] = []
+
+    class _FakeResp:
+        status_code = 200
+        text = "{}"
+
+        def __init__(self, payload: Dict[str, Any]):
+            self._payload = payload
+
+        def json(self) -> Dict[str, Any]:
+            return self._payload
+
+    class _FakeClient:
+        def get(self, path: str):
+            calls.append(("GET", path, None))
+            return _FakeResp({"profile": {"profile_id": "m1-qwen35-4b-ncm-27experts-v1"}})
+
+        def post(self, path: str, json: Any = None, timeout: float = 30.0):
+            calls.append(("POST", path, {"json": json, "timeout": timeout}))
+            return _FakeResp({"code": "import re\ndef f(): pass", "tests_passed": True})
+
+    r_prof = handle_tool_call("ncm_serving_profile", {}, http_client=_FakeClient())
+    assert r_prof["isError"] is False
+    assert "m1-qwen35-4b-ncm-27experts-v1" in r_prof["content"][0]["text"]
+    assert calls[-1] == ("GET", "/v1/ncm/serving-profile", None)
+
+    gen_args = {
+        "expert": "regex_parsing",
+        "header": "Match 4 digits.",
+        "source_signature": "f(s: str) -> bool",
+        "source_contract": "Match exactly 4 ASCII digits.",
+        "deterministic_regex_import": True,
+        "public_tests": ["assert f('1234') is True"],
+        "unit_tests": ["assert f('1234\\n') is False"],
+        "incumbent_code": "def f(s): return True",
+        "incumbent_route_ok": True,
+    }
+    r_gen = handle_tool_call("ncm_generate_function", gen_args, http_client=_FakeClient())
+    assert r_gen["isError"] is False
+    assert calls[-1][0] == "POST"
+    assert calls[-1][1] == "/v1/ncm/generate"
+    assert calls[-1][2]["timeout"] == 90.0
+    assert calls[-1][2]["json"]["deterministic_regex_import"] is True
+    assert calls[-1][2]["json"]["incumbent_code"] == "def f(s): return True"
