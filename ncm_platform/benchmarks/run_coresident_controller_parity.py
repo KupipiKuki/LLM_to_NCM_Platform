@@ -106,6 +106,7 @@ def main() -> int:
     base_url = f"http://127.0.0.1:{args.port}"
     srv_cmd = [
         str(args.llama_server),
+        "serve",
         "-m", str(args.controller_gguf),
         "--host", "127.0.0.1",
         "--port", str(args.port),
@@ -113,6 +114,7 @@ def main() -> int:
         "-ctk", "q8_0",
         "-ctv", "q8_0",
         "-ngl", "99",
+        "--reasoning-budget", "1024",
         "--jinja",
     ]
     srv = subprocess.Popen(srv_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
