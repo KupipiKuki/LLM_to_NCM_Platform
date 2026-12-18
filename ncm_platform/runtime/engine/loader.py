@@ -31,6 +31,8 @@ class LatentPoolSpec:
     hf_model: Optional[object] = None
     hf_tokenizer: Optional[object] = None
     base_model_id: Optional[str] = None
+    revision: Optional[str] = None
+    fix_mistral_regex: bool = False
     adapter_dtype: Optional[str] = None
     quantization: str = "none"
     lock: threading.RLock = field(default_factory=threading.RLock)
@@ -117,19 +119,34 @@ class NCMModelRegistry:
             return None
         return str(adapter_dtype).strip().lower()
 
-    def _pool_backbone_signature(self, pool_cfg: Dict[str, Any]) -> Tuple[str, str, str, int, Optional[str]]:
+    @staticmethod
+    def _norm_revision(revision: Optional[str]) -> Optional[str]:
+        if revision is None:
+            return None
+        norm = str(revision).strip()
+        return norm or None
+
+    def _pool_backbone_signature(
+        self, pool_cfg: Dict[str, Any]
+    ) -> Tuple[str, str, Optional[str], bool, str, int, Optional[str]]:
         backend = str(pool_cfg.get("backend", "ncm_vq")).strip()
         model_ref = self._resolve_model_ref(str(pool_cfg.get("base_model", ""))) if backend == "hf_lora" else ""
+        revision = self._norm_revision(pool_cfg.get("revision")) if backend == "hf_lora" else None
+        fix_mistral_regex = bool(pool_cfg.get("fix_mistral_regex", False)) if backend == "hf_lora" else False
         quant_mode = str(pool_cfg.get("quantization", "none")).strip().lower()
         seq_len = int(pool_cfg.get("seq_len", 512))
         adapter_dtype = self._norm_adapter_dtype(pool_cfg.get("adapter_dtype"))
-        return (backend, model_ref, quant_mode, seq_len, adapter_dtype)
+        return (backend, model_ref, revision, fix_mistral_regex, quant_mode, seq_len, adapter_dtype)
 
     @classmethod
-    def _existing_pool_signature(cls, pool: LatentPoolSpec) -> Tuple[str, str, str, int, Optional[str]]:
+    def _existing_pool_signature(
+        cls, pool: LatentPoolSpec
+    ) -> Tuple[str, str, Optional[str], bool, str, int, Optional[str]]:
         return (
             pool.backend,
             str(pool.base_model_id or ""),
+            cls._norm_revision(pool.revision) if pool.backend == "hf_lora" else None,
+            bool(pool.fix_mistral_regex) if pool.backend == "hf_lora" else False,
             str(pool.quantization or "none").strip().lower(),
             int(pool.vq_config.seq_len),
             cls._norm_adapter_dtype(pool.adapter_dtype),
@@ -157,53 +174,27 @@ class NCMModelRegistry:
                 )
 
     def _load_hf_lora_pool(self, pool_id: str, pool_cfg: Dict) -> LatentPoolSpec:
-        from transformers import AutoModelForCausalLM, AutoTokenizer
+        from .hf_backbone_utils import get_text_hidden_size, load_hf_backbone, load_hf_tokenizer
 
         base_id = pool_cfg["base_model"]
         model_ref = self._resolve_model_ref(base_id)
+        revision = self._norm_revision(pool_cfg.get("revision"))
+        fix_mistral_regex = bool(pool_cfg.get("fix_mistral_regex", False))
 
-        hf_tok = AutoTokenizer.from_pretrained(model_ref, trust_remote_code=False)
-        if hf_tok.pad_token_id is None:
-            hf_tok.pad_token = hf_tok.eos_token
-        hf_tok.padding_side = "left"
-
-        use_bf16 = self.device.startswith("cuda") and torch.cuda.is_bf16_supported()
-        dtype = torch.bfloat16 if use_bf16 else (torch.float16 if self.device.startswith("cuda") else torch.float32)
+        hf_tok = load_hf_tokenizer(
+            model_ref,
+            revision=revision,
+            padding_side="left",
+            fix_mistral_regex=fix_mistral_regex,
+        )
         quant_mode = str(pool_cfg.get("quantization", "none")).strip().lower()
-        load_kwargs: Dict[str, Any] = {"trust_remote_code": False}
-        try:
-            from transformers import PreTrainedModel
-
-            if hasattr(PreTrainedModel, "set_use_kernels"):
-                load_kwargs["use_kernels"] = False
-        except Exception:
-            pass
-        if quant_mode in ("4bit", "8bit"):
-            try:
-                from transformers import BitsAndBytesConfig
-            except ImportError as exc:
-                raise RuntimeError(
-                    f"Pool '{pool_id}' requested quantization='{quant_mode}', but BitsAndBytesConfig is unavailable."
-                ) from exc
-            if quant_mode == "4bit":
-                load_kwargs["quantization_config"] = BitsAndBytesConfig(
-                    load_in_4bit=True,
-                    bnb_4bit_quant_type="nf4",
-                    bnb_4bit_use_double_quant=True,
-                    bnb_4bit_compute_dtype=dtype,
-                )
-            else:
-                load_kwargs["quantization_config"] = BitsAndBytesConfig(load_in_8bit=True)
-            load_kwargs["device_map"] = {"": self.device}
-        else:
-            load_kwargs["dtype"] = dtype
-
-        try:
-            hf_model = AutoModelForCausalLM.from_pretrained(model_ref, attn_implementation="sdpa", **load_kwargs)
-        except (TypeError, ValueError):
-            hf_model = AutoModelForCausalLM.from_pretrained(model_ref, **load_kwargs)
-        if quant_mode not in ("4bit", "8bit"):
-            hf_model.to(self.device)
+        hf_model, _, _ = load_hf_backbone(
+            model_ref,
+            device=self.device,
+            quantization=quant_mode,
+            revision=revision,
+            attn_implementation="sdpa",
+        )
         hf_model.eval()
 
         seq_len = int(pool_cfg.get("seq_len", 512))
@@ -212,7 +203,7 @@ class NCMModelRegistry:
             seq_len=seq_len,
             vocab_size=len(hf_tok),
             scales=(2, 4, 8, 16, 32, 64, 128, 256, 512) if seq_len >= 512 else (2, 4, 8, 16, 32, 64, 128, 256),
-            dim=int(getattr(hf_model.config, "hidden_size", 896)),
+            dim=get_text_hidden_size(hf_model.config, default=896),
         )
         return LatentPoolSpec(
             pool_id=pool_id,
@@ -226,6 +217,8 @@ class NCMModelRegistry:
             hf_model=hf_model,
             hf_tokenizer=hf_tok,
             base_model_id=model_ref,
+            revision=revision,
+            fix_mistral_regex=fix_mistral_regex,
             adapter_dtype=pool_cfg.get("adapter_dtype"),
             quantization=quant_mode,
         )

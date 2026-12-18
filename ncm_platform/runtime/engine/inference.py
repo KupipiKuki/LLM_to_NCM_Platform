@@ -1088,7 +1088,19 @@ class NCMInferenceEngine:
         else:
             max_new = 160
 
-        inputs = hf_tok(cond.prompt_text, return_tensors="pt", add_special_tokens=False).to(self.registry.device)
+        add_bos = (
+            (not cond.is_infill)
+            and (getattr(hf_tok, "bos_token_id", None) is not None)
+            and (hf_tok.bos_token_id != getattr(hf_tok, "eos_token_id", None))
+        )
+        inputs = hf_tok(cond.prompt_text, return_tensors="pt", add_special_tokens=False)
+        if add_bos and (inputs["input_ids"].size(1) == 0 or int(inputs["input_ids"][0, 0].item()) != int(hf_tok.bos_token_id)):
+            bos_t = torch.tensor([[int(hf_tok.bos_token_id)]], dtype=inputs["input_ids"].dtype)
+            inputs["input_ids"] = torch.cat([bos_t, inputs["input_ids"]], dim=1)
+            if "attention_mask" in inputs:
+                ones = torch.ones((1, 1), dtype=inputs["attention_mask"].dtype)
+                inputs["attention_mask"] = torch.cat([ones, inputs["attention_mask"]], dim=1)
+        inputs = inputs.to(self.registry.device)
         prompt_len = inputs["input_ids"].size(1)
 
         with pool.lock:
