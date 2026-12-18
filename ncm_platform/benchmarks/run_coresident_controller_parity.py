@@ -69,7 +69,7 @@ def ask_controller_route(base_url: str, prompt_text: str) -> Dict[str, Any]:
             {"role": "user", "content": prompt_text},
         ],
         "temperature": 0.0,
-        "max_tokens": 256,
+        "max_tokens": 1536,
         "response_format": {"type": "json_object"},
     }
     req = urllib.request.Request(
