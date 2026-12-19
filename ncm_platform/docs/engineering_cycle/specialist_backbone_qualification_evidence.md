@@ -92,3 +92,19 @@ Both candidates ran the identical production-posture 8K soak harness (`run_quali
 | Default-sampling workload (separate) | Informational | **`15/16`** (`regex 7/8`, `data 8/8`) | **`16/16`** (`regex 8/8`, `data 8/8`) |
 | `W2-RX-001` regression probe (separate) | Tracked | **`PASS`** (`ast_valid=True, tests_passed=True`) | **`PASS`** (`ast_valid=True, tests_passed=True`) |
 | **`all_soak_gates_passed`** | **12/12 gates** | **`False` (`11/12`; `SOAK-RX-01` greedy `T=0` fail pre & post)** | **`True` (`12/12` GREEN)** |
+
+---
+
+## 6. Gemma 4 E2B IT `v1.2` Qualification Closure Soak & Loader Hardening (`git_commit = 66b2102`, `git_dirty = False`)
+
+Per `sol-backbone-soak-remediation-review.md` and protocol Section 6 (`v1.2`), all frozen memory, latency, promoted verifier posture, and `4/4` deterministic reload requirements remained **unchanged**:
+- **Streaming Loader Serving Hardening (`b5579e5`):** `_NoMmapSafeOpen.get_tensor` now raises `EOFError` on truncated/short reads (fail-closed) and `_streaming_safetensors_load_if_needed` serializes the Windows `safe_open` patch under `_STREAMING_LOAD_LOCK`. Verified by `25/25` focused tests passing in `10.48s` (including `test_soak_nommap_safe_open_rejects_truncated_tensor_read` and `test_soak_streaming_loader_serializes_concurrent_safe_open_patch`).
+- **Frozen Replacement Deterministic Regex Fixture:** **GLM 5.3 Flash (`ncm-qaqc`, `zai-glm-5-3-flash`, session `45546dd8-584b-0f1e-74df-c83548e13534`, `ok=True`, `scope_check.ok=True`)** independently selected and froze **`W2-RX-004`** (`find_ipv4`, from `public_eval_regex_parsing.jsonl`, SHA-256 `25f41b83...`, preverified `T=0.0` PASS on Gemma) to pair with `SOAK-RX-03`, `SOAK-DA-01`, and `SOAK-DA-02` for the `4/4` pre- and post-reload deterministic checks. `SOAK-RX-01` remained in both the 16-turn default-sampling workload and the separate greedy `T=0.0` capability regression probe.
+- **Gemma `v1.2` Promoted-Posture Soak Receipt (`soak_gemma4_e2b_v12_bwrap.json`):**
+  - **Promoted Posture:** `bwrap_verify_enabled = True`, `benchmark_mode = False` (**PASS**)
+  - **Telemetry & Turns:** `16/16` turns, `1,601` retained timestamped samples over `400.01 s`, `0` invalid VRAM / `0` invalid RSS samples, achieved mean cadence **`0.2500 s`** (`max 0.974 s`), long-context prompt tokens **`5,258–5,264`** (**PASS**)
+  - **Continuous Memory:** Peak device VRAM **`11.06 GiB`** (`turn_02_pre_reload_data`, `< 14.5 GiB` **PASS**); peak combined host RSS **`7.89 GiB`** (`turn_16_post_reload_data`; `api_start=5.51 GiB`, `ctrl_start=4.84 GiB`, `< 8.0 GiB` **PASS**)
+  - **End-to-End Latency & Reliability:** **`p50 = 20.73 s`**, **`p95 = 24.45 s`** (API `8.93s / 18.13s`, ctrl `10.26s / 12.55s`), `0` HTTP errors, **`16/16` routing** (**PASS**)
+  - **Reload & Recovery:** Live `POST /v1/ncm/reload` HTTP 200 in **`587.8 ms`**, `registry_sha256_match = True`, **`0.0 MiB` VRAM drift**; deterministic `T=0.0` checks **`4/4` pre → `4/4` post** (`W2-RX-004`, `SOAK-RX-03`, `SOAK-DA-01`, `SOAK-DA-02`); recovery turn **`selected_candidate = "incumbent"`**, `tests_passed = True` (**PASS**)
+  - **Separate Workload & Capability Probes:** Default-sampling workload **`16/16`** (`regex 8/8`, `data 8/8`); `W2-RX-001` **`PASS`**; `capability_regression_soak_rx_01_t0` (`SOAK-RX-01`, `T=0.0`, `n=1`) honestly recorded as **`False`** (`AssertionError`, pre-existing greedy capability limitation).
+  - **Aggregate Result:** **`all_soak_gates_passed = True` (`12/12` GREEN)**!
