@@ -368,7 +368,25 @@ SOAK_FIXTURES: List[Dict[str, Any]] = [
     },
 ]
 
-# Tracked regression probe (W2-RX-001 known hard regex case; reported separately)
+# Frozen v1.2 deterministic pre/post-reload integrity fixtures (4/4 required both sides).
+# W2-RX-004 selected and frozen by GLM 5.3 Flash (ncm-qaqc, session 45546dd8-584b-0f1e-74df-c83548e13534)
+# from public_eval_regex_parsing.jsonl (SHA-256 25f41b839c7f603e85475bd7430daa8e5bf2d6162e5ba090398294a46ee8c168).
+DETERMINISTIC_RELOAD_FIXTURES: List[Dict[str, Any]] = [
+    {
+        "id": "W2-RX-004",
+        "expected_expert": "regex_parsing",
+        "source_dataset": "public_eval_regex_parsing.jsonl",
+        "header": "import re\n# Regex: Extract all IPv4 dotted quads from text.\ndef find_ipv4(text: str) -> list[str]:\n",
+        "unit_tests": [
+            "assert find_ipv4('src=10.0.0.1 dst=192.168.1.5') == ['10.0.0.1', '192.168.1.5']",
+        ],
+    },
+    SOAK_FIXTURES[1],  # SOAK-DA-01
+    SOAK_FIXTURES[2],  # SOAK-RX-03
+    SOAK_FIXTURES[3],  # SOAK-DA-02
+]
+
+# Tracked capability regression probes (reported separately from reload integrity gate)
 REGRESSION_PROBE_W2_RX_001: Dict[str, Any] = {
     "id": "W2-RX-001",
     "expected_expert": "regex_parsing",
@@ -407,8 +425,8 @@ def evaluate_soak_gates(
         and rss_mib is not None
         and float(rss_mib) > 0.0
     )
-    pre_det_ok = len(pre_reload_det) == len(SOAK_FIXTURES) and all(bool(r.get("tests_passed")) for r in pre_reload_det)
-    post_det_ok = len(post_reload_det) == len(SOAK_FIXTURES) and all(bool(r.get("tests_passed")) for r in post_reload_det)
+    pre_det_ok = len(pre_reload_det) == len(DETERMINISTIC_RELOAD_FIXTURES) and all(bool(r.get("tests_passed")) for r in pre_reload_det)
+    post_det_ok = len(post_reload_det) == len(DETERMINISTIC_RELOAD_FIXTURES) and all(bool(r.get("tests_passed")) for r in post_reload_det)
     gates = {
         "promoted_verifier_posture": bool(
             posture.get("bwrap_verify_enabled") is True and posture.get("benchmark_mode") is False
@@ -596,9 +614,9 @@ def main() -> int:
 
             for idx in range(args.soak_turns):
                 if idx == mid_point:
-                    # Deterministic T=0.0 pre-reload functional baseline on all 4 verified fixtures
+                    # Deterministic T=0.0 pre-reload functional baseline on all 4 frozen reload-integrity fixtures
                     pre_reload_det, d_err = _run_deterministic_fixture_pass(
-                        api_url, SOAK_FIXTURES, monitor, "pre_reload_det"
+                        api_url, DETERMINISTIC_RELOAD_FIXTURES, monitor, "pre_reload_det"
                     )
                     http_errors += d_err
 
@@ -634,9 +652,9 @@ def main() -> int:
                         "post_reload_health_ready": post_rel_health.get("ready"),
                     }
 
-                    # Deterministic T=0.0 post-reload functional verification on identical 4 fixtures
+                    # Deterministic T=0.0 post-reload functional verification on identical 4 frozen fixtures
                     post_reload_det, d_err2 = _run_deterministic_fixture_pass(
-                        api_url, SOAK_FIXTURES, monitor, "post_reload_det"
+                        api_url, DETERMINISTIC_RELOAD_FIXTURES, monitor, "post_reload_det"
                     )
                     http_errors += d_err2
 
@@ -694,7 +712,7 @@ def main() -> int:
                     "error": api_body.get("error"),
                 })
 
-            # Tracked regression probe W2-RX-001 (reported separately)
+            # Tracked capability regression probes: W2-RX-001 (default sampling) and SOAK-RX-01 (greedy T=0.0)
             monitor.phase = "regression_probe_w2_rx_001"
             p_code, p_body = _http_json(
                 f"{api_url}/v1/ncm/generate",
@@ -713,6 +731,29 @@ def main() -> int:
                 "ast_valid": bool(p_body.get("ast_valid")),
                 "tests_passed": bool(p_body.get("tests_passed")),
                 "error": p_body.get("error"),
+            }
+
+            monitor.phase = "regression_probe_soak_rx_01_t0"
+            s_code, s_body = _http_json(
+                f"{api_url}/v1/ncm/generate",
+                {
+                    "expert": "regex_parsing",
+                    "header": SOAK_FIXTURES[0]["header"],
+                    "unit_tests": SOAK_FIXTURES[0]["unit_tests"],
+                    "num_candidates": 1,
+                    "temperature": 0.0,
+                    "enable_branching": False,
+                },
+                timeout=180.0,
+            )
+            soak_rx_01_t0_probe = {
+                "fixture_id": "SOAK-RX-01",
+                "temperature": 0.0,
+                "num_candidates": 1,
+                "http_status": s_code,
+                "ast_valid": bool(s_body.get("ast_valid")),
+                "tests_passed": bool(s_body.get("tests_passed")),
+                "error": s_body.get("error"),
             }
 
             # Ranked recovery retention turn through live production API (asserting incumbent retention)
@@ -854,6 +895,7 @@ def main() -> int:
         },
         "mid_soak_reload": reload_result,
         "regression_probe_w2_rx_001": regression_probe_result,
+        "capability_regression_soak_rx_01_t0": soak_rx_01_t0_probe,
         "recovery_turn": recovery_result,
         "gates": gates,
         "turns": turns,

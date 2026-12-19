@@ -92,4 +92,3 @@ Both candidates ran the identical production-posture 8K soak harness (`run_quali
 | Default-sampling workload (separate) | Informational | **`15/16`** (`regex 7/8`, `data 8/8`) | **`16/16`** (`regex 8/8`, `data 8/8`) |
 | `W2-RX-001` regression probe (separate) | Tracked | **`PASS`** (`ast_valid=True, tests_passed=True`) | **`PASS`** (`ast_valid=True, tests_passed=True`) |
 | **`all_soak_gates_passed`** | **12/12 gates** | **`False` (`11/12`; `SOAK-RX-01` greedy `T=0` fail pre & post)** | **`True` (`12/12` GREEN)** |
-

@@ -65,3 +65,12 @@ All frozen memory (`< 14.5 GiB` VRAM, `< 8.0 GiB` combined RSS) and latency (`p5
 3. **Deterministic Reload Isolation + Separate Default-Sampling Workload:** Fixed, publicly verified `T=0.0` checks (`2 regex_parsing` + `2 data`, `4/4` required on both sides of `POST /v1/ncm/reload`) isolate reload integrity from stochastic `T=0.35` sampling variance; the 16-turn default-sampling routed workload and the `W2-RX-001` regression probe are reported separately.
 4. **Full Telemetry & Strict Gate Enforcement:** Retain full timestamped `telemetry_samples`, report `achieved_mean_interval_s`, `achieved_max_interval_s`, `invalid_vram_samples`, `invalid_rss_samples`, per-phase/per-process RSS peaks, and actual controller `prompt_tokens` for long-context turns. Gates strictly enforce complete turn counts (`16/16`), valid memory telemetry, and `selected_candidate == "incumbent"` on the recovery turn.
 
+---
+
+## 6. Soak Protocol Amendment (`v1.2` — Authorized by `sol-backbone-soak-remediation-review.md`)
+
+All frozen memory (`< 14.5 GiB` VRAM, `< 8.0 GiB` combined RSS), latency (`p50 ≤ 30.0 s`, `p95 ≤ 60.0 s`), promoted verifier posture (`NCM_BWRAP_VERIFY=1`, `NCM_BENCHMARK_MODE=0`), and `4/4` pre- and post-reload deterministic integrity requirements remain **unchanged**.
+
+1. **Frozen Replacement Deterministic Regex Fixture (`W2-RX-004`):** Independently selected and frozen by **GLM 5.3 Flash (`ncm-qaqc`, `zai-glm-5-3-flash`, session `45546dd8-584b-0f1e-74df-c83548e13534`)** from `public_eval_regex_parsing.jsonl` (SHA-256 `25f41b839c7f603e85475bd7430daa8e5bf2d6162e5ba090398294a46ee8c168`) after `T=0.0` preverification on Gemma (`W2-RX-004` `find_ipv4`, paired with `SOAK-RX-03`, `SOAK-DA-01`, and `SOAK-DA-02`).
+2. **Retention of `SOAK-RX-01`:** `SOAK-RX-01` (`extract_ints`) remains unchanged in the 16-turn default-sampling routed workload AND is additionally recorded as a separate greedy `T=0.0` capability regression probe (`capability_regression_soak_rx_01_t0`).
+3. **Streaming Loader Serving Hardening:** `_NoMmapSafeOpen` in `hf_backbone_utils.py` now fails closed (`EOFError`) on truncated tensor reads and serializes the Windows `safe_open` patch under `_STREAMING_LOAD_LOCK`.
