@@ -178,6 +178,22 @@ def build_scratch_registry(
     }
 
 
+def validate_blind_cases(cases: Sequence[Dict[str, Any]], domain: str) -> None:
+    """Fail fast at startup if any blind case lacks non-empty hidden_unit_tests."""
+    if not cases:
+        raise ValueError(f"Blind suite for domain {domain!r} is empty.")
+    bad: List[str] = []
+    for idx, case in enumerate(cases):
+        cid = str(case.get("id", f"{domain}-{idx}"))
+        hidden = [str(t).strip() for t in (case.get("hidden_unit_tests") or []) if str(t).strip()]
+        if not hidden:
+            bad.append(cid)
+    if bad:
+        raise ValueError(
+            f"Malformed blind suite for domain {domain!r}: cases missing non-empty hidden_unit_tests: {bad}"
+        )
+
+
 def evaluate_domain_blind(
     engine: NCMInferenceEngine,
     domain: str,
@@ -190,12 +206,15 @@ def evaluate_domain_blind(
     """Evaluate a domain with STRICT separation between visible selection and post-selection hidden grading.
 
     When `blind_post_selection=True`:
+    - Every case MUST provide non-empty `hidden_unit_tests`; malformed cases fail fast at startup.
     - `generate_candidates` receives ONLY `case.get("public_unit_tests")` (or `[]` if none).
       Hidden assertions are NEVER passed into candidate generation or selection.
     - After `generate_candidates` returns the single selected final artifact `resp.code`,
-      we execute `hidden_unit_tests` (falling back to `unit_tests` if legacy format) on
-      `resp.code` strictly post-selection.
+      we execute `hidden_unit_tests` on `resp.code` strictly post-selection.
     """
+    if blind_post_selection:
+        validate_blind_cases(cases, domain)
+
     results: List[Dict[str, Any]] = []
     latencies: List[float] = []
     selected_pass_count = 0
@@ -207,7 +226,11 @@ def evaluate_domain_blind(
         torch.manual_seed(seed + idx)
         header = str(case["header"])
         public_tests = list(case.get("public_unit_tests") or [])
-        hidden_tests = list(case.get("hidden_unit_tests") or case.get("unit_tests") or [])
+        hidden_tests = (
+            [str(t).strip() for t in (case.get("hidden_unit_tests") or []) if str(t).strip()]
+            if blind_post_selection
+            else list(case.get("hidden_unit_tests") or case.get("unit_tests") or [])
+        )
 
         # Strictly visible tests only during candidate selection when blind_post_selection=True
         selection_tests = public_tests if blind_post_selection else hidden_tests
@@ -227,8 +250,8 @@ def evaluate_domain_blind(
         if pub_passed:
             public_selection_pass_count += 1
 
-        # Independent post-selection hidden grading on the single chosen artifact
-        if blind_post_selection and hidden_tests:
+        # Independent post-selection hidden grading on the single chosen artifact (no silent fallback)
+        if blind_post_selection:
             h_res = verify_python_candidate(resp.code, hidden_tests, timeout_sec=5.0)
             hid_passed = bool(h_res.ast_valid and h_res.tests_passed)
             hid_ast_valid = bool(h_res.ast_valid)
@@ -385,6 +408,84 @@ def verify_two_adapter_alternation_and_reload(
     }
 
 
+def clustered_case_paired_test(
+    arm_seed_runs: Sequence[Dict[str, Any]],
+    ctrl_seed_runs: Sequence[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Cluster repeated seeds by unique case ID and compute exact case-level sign-flip p-value."""
+    arm_by_case: Dict[str, List[float]] = {}
+    ctrl_by_case: Dict[str, List[float]] = {}
+    for sr in arm_seed_runs:
+        for row in sr.get("cases", []):
+            arm_by_case.setdefault(str(row["id"]), []).append(1.0 if row.get("selected_hidden_pass") else 0.0)
+    for sr in ctrl_seed_runs:
+        for row in sr.get("cases", []):
+            ctrl_by_case.setdefault(str(row["id"]), []).append(1.0 if row.get("selected_hidden_pass") else 0.0)
+
+    common_ids = sorted(set(arm_by_case.keys()) & set(ctrl_by_case.keys()))
+    diffs: List[float] = []
+    arm_means: List[float] = []
+    ctrl_means: List[float] = []
+    case_wins = 0
+    case_regs = 0
+    case_ties = 0
+    for cid in common_ids:
+        am = statistics.mean(arm_by_case[cid])
+        cm = statistics.mean(ctrl_by_case[cid])
+        d = am - cm
+        arm_means.append(am)
+        ctrl_means.append(cm)
+        diffs.append(d)
+        if d > 1e-12:
+            case_wins += 1
+        elif d < -1e-12:
+            case_regs += 1
+        else:
+            case_ties += 1
+
+    nonzero = [d for d in diffs if abs(d) > 1e-12]
+    obs_abs = abs(sum(nonzero))
+    m = len(nonzero)
+    if m == 0:
+        p_val = 1.0
+    elif m <= 20:
+        extreme = 0
+        total = 1 << m
+        for mask in range(total):
+            s = 0.0
+            for bit in range(m):
+                s += nonzero[bit] if (mask & (1 << bit)) else -nonzero[bit]
+            if abs(s) >= obs_abs - 1e-12:
+                extreme += 1
+        p_val = round(extreme / total, 4)
+    else:
+        import random
+
+        rng = random.Random(42)
+        n_perm = 20000
+        extreme = 0
+        for _ in range(n_perm):
+            s = sum(d if rng.getrandbits(1) else -d for d in nonzero)
+            if abs(s) >= obs_abs - 1e-12:
+                extreme += 1
+        p_val = round((extreme + 1) / (n_perm + 1), 4)
+
+    mean_diff = statistics.mean(diffs) if diffs else 0.0
+    se_diff = (statistics.stdev(diffs) / math.sqrt(len(diffs))) if len(diffs) > 1 else 0.0
+    return {
+        "n_unique_cases": len(common_ids),
+        "arm_case_mean_rate": round(statistics.mean(arm_means), 4) if arm_means else 0.0,
+        "ctrl_case_mean_rate": round(statistics.mean(ctrl_means), 4) if ctrl_means else 0.0,
+        "mean_delta_pp": round(mean_diff * 100.0, 2),
+        "se_delta_pp": round(se_diff * 100.0, 2),
+        "ci95_delta_pp": [round((mean_diff - 1.96 * se_diff) * 100.0, 2), round((mean_diff + 1.96 * se_diff) * 100.0, 2)],
+        "case_wins": case_wins,
+        "case_regressions": case_regs,
+        "case_ties": case_ties,
+        "sign_flip_p_value": p_val,
+    }
+
+
 def _aggregate_multiseed(seed_runs: List[Dict[str, Any]]) -> Dict[str, Any]:
     rates = [r["selected_hidden_rate"] for r in seed_runs]
     greedy_rates = [r["greedy_hidden_rate"] for r in seed_runs]
@@ -392,11 +493,22 @@ def _aggregate_multiseed(seed_runs: List[Dict[str, Any]]) -> Dict[str, Any]:
     p95s = [r["p95_latency_ms"] for r in seed_runs]
     total_pass = sum(r["selected_hidden_pass"] for r in seed_runs)
     total_n = sum(r["n_cases"] for r in seed_runs)
+    per_case: Dict[str, List[float]] = {}
+    for sr in seed_runs:
+        for row in sr.get("cases", []):
+            per_case.setdefault(str(row["id"]), []).append(1.0 if row.get("selected_hidden_pass") else 0.0)
+    case_means = [statistics.mean(v) for v in per_case.values()]
+    n_unique = len(case_means)
+    case_se = (statistics.stdev(case_means) / math.sqrt(n_unique)) if n_unique > 1 else 0.0
+    case_mean = statistics.mean(case_means) if case_means else 0.0
     return {
         "n_seeds": len(seed_runs),
+        "n_unique_cases": n_unique,
         "n_cases_per_seed": seed_runs[0]["n_cases"] if seed_runs else 0,
         "mean_selected_hidden_rate": round(statistics.mean(rates), 4) if rates else 0.0,
         "std_selected_hidden_rate": round(statistics.stdev(rates), 4) if len(rates) > 1 else 0.0,
+        "case_clustered_se": round(case_se, 4),
+        "case_clustered_ci95": [round(max(0.0, case_mean - 1.96 * case_se), 4), round(min(1.0, case_mean + 1.96 * case_se), 4)],
         "pooled_selected_hidden": f"{total_pass}/{total_n}",
         "pooled_selected_hidden_rate": round(total_pass / max(1, total_n), 4),
         "mean_greedy_hidden_rate": round(statistics.mean(greedy_rates), 4) if greedy_rates else 0.0,
@@ -426,6 +538,13 @@ def main() -> int:
     parser.add_argument("--out-json", type=Path, required=True)
     args = parser.parse_args()
 
+    pub_rx_cases = load_cases(args.public_regex, "regex_parsing")
+    pub_data_cases = load_cases(args.public_data, "data")
+    hid_rx_cases = load_cases(args.hidden_frozen, "regex_parsing")
+    hid_data_cases = load_cases(args.hidden_frozen, "data")
+    validate_blind_cases(hid_rx_cases, "regex_parsing")
+    validate_blind_cases(hid_data_cases, "data")
+
     if args.device.startswith("cuda") and torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
 
@@ -454,11 +573,6 @@ def main() -> int:
         post_load_host_rss_mb = get_host_rss_mb()
 
         engine = NCMInferenceEngine(registry)
-
-        pub_rx_cases = load_cases(args.public_regex, "regex_parsing")
-        pub_data_cases = load_cases(args.public_data, "data")
-        hid_rx_cases = load_cases(args.hidden_frozen, "regex_parsing")
-        hid_data_cases = load_cases(args.hidden_frozen, "data")
 
         rx_seed_runs: List[Dict[str, Any]] = []
         data_seed_runs: List[Dict[str, Any]] = []

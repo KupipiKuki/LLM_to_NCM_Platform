@@ -16,7 +16,9 @@ if str(_NCM_ROOT) not in sys.path:
     sys.path.insert(0, str(_NCM_ROOT))
 
 from benchmarks.run_backbone_pilot_eval import (
+    clustered_case_paired_test,
     evaluate_domain_blind,
+    validate_blind_cases,
     verify_two_adapter_alternation_and_reload,
 )
 from benchmarks.run_gpt_oss_arm import attach_expert_mask_hooks
@@ -178,3 +180,45 @@ def test_finding4_gpt_oss_router_mask_excludes_masked_experts():
     finally:
         for h in hooks:
             h.remove()
+
+
+def test_qualification_malformed_blind_case_fails_at_startup():
+    """Blind mode must fail fast if any case lacks non-empty hidden_unit_tests (no silent fallback)."""
+    malformed = [
+        {
+            "id": "BAD-001",
+            "domain": "data",
+            "header": "def f(x: int) -> int:",
+            "public_unit_tests": ["assert f(1) == 1"],
+            "hidden_unit_tests": [],
+        }
+    ]
+    with pytest.raises(ValueError, match="BAD-001"):
+        validate_blind_cases(malformed, "data")
+
+    with pytest.raises(ValueError, match="BAD-001"):
+        evaluate_domain_blind(MagicMock(), "data", malformed, blind_post_selection=True)
+
+
+def test_qualification_clustered_case_paired_test_reproduces_sol_check():
+    """2 unique discordant wins repeated across 3 seeds (=6 pooled wins) must yield case-level p=0.50."""
+    def _mk_runs(extra_wins):
+        runs = []
+        for s in (42, 137, 271):
+            rows = []
+            for i in range(18):
+                cid = f"RX-{i:02d}"
+                passed = (i < 5) or (cid in extra_wins)
+                rows.append({"id": cid, "selected_hidden_pass": passed})
+            runs.append({"seed": s, "cases": rows})
+        return runs
+
+    ctrl_runs = _mk_runs(set())
+    arm_runs = _mk_runs({"RX-05", "RX-06"})
+    res = clustered_case_paired_test(arm_runs, ctrl_runs)
+    assert res["n_unique_cases"] == 18
+    assert res["case_wins"] == 2
+    assert res["case_regressions"] == 0
+    assert res["case_ties"] == 16
+    assert res["sign_flip_p_value"] == 0.5
+    assert abs(res["mean_delta_pp"] - round((2 / 18) * 100.0, 2)) < 1e-6
