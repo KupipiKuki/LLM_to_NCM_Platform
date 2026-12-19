@@ -53,3 +53,15 @@ The soak exercises the live production HTTP API (`POST /v1/ncm/generate` + `POST
 
 1. **Failure Classification First:** Compare `ministral3_3b_stock_fixed` vs `ministral3_3b_confirm_fixed` on `confirm_v2` `data` under pinned `fix_mistral_regex=True`, classify failure modes (syntax/truncation, formatting/markdown bleed, logic/edge-case, adapter overfit), and isolate formatting vs QLoRA recipe effects before retraining.
 2. **Targeted Remediation & Paired Regression Gate:** Retrain only the `data` adapter with the remediated recipe, keeping the confirmed `regex_parsing` adapter fixed as a paired regression check. Return to Sol only if the remediated candidate clears **both** the `−5.0 pp` blind `data` margin (without regressing `regex_parsing`) and the co-resident routed execution check.
+
+---
+
+## 5. Soak Protocol Amendment (`v1.1` — Authorized by `sol-backbone-qualification-review.md`)
+
+All frozen memory (`< 14.5 GiB` VRAM, `< 8.0 GiB` combined RSS) and latency (`p50 ≤ 30.0 s`, `p95 ≤ 60.0 s`) limits in Section 2 remain **unchanged**. The following instrumentation and posture requirements apply to both follow-up soaks (**Gemma 4 E2B IT** and **remediated Ministral 3 3B**):
+
+1. **Promoted Verifier Posture Mandatory:** Both soaks run with `NCM_BWRAP_VERIFY=1` and `NCM_BENCHMARK_MODE=0` (`benchmark_mode=false`, `bwrap_verify_enabled=true` verified from `GET /v1/ncm/serving-profile`, failing fast at startup if posture differs). Controller GGUF SHA-256 and effective context/token flags are recorded in the receipt.
+2. **Host RSS Remediation (No Limit Relaxation):** `hf_backbone_utils.py` uses streaming non-`mmap` safetensors loading on Windows (`_NoMmapSafeOpen`) plus staggered API-first startup (`api_start` → `controller_start`) so Gemma's transient `from_pretrained` RSS drops from `9.66 GiB` to `~5.28 GiB` (settling to `~0.92 GiB` steady-state) while keeping the untouched pinned weights bit-for-bit identical.
+3. **Deterministic Reload Isolation + Separate Default-Sampling Workload:** Fixed, publicly verified `T=0.0` checks (`2 regex_parsing` + `2 data`, `4/4` required on both sides of `POST /v1/ncm/reload`) isolate reload integrity from stochastic `T=0.35` sampling variance; the 16-turn default-sampling routed workload and the `W2-RX-001` regression probe are reported separately.
+4. **Full Telemetry & Strict Gate Enforcement:** Retain full timestamped `telemetry_samples`, report `achieved_mean_interval_s`, `achieved_max_interval_s`, `invalid_vram_samples`, `invalid_rss_samples`, per-phase/per-process RSS peaks, and actual controller `prompt_tokens` for long-context turns. Gates strictly enforce complete turn counts (`16/16`), valid memory telemetry, and `selected_candidate == "incumbent"` on the recovery turn.
+

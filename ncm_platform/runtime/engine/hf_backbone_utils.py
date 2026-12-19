@@ -7,9 +7,131 @@ text backbones (Gemma 4 E2B IT, Ministral 3 3B Instruct BF16) with pinned revisi
 
 from __future__ import annotations
 
+import contextlib
+import json
+import os
+import struct
+import threading
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import torch
+
+_SAFETENSORS_DTYPE_MAP = {
+    "F64": torch.float64,
+    "F32": torch.float32,
+    "F16": torch.float16,
+    "BF16": torch.bfloat16,
+    "I64": torch.int64,
+    "I32": torch.int32,
+    "I16": torch.int16,
+    "I8": torch.int8,
+    "U8": torch.uint8,
+    "BOOL": torch.bool,
+}
+
+
+class _NoMmapSlice:
+    def __init__(self, reader: "_NoMmapSafeOpen", key: str) -> None:
+        self._reader = reader
+        self._key = key
+        self._info = reader._header[key]
+
+    def get_shape(self) -> List[int]:
+        return list(self._info["shape"])
+
+    def get_dtype(self) -> str:
+        return str(self._info["dtype"])
+
+    def __getitem__(self, idx: Any) -> torch.Tensor:
+        return self._reader.get_tensor(self._key)[idx]
+
+
+class _NoMmapSafeOpen:
+    """Streaming non-mmap safetensors reader preventing Windows working-set RSS spikes."""
+
+    def __init__(self, filename: Any, framework: str = "pt", device: str = "cpu", **kwargs: Any) -> None:
+        self._path = str(filename)
+        self._device = device
+        self._fp = open(self._path, "rb")
+        hdr_len = struct.unpack("<Q", self._fp.read(8))[0]
+        self._data_offset = 8 + hdr_len
+        raw_hdr = json.loads(self._fp.read(hdr_len).decode("utf-8"))
+        self._metadata = raw_hdr.pop("__metadata__", None)
+        self._header = raw_hdr
+        self._lock = threading.Lock()
+
+    def __enter__(self) -> "_NoMmapSafeOpen":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._fp and not self._fp.closed:
+            self._fp.close()
+
+    def keys(self) -> List[str]:
+        return list(self._header.keys())
+
+    def metadata(self) -> Optional[Dict[str, str]]:
+        return self._metadata
+
+    def get_slice(self, key: str) -> _NoMmapSlice:
+        return _NoMmapSlice(self, key)
+
+    def get_tensor(self, key: str) -> torch.Tensor:
+        info = self._header[key]
+        start, end = info["data_offsets"]
+        nbytes = end - start
+        dtype = _SAFETENSORS_DTYPE_MAP[info["dtype"]]
+        shape = info["shape"]
+        if nbytes == 0:
+            t = torch.empty(shape, dtype=dtype)
+        else:
+            buf = bytearray(nbytes)
+            with self._lock:
+                self._fp.seek(self._data_offset + start)
+                mv = memoryview(buf)
+                got = 0
+                while got < nbytes:
+                    r = self._fp.readinto(mv[got:])
+                    if not r:
+                        break
+                    got += r
+            t = torch.frombuffer(buf, dtype=dtype).reshape(shape)
+        if str(self._device) != "cpu":
+            t = t.to(self._device)
+        return t
+
+
+@contextlib.contextmanager
+def _streaming_safetensors_load_if_needed(quant_mode: str):
+    """Avoid Windows mmap RSS spikes during quantized HF backbone loads."""
+    use_streaming = (
+        os.name == "nt"
+        and quant_mode in ("4bit", "8bit")
+        and os.environ.get("NCM_DISABLE_SAFETENSORS_MMAP", "1").strip() != "0"
+    )
+    if not use_streaming:
+        yield
+        return
+    import transformers.modeling_utils as mu
+
+    orig_safe_open = getattr(mu, "safe_open", None)
+    orig_async = os.environ.get("HF_DEACTIVATE_ASYNC_LOAD")
+    if orig_safe_open is None:
+        yield
+        return
+    os.environ["HF_DEACTIVATE_ASYNC_LOAD"] = "1"
+    mu.safe_open = _NoMmapSafeOpen
+    try:
+        yield
+    finally:
+        mu.safe_open = orig_safe_open
+        if orig_async is None:
+            os.environ.pop("HF_DEACTIVATE_ASYNC_LOAD", None)
+        else:
+            os.environ["HF_DEACTIVATE_ASYNC_LOAD"] = orig_async
 
 DEFAULT_LORA_TARGETS: Tuple[str, ...] = (
     "q_proj",
@@ -131,13 +253,14 @@ def load_hf_backbone(
     else:
         load_kwargs["dtype"] = dtype
 
-    if attn_implementation:
-        try:
-            model = model_cls.from_pretrained(model_ref, attn_implementation=attn_implementation, **load_kwargs)
-        except (TypeError, ValueError):
+    with _streaming_safetensors_load_if_needed(quant_mode):
+        if attn_implementation:
+            try:
+                model = model_cls.from_pretrained(model_ref, attn_implementation=attn_implementation, **load_kwargs)
+            except (TypeError, ValueError):
+                model = model_cls.from_pretrained(model_ref, **load_kwargs)
+        else:
             model = model_cls.from_pretrained(model_ref, **load_kwargs)
-    else:
-        model = model_cls.from_pretrained(model_ref, **load_kwargs)
 
     if quant_mode not in ("4bit", "8bit", "native", "auto") and not getattr(model, "hf_device_map", None):
         model.to(device)

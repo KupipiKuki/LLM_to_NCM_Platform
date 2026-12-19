@@ -22,6 +22,12 @@ from benchmarks.run_backbone_pilot_eval import (
     verify_two_adapter_alternation_and_reload,
 )
 from benchmarks.run_gpt_oss_arm import attach_expert_mask_hooks
+from benchmarks.run_qualification_api_soak import (
+    SOAK_FIXTURES,
+    assert_promoted_verifier_posture,
+    evaluate_soak_gates,
+)
+from runtime.engine.hf_backbone_utils import _NoMmapSafeOpen
 from runtime.engine.loader import LatentPoolSpec, NCMModelRegistry
 from runtime.engine.models import NCMConfig
 
@@ -222,3 +228,81 @@ def test_qualification_clustered_case_paired_test_reproduces_sol_check():
     assert res["case_ties"] == 16
     assert res["sign_flip_p_value"] == 0.5
     assert abs(res["mean_delta_pp"] - round((2 / 18) * 100.0, 2)) < 1e-6
+
+
+def test_soak_nommap_safe_open_matches_safetensors_bit_for_bit(tmp_path):
+    """Streaming non-mmap safetensors reader must match safetensors.safe_open bit-for-bit."""
+    from safetensors import safe_open
+    from safetensors.torch import save_file
+
+    sf_path = tmp_path / "sample.safetensors"
+    orig = {
+        "w_bf16": torch.randn(4, 8, dtype=torch.bfloat16),
+        "w_f32": torch.randn(3, 5, dtype=torch.float32),
+        "scalar": torch.tensor(3.5, dtype=torch.bfloat16),
+    }
+    save_file(orig, str(sf_path), metadata={"format": "pt"})
+
+    with safe_open(str(sf_path), framework="pt", device="cpu") as ref, _NoMmapSafeOpen(str(sf_path)) as custom:
+        assert set(custom.keys()) == set(ref.keys())
+        assert custom.metadata() == ref.metadata()
+        for k in ref.keys():
+            t_ref = ref.get_tensor(k)
+            t_cus = custom.get_tensor(k)
+            assert t_cus.dtype == t_ref.dtype
+            assert t_cus.shape == t_ref.shape
+            assert torch.equal(t_cus, t_ref)
+
+
+def test_soak_startup_verifier_posture_fails_fast():
+    """Soak must fail fast if bwrap_verify_enabled is False or benchmark_mode is True."""
+    with pytest.raises(RuntimeError, match="bwrap_verify_enabled"):
+        assert_promoted_verifier_posture({"runtime_posture": {"bwrap_verify_enabled": False, "benchmark_mode": False}})
+    with pytest.raises(RuntimeError, match="benchmark_mode"):
+        assert_promoted_verifier_posture({"runtime_posture": {"bwrap_verify_enabled": True, "benchmark_mode": True}})
+    ok = assert_promoted_verifier_posture({"runtime_posture": {"bwrap_verify_enabled": True, "benchmark_mode": False}})
+    assert ok["bwrap_verify_enabled"] is True and ok["benchmark_mode"] is False
+
+
+def test_soak_gates_enforce_turn_counts_valid_telemetry_and_incumbent_retention():
+    """Soak gate evaluator must reject incomplete turns, invalid telemetry, or non-incumbent recovery."""
+    base_kwargs = dict(
+        expected_soak_turns=16,
+        turns=[{"route_correct": True} for _ in range(16)],
+        telemetry={
+            "n_samples": 100,
+            "invalid_vram_samples": 0,
+            "invalid_rss_samples": 0,
+            "peak_device_vram_mib": 11000.0,
+            "peak_combined_rss_mib": 6500.0,
+        },
+        posture={"bwrap_verify_enabled": True, "benchmark_mode": False},
+        http_errors=0,
+        p50_e2e_s=18.0,
+        p95_e2e_s=32.0,
+        reload_result={"http_status": 200, "registry_sha256_match": True, "vram_drift_mib": -2.0},
+        pre_reload_det=[{"tests_passed": True} for _ in SOAK_FIXTURES],
+        post_reload_det=[{"tests_passed": True} for _ in SOAK_FIXTURES],
+        recovery_result={
+            "http_status": 200,
+            "selected_candidate": "incumbent",
+            "tests_passed": True,
+            "selected_passed_recovery_assertions": True,
+        },
+    )
+    assert evaluate_soak_gates(**base_kwargs)["all_soak_gates_passed"] is True
+
+    # Incomplete turn count must fail
+    bad_turns = dict(base_kwargs, turns=[{"route_correct": True} for _ in range(15)])
+    g1 = evaluate_soak_gates(**bad_turns)
+    assert g1["complete_turn_count"] is False and g1["all_soak_gates_passed"] is False
+
+    # Invalid telemetry must fail
+    bad_tel = dict(base_kwargs, telemetry={**base_kwargs["telemetry"], "invalid_vram_samples": 1})
+    g2 = evaluate_soak_gates(**bad_tel)
+    assert g2["valid_memory_telemetry"] is False and g2["all_soak_gates_passed"] is False
+
+    # Non-incumbent recovery selection must fail
+    bad_rec = dict(base_kwargs, recovery_result={**base_kwargs["recovery_result"], "selected_candidate": "new_recovery_candidate"})
+    g3 = evaluate_soak_gates(**bad_rec)
+    assert g3["recovery_incumbent_retained"] is False and g3["all_soak_gates_passed"] is False
