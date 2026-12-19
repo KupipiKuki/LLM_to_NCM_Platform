@@ -56,13 +56,40 @@
 
 ## 4. Ministral 3 3B Targeted `data`-Role Diagnosis & Remediation
 
-1. **Root-Cause Failure Classification (`confirm_v2` `data`, `fix_mistral_regex=True`):**
+1. **Failure Classification (`confirm_v2` `data`, `fix_mistral_regex=True`):**
    - `0%` syntax/formatting/truncation failures (`100%` AST valid for both stock and adapted).
-   - **Root cause:** QLoRA over-memorization / catastrophic forgetting of base pandas APIs (`pd.melt`, `Series.ewm`, anti-join empty-right handling). `ministral3_3b_fixed/data/training_summary.json` confirmed `best_step = 43` (end of Epoch 1, `val_loss=0.5413`), while training continued for 2 extra epochs at `r=16, lr=2e-4` down to `final_train_loss=0.1143`, regressing 4 cases that stock Ministral already solved (`CONF-DATA-009, 011, 014, 015`).
-2. **Targeted Remediation (`data`-only retraining):**
-   - Retrained `ministral3_3b/data` with **`r=8, alpha=16, lr=5e-5, epochs=1` (`43` steps), `fix_mistral_regex=True`** → `train_loss=0.6200` vs `val_loss=0.5844` (zero overfitting), `reload_verified=True`, SHA-256 `96dffefaec660a5bfbe5b1f6be99c6d10fd4fffc3e5673615246b8d9f265eed0`.
+   - `ministral3_3b_fixed/data/training_summary.json` showed `best_step = 43` (end of Epoch 1, `val_loss=0.5413`), while training continued for 2 extra epochs at `r=16, lr=2e-4` down to `final_train_loss=0.1143`, with 4 stock-solvable cases regressing (`CONF-DATA-009, 011, 014, 015`).
+2. **Targeted Empirical Remediation (`data`-only retraining):**
+   - Retrained `ministral3_3b/data` with a shorter, lower-rank/lower-LR recipe (**`r=8, alpha=16, lr=5e-5, epochs=1`**, `43` steps, `fix_mistral_regex=True`) → `train_loss=0.6200` vs `val_loss=0.5844`, `reload_verified=True`, SHA-256 `96dffefaec660a5bfbe5b1f6be99c6d10fd4fffc3e5673615246b8d9f265eed0`. *(Note: this is a successful empirical change; because rank, LR, and epochs changed together, the run does not isolate any single hyperparameter.)*
    - Retained the confirmed `regex_parsing` adapter (`79973846...`) unchanged as a paired regression check.
 3. **Remediated Qualification & Co-Resident Routed Execution Results:**
    - **Blind `data` (`qualification_v3.json`):** **`63.33%` (`38/60`) vs Qwen `41.67%` (`25/60`) → `+21.67 pp` (`6W/1R/13T`, case-level sign-flip `p=0.0469`)** — clears the `−5.0 pp` margin by `+26.67 pp`!
    - **Blind `regex_parsing` paired regression check:** **`33.33%` (`20/60`) vs Qwen `5.00%` (`3/60`) → `+28.33 pp` (`6W/1R/13T`, case-level sign-flip `p=0.0312`)** — preserved with statistically significant case-level win!
    - **Co-resident routed execution (`coresident_ministral3_3b_remediated.json`):** Peak device VRAM **`6.23 GiB` (`6,384 MiB < 14.5 GiB` PASS, `9.69 GiB` headroom)**, controller routing **`2/2`**, `data` routed execution **`PASS` (`3.20 s`)** (`W2-RX-001` regex fixture remains `False`, matching the `qwen_promoted` control).
+
+---
+
+## 5. Promoted-Posture Sustained 8K Production-API Soak Results (`v1.1`, `git_commit = 5e45792`, `git_dirty = False`)
+
+Both candidates ran the identical production-posture 8K soak harness (`run_qualification_api_soak.py` @ `5e4579222ff0010511177ba0be8c627a863f2d88`, `23/23` focused tests passing in `14.78s`):
+- **Promoted Verifier Posture Enforced at Startup:** `NCM_BWRAP_VERIFY=1` (`bwrap_verify_enabled=true`) and `NCM_BENCHMARK_MODE=0` (`benchmark_mode=false`), verified from live `GET /v1/ncm/serving-profile` (fail-fast startup guard).
+- **Controller Identity & Context:** `Qwen3.5-4B-Q4_K_M.gguf` (SHA-256 `00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4`), `-c 8192 -ctk q8_0 -ctv q8_0 -ngl 99 --reasoning-budget 1024 --jinja`, `max_tokens=1536`. Actual controller `prompt_tokens`: standard turns `120–126` (mean `123.0`), long-context turns **`5,258–5,264` (mean `5,260.5`)**.
+- **Host RSS Remediation:** `_NoMmapSafeOpen` streaming safetensors loading in `hf_backbone_utils.py` + staggered API-first startup (`api_start` → `controller_start`) cut Gemma's startup API RSS peak from `9.90 GiB` to **`5.52 GiB` (`5,647.6 MiB`)**, settling to `2.08 GiB` before controller launch.
+- **Full Timestamped Telemetry Retained:** Both receipts retain all timestamped `telemetry_samples` (`0` invalid VRAM samples, `0` invalid RSS samples, achieved mean cadence **`0.2500 s`**).
+
+| Gate / Metric | Predeclared Limit | Gemma 4 E2B IT (`soak_gemma4_e2b_v2_bwrap.json`) | Remediated Ministral 3 3B (`soak_ministral3_3b_remediated_bwrap.json`) |
+|---|---|---|---:|
+| Promoted verifier posture | `bwrap=True, bench=False` | **`True / False` (PASS)** | **`True / False` (PASS)** |
+| Complete turn count & valid telemetry | `16/16`, `0` invalid | `16/16`, `2,255` samples (`0` inv., `0.250s` mean / `1.075s` max) **PASS** | `16/16`, `1,749` samples (`0` inv., `0.250s` mean / `1.170s` max) **PASS** |
+| Continuous peak device VRAM | `< 14.5 GiB` (`14,848 MiB`) | **`13.81 GiB`** (`turn_13_post_reload_regex_parsing`) **PASS** | **`9.65 GiB`** (`post_reload_det_SOAK-RX-03`) **PASS** |
+| Continuous peak combined host RSS | `< 8.0 GiB` (`8,192 MiB`) | **`7.28 GiB`** (`recovery_turn`; `api_start=5.52 GiB`, `ctrl_start=4.84 GiB`) **PASS** | **`7.27 GiB`** (`turn_13_post_reload_regex_parsing`; `api_start=1.93 GiB`) **PASS** |
+| HTTP / runtime errors | `0` (`0.0%`) | **`0` (PASS)** | **`0` (PASS)** |
+| End-to-end API latency (`p50 / p95`) | `≤ 30.0 s / ≤ 60.0 s` | **`25.89 s / 35.60 s`** (API `15.98/21.37s`, ctrl `11.35/15.31s`) **PASS** | **`20.33 s / 28.23 s`** (API `9.01/14.17s`, ctrl `11.77/16.08s`) **PASS** |
+| Controller routing accuracy | `100%` (`16/16`) | **`16/16` (PASS)** | **`16/16` (PASS)** |
+| Mid-soak `POST /v1/ncm/reload` | HTTP 200, `|drift| < 200 MiB` | **HTTP 200** (`1,069 ms`, SHA match, **`−90.0 MiB` drift**) **PASS** | **HTTP 200** (`756 ms`, SHA match, **`+1.0 MiB` drift**) **PASS** |
+| Ranked recovery retention | `selected == "incumbent"`, pass | **`incumbent`, `tests_passed=True` (PASS)** | **`incumbent`, `tests_passed=True` (PASS)** |
+| Deterministic `T=0.0` pre/post-reload checks | `4/4` pre AND `4/4` post | **`3/4` pre → `3/4` post** (`SOAK-RX-03, DA-01, DA-02` PASS both sides; `SOAK-RX-01` failed greedy `T=0` identically on both sides → **100% reload invariance**, gate **FAIL** vs `4/4`) | **`4/4` pre → `4/4` post (PASS)** |
+| Default-sampling workload (separate) | Informational | **`15/16`** (`regex 7/8`, `data 8/8`) | **`16/16`** (`regex 8/8`, `data 8/8`) |
+| `W2-RX-001` regression probe (separate) | Tracked | **`PASS`** (`ast_valid=True, tests_passed=True`) | **`PASS`** (`ast_valid=True, tests_passed=True`) |
+| **`all_soak_gates_passed`** | **12/12 gates** | **`False` (`11/12`; `SOAK-RX-01` greedy `T=0` fail pre & post)** | **`True` (`12/12` GREEN)** |
+
