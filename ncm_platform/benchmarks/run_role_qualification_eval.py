@@ -54,6 +54,7 @@ def build_role_scratch_registry(
     anchor_role: Optional[str] = None,
     anchor_adapter_path: Optional[Path] = None,
     anchor_verifier: str = "python_ast_exec",
+    max_new_tokens: Optional[int] = None,
     seq_len: int = 512,
     max_vram_gb: float = 16.0,
 ) -> Dict[str, Any]:
@@ -70,17 +71,19 @@ def build_role_scratch_registry(
     if revision:
         pool_cfg["revision"] = revision
 
-    experts: Dict[str, Any] = {
-        role: {
-            "enabled": True,
-            "pool": "qual_pool",
-            "adapter_path": str(adapter_path) if adapter_path else None,
-            "verifier": verifier,
-            "default_temperature": default_temperature,
-            "fallback_expert": None,  # Disable fallback so primary role identity is strictly verified
-            "description": f"Qualification candidate specialist: {role}",
-        }
+    role_entry: Dict[str, Any] = {
+        "enabled": True,
+        "pool": "qual_pool",
+        "adapter_path": str(adapter_path) if adapter_path else None,
+        "verifier": verifier,
+        "default_temperature": default_temperature,
+        "fallback_expert": None,  # Disable fallback so primary role identity is strictly verified
+        "description": f"Qualification candidate specialist: {role}",
     }
+    if max_new_tokens is not None:
+        role_entry["max_new_tokens"] = int(max_new_tokens)
+
+    experts: Dict[str, Any] = {role: role_entry}
     if anchor_role and anchor_role != role:
         experts[anchor_role] = {
             "enabled": True,
@@ -100,6 +103,26 @@ def build_role_scratch_registry(
     }
 
 
+def validate_anchor_cases(anchor_role: Optional[str], anchor_cases: Optional[List[Dict[str, Any]]]) -> None:
+    """Fail closed when an anchor role is configured without a non-empty, runnable case set."""
+    if not anchor_role:
+        return
+    if not anchor_cases:
+        raise ValueError(
+            f"Anchor role {anchor_role!r} configured with empty or missing anchor_cases; "
+            "provide a non-empty --anchor-public-jsonl containing runnable cases for that role."
+        )
+    runnable = [
+        c for c in anchor_cases
+        if [str(t).strip() for t in (c.get("public_unit_tests") or c.get("unit_tests") or []) if str(t).strip()]
+    ]
+    if not runnable:
+        raise ValueError(
+            f"Anchor role {anchor_role!r} has {len(anchor_cases)} loaded cases, "
+            "but 0 runnable cases with non-empty public_unit_tests/unit_tests."
+        )
+
+
 def verify_role_reload(
     registry: NCMModelRegistry,
     engine: NCMInferenceEngine,
@@ -109,6 +132,9 @@ def verify_role_reload(
     anchor_cases: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Verify shared-backbone reload identity and pre/post-reload deterministic functional pass."""
+    if anchor_role and anchor_role != role:
+        validate_anchor_cases(anchor_role, anchor_cases)
+
     pool_before = registry.pools["qual_pool"]
     backbone_id_before = id(pool_before.hf_model)
     adapters_before = sorted(getattr(pool_before.hf_model, "peft_config", {}).keys())
@@ -126,8 +152,9 @@ def verify_role_reload(
 
     role_fix, role_pre_ok = _find_passing(role, role_cases)
     anc_fix, anc_pre_ok = (None, True)
-    if anchor_role and anchor_cases:
-        anc_fix, anc_pre_ok = _find_passing(anchor_role, anchor_cases)
+    need_anchor = bool(anchor_role and anchor_role != role)
+    if need_anchor:
+        anc_fix, anc_pre_ok = _find_passing(anchor_role, anchor_cases or [])
 
     t0 = time.perf_counter()
     registry.reload_from_path(registry.registry_path)
@@ -150,8 +177,9 @@ def verify_role_reload(
         post_role_ok = bool(pr.ast_valid and pr.tests_passed and pr.executed_expert == role)
         post_role_expert = pr.executed_expert
 
-    post_anc_ok = True
-    if anchor_role and anc_fix is not None:
+    post_anc_ok = not need_anchor
+    post_anc_expert = None
+    if need_anchor and anc_fix is not None:
         atests = list(anc_fix.get("public_unit_tests") or anc_fix.get("unit_tests") or [])
         pa = engine.generate_candidates(
             anchor_role,
@@ -161,9 +189,16 @@ def verify_role_reload(
             enable_branching=False,
         )
         post_anc_ok = bool(pa.ast_valid and pa.tests_passed and pa.executed_expert == anchor_role)
+        post_anc_expert = pa.executed_expert
 
-    expected_set = {role} | ({anchor_role} if (anchor_role and anchor_role != role) else set())
-    identity_ok = bool(backbone_reused and set(adapters_after) == expected_set and post_role_expert == role)
+    expected_set = {role} | ({anchor_role} if need_anchor else set())
+    anchor_identity_ok = (not need_anchor) or (post_anc_expert == anchor_role)
+    identity_ok = bool(
+        backbone_reused
+        and set(adapters_after) == expected_set
+        and post_role_expert == role
+        and anchor_identity_ok
+    )
     functional_ok = bool(role_pre_ok and post_role_ok and anc_pre_ok and post_anc_ok)
     return {
         "ok": bool(identity_ok and functional_ok),
@@ -175,6 +210,8 @@ def verify_role_reload(
         "mounted_adapters_after": adapters_after,
         "role_fixture_id": role_fix.get("id") if role_fix else None,
         "anchor_fixture_id": anc_fix.get("id") if anc_fix else None,
+        "post_reload_role_expert": post_role_expert,
+        "post_reload_anchor_expert": post_anc_expert,
         "pre_reload_role_passed": role_pre_ok,
         "post_reload_role_passed": post_role_ok,
         "pre_reload_anchor_passed": anc_pre_ok,
@@ -199,6 +236,7 @@ def main() -> int:
     parser.add_argument("--anchor-public-jsonl", type=Path, default=None)
     parser.add_argument("--hidden-frozen", type=Path, required=True)
     parser.add_argument("--num-candidates", type=int, default=4)
+    parser.add_argument("--max-new-tokens", type=int, default=None)
     parser.add_argument("--seeds", type=int, nargs="+", default=[42, 137, 271])
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--verify-reload", action="store_true")
@@ -210,8 +248,13 @@ def main() -> int:
     validate_blind_cases(hid_cases, args.role)
 
     anchor_cases = None
-    if args.anchor_role and args.anchor_public_jsonl:
+    if args.anchor_role and args.anchor_role != args.role:
+        if args.anchor_public_jsonl is None:
+            raise ValueError(
+                f"Anchor role {args.anchor_role!r} requires --anchor-public-jsonl to be provided."
+            )
         anchor_cases = load_cases(args.anchor_public_jsonl, args.anchor_role)
+        validate_anchor_cases(args.anchor_role, anchor_cases)
 
     if args.device.startswith("cuda") and torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
@@ -228,6 +271,7 @@ def main() -> int:
         adapter_path=args.adapter_path,
         anchor_role=args.anchor_role,
         anchor_adapter_path=args.anchor_adapter_path,
+        max_new_tokens=args.max_new_tokens,
     )
     with tempfile.TemporaryDirectory(prefix=f"ncm-role-{args.role}-") as tmpdir:
         reg_path = Path(tmpdir) / "scratch_registry.json"
@@ -300,6 +344,7 @@ def main() -> int:
             "verifier": args.verifier,
             "selection_mode": "public_only_post_selection_hidden_grade",
             "num_candidates": args.num_candidates,
+            "max_new_tokens": args.max_new_tokens,
             "enable_branching": False,
             "seeds": list(args.seeds),
         },

@@ -281,10 +281,48 @@ def evaluate_domain_blind(
             "executed_expert": resp.executed_expert,
             "latency_ms": lat_ms,
             "error": hid_error,
+            "generation_stats": getattr(resp, "generation_stats", None),
             "generated_code": resp.code,
         })
 
     n = len(cases)
+    prompt_toks = [
+        r["generation_stats"]["prompt_tokens"]
+        for r in results
+        if isinstance(r.get("generation_stats"), dict) and "prompt_tokens" in r["generation_stats"]
+    ]
+    out_toks = [
+        r["generation_stats"]["selected_output_tokens"]
+        for r in results
+        if isinstance(r.get("generation_stats"), dict) and "selected_output_tokens" in r["generation_stats"]
+    ]
+    sel_length_cap = sum(
+        1
+        for r in results
+        if isinstance(r.get("generation_stats"), dict) and r["generation_stats"].get("selected_stop_reason") == "length_cap"
+    )
+    sel_eos = sum(
+        1
+        for r in results
+        if isinstance(r.get("generation_stats"), dict) and r["generation_stats"].get("selected_stop_reason") == "eos"
+    )
+    sel_boundary = sum(
+        1
+        for r in results
+        if isinstance(r.get("generation_stats"), dict) and r["generation_stats"].get("selected_stop_reason") == "boundary_stop"
+    )
+    sel_asm_empty = sum(
+        1
+        for r in results
+        if isinstance(r.get("generation_stats"), dict) and r["generation_stats"].get("selected_assembly_empty")
+    )
+    ast_fail_on_cap = sum(
+        1
+        for r in results
+        if (not r["ast_valid"])
+        and isinstance(r.get("generation_stats"), dict)
+        and r["generation_stats"].get("selected_stop_reason") == "length_cap"
+    )
     return {
         "domain": domain,
         "seed": seed,
@@ -297,6 +335,15 @@ def evaluate_domain_blind(
         "greedy_hidden_rate": round(greedy_pass_count / max(1, n), 4),
         "public_selection_pass": public_selection_pass_count,
         "ast_valid": ast_valid_count,
+        "ast_fail_count": n - ast_valid_count,
+        "ast_fail_on_length_cap": ast_fail_on_cap,
+        "prompt_tokens_mean": round(statistics.mean(prompt_toks), 2) if prompt_toks else 0.0,
+        "output_tokens_mean": round(statistics.mean(out_toks), 2) if out_toks else 0.0,
+        "output_tokens_max": max(out_toks) if out_toks else 0,
+        "selected_length_cap_hits": sel_length_cap,
+        "selected_eos_hits": sel_eos,
+        "selected_boundary_stop_hits": sel_boundary,
+        "selected_assembly_empty_count": sel_asm_empty,
         "p50_latency_ms": percentile(latencies, 50.0),
         "p95_latency_ms": percentile(latencies, 95.0),
         "mean_latency_ms": round(statistics.mean(latencies), 2) if latencies else 0.0,
@@ -501,6 +548,18 @@ def _aggregate_multiseed(seed_runs: List[Dict[str, Any]]) -> Dict[str, Any]:
     n_unique = len(case_means)
     case_se = (statistics.stdev(case_means) / math.sqrt(n_unique)) if n_unique > 1 else 0.0
     case_mean = statistics.mean(case_means) if case_means else 0.0
+    all_prompt_toks = [
+        row["generation_stats"]["prompt_tokens"]
+        for sr in seed_runs
+        for row in sr.get("cases", [])
+        if isinstance(row.get("generation_stats"), dict) and "prompt_tokens" in row["generation_stats"]
+    ]
+    all_out_toks = [
+        row["generation_stats"]["selected_output_tokens"]
+        for sr in seed_runs
+        for row in sr.get("cases", [])
+        if isinstance(row.get("generation_stats"), dict) and "selected_output_tokens" in row["generation_stats"]
+    ]
     return {
         "n_seeds": len(seed_runs),
         "n_unique_cases": n_unique,
@@ -514,6 +573,17 @@ def _aggregate_multiseed(seed_runs: List[Dict[str, Any]]) -> Dict[str, Any]:
         "mean_greedy_hidden_rate": round(statistics.mean(greedy_rates), 4) if greedy_rates else 0.0,
         "mean_p50_latency_ms": round(statistics.mean(p50s), 2) if p50s else 0.0,
         "mean_p95_latency_ms": round(statistics.mean(p95s), 2) if p95s else 0.0,
+        "generation_telemetry": {
+            "prompt_tokens_mean": round(statistics.mean(all_prompt_toks), 2) if all_prompt_toks else 0.0,
+            "output_tokens_mean": round(statistics.mean(all_out_toks), 2) if all_out_toks else 0.0,
+            "output_tokens_max": max(all_out_toks) if all_out_toks else 0,
+            "selected_length_cap_hits": sum(int(r.get("selected_length_cap_hits", 0)) for r in seed_runs),
+            "selected_eos_hits": sum(int(r.get("selected_eos_hits", 0)) for r in seed_runs),
+            "selected_boundary_stop_hits": sum(int(r.get("selected_boundary_stop_hits", 0)) for r in seed_runs),
+            "selected_assembly_empty_count": sum(int(r.get("selected_assembly_empty_count", 0)) for r in seed_runs),
+            "ast_fail_count": sum(int(r.get("ast_fail_count", 0)) for r in seed_runs),
+            "ast_fail_on_length_cap": sum(int(r.get("ast_fail_on_length_cap", 0)) for r in seed_runs),
+        },
         "per_seed": seed_runs,
     }
 

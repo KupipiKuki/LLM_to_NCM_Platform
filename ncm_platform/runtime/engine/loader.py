@@ -50,6 +50,7 @@ class ExpertSpec:
     adapter_name: Optional[str] = None
     adapter_path: Optional[Path] = None
     adapter_digest: Optional[str] = None
+    max_new_tokens: Optional[int] = None
 
 
 def compute_file_sha256(path: Path) -> str:
@@ -416,6 +417,7 @@ class NCMModelRegistry:
                     adapter_name=expert_name if adapter_dir is not None else None,
                     adapter_path=adapter_dir,
                     adapter_digest=new_digest,
+                    max_new_tokens=int(meta["max_new_tokens"]) if meta.get("max_new_tokens") is not None else None,
                 )
                 target_experts[expert_name] = spec
 
@@ -672,6 +674,7 @@ class NCMModelRegistry:
                             adapter_name=adapter_name,
                             adapter_path=adapter_dir,
                             adapter_digest=self._adapter_dir_digest(adapter_dir),
+                            max_new_tokens=int(meta["max_new_tokens"]) if meta.get("max_new_tokens") is not None else None,
                         )
                         continue
 
