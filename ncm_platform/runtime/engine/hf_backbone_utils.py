@@ -98,15 +98,22 @@ class _NoMmapSafeOpen:
                     if not r:
                         break
                     got += r
+            if got != nbytes:
+                raise EOFError(
+                    f"Truncated tensor read for {key!r} in {self._path}: expected {nbytes} bytes, got {got}"
+                )
             t = torch.frombuffer(buf, dtype=dtype).reshape(shape)
         if str(self._device) != "cpu":
             t = t.to(self._device)
         return t
 
 
+_STREAMING_LOAD_LOCK = threading.RLock()
+
+
 @contextlib.contextmanager
 def _streaming_safetensors_load_if_needed(quant_mode: str):
-    """Avoid Windows mmap RSS spikes during quantized HF backbone loads."""
+    """Avoid Windows mmap RSS spikes during quantized HF backbone loads (serialized via RLock)."""
     use_streaming = (
         os.name == "nt"
         and quant_mode in ("4bit", "8bit")
@@ -117,21 +124,22 @@ def _streaming_safetensors_load_if_needed(quant_mode: str):
         return
     import transformers.modeling_utils as mu
 
-    orig_safe_open = getattr(mu, "safe_open", None)
-    orig_async = os.environ.get("HF_DEACTIVATE_ASYNC_LOAD")
-    if orig_safe_open is None:
-        yield
-        return
-    os.environ["HF_DEACTIVATE_ASYNC_LOAD"] = "1"
-    mu.safe_open = _NoMmapSafeOpen
-    try:
-        yield
-    finally:
-        mu.safe_open = orig_safe_open
-        if orig_async is None:
-            os.environ.pop("HF_DEACTIVATE_ASYNC_LOAD", None)
-        else:
-            os.environ["HF_DEACTIVATE_ASYNC_LOAD"] = orig_async
+    with _STREAMING_LOAD_LOCK:
+        orig_safe_open = getattr(mu, "safe_open", None)
+        orig_async = os.environ.get("HF_DEACTIVATE_ASYNC_LOAD")
+        if orig_safe_open is None:
+            yield
+            return
+        os.environ["HF_DEACTIVATE_ASYNC_LOAD"] = "1"
+        mu.safe_open = _NoMmapSafeOpen
+        try:
+            yield
+        finally:
+            mu.safe_open = orig_safe_open
+            if orig_async is None:
+                os.environ.pop("HF_DEACTIVATE_ASYNC_LOAD", None)
+            else:
+                os.environ["HF_DEACTIVATE_ASYNC_LOAD"] = orig_async
 
 DEFAULT_LORA_TARGETS: Tuple[str, ...] = (
     "q_proj",

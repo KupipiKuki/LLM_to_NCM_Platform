@@ -27,7 +27,10 @@ from benchmarks.run_qualification_api_soak import (
     assert_promoted_verifier_posture,
     evaluate_soak_gates,
 )
-from runtime.engine.hf_backbone_utils import _NoMmapSafeOpen
+from runtime.engine.hf_backbone_utils import (
+    _NoMmapSafeOpen,
+    _streaming_safetensors_load_if_needed,
+)
 from runtime.engine.loader import LatentPoolSpec, NCMModelRegistry
 from runtime.engine.models import NCMConfig
 
@@ -306,3 +309,50 @@ def test_soak_gates_enforce_turn_counts_valid_telemetry_and_incumbent_retention(
     bad_rec = dict(base_kwargs, recovery_result={**base_kwargs["recovery_result"], "selected_candidate": "new_recovery_candidate"})
     g3 = evaluate_soak_gates(**bad_rec)
     assert g3["recovery_incumbent_retained"] is False and g3["all_soak_gates_passed"] is False
+
+
+def test_soak_nommap_safe_open_rejects_truncated_tensor_read(tmp_path):
+    """Truncated safetensors file must fail closed with EOFError instead of returning zero-filled buffer."""
+    from safetensors.torch import save_file
+
+    sf_path = tmp_path / "trunc.safetensors"
+    save_file({"w": torch.ones(8, 8, dtype=torch.float32)}, str(sf_path))
+    raw = sf_path.read_bytes()
+    # Truncate the last 16 bytes of tensor payload
+    sf_path.write_bytes(raw[:-16])
+
+    with _NoMmapSafeOpen(str(sf_path)) as reader:
+        with pytest.raises(EOFError, match="Truncated tensor read"):
+            reader.get_tensor("w")
+
+
+def test_soak_streaming_loader_serializes_concurrent_safe_open_patch(monkeypatch):
+    """Concurrent calls to _streaming_safetensors_load_if_needed must serialize and restore safe_open cleanly."""
+    import threading
+    import time
+    import transformers.modeling_utils as mu
+
+    monkeypatch.setattr("runtime.engine.hf_backbone_utils.os.name", "nt")
+    monkeypatch.setenv("NCM_DISABLE_SAFETENSORS_MMAP", "1")
+    orig_safe_open = mu.safe_open
+    active_inside = []
+    overlap_detected = False
+
+    def _worker():
+        nonlocal overlap_detected
+        with _streaming_safetensors_load_if_needed("4bit"):
+            assert mu.safe_open is _NoMmapSafeOpen
+            active_inside.append(1)
+            if len(active_inside) > 1:
+                overlap_detected = True
+            time.sleep(0.05)
+            active_inside.pop()
+
+    t1 = threading.Thread(target=_worker)
+    t2 = threading.Thread(target=_worker)
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
+    assert overlap_detected is False
+    assert mu.safe_open is orig_safe_open
