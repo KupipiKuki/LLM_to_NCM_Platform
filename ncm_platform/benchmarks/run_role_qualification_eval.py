@@ -139,9 +139,11 @@ def verify_role_reload(
     backbone_id_before = id(pool_before.hf_model)
     adapters_before = sorted(getattr(pool_before.hf_model, "peft_config", {}).keys())
 
-    def _find_passing(dom: str, cases: List[Dict[str, Any]]):
+    def _find_passing(dom: str, cases: List[Dict[str, Any]], allow_hidden_post_eval: bool = False):
         for c in cases:
             tests = list(c.get("public_unit_tests") or c.get("unit_tests") or [])
+            if not tests and allow_hidden_post_eval:
+                tests = list(c.get("hidden_unit_tests") or [])
             if not tests:
                 continue
             cond = engine.pack_header_condition(dom, str(c["header"]), num_candidates=1)
@@ -150,7 +152,7 @@ def verify_role_reload(
                 return c, True
         return (cases[0] if cases else None), False
 
-    role_fix, role_pre_ok = _find_passing(role, role_cases)
+    role_fix, role_pre_ok = _find_passing(role, role_cases, allow_hidden_post_eval=True)
     anc_fix, anc_pre_ok = (None, True)
     need_anchor = bool(anchor_role and anchor_role != role)
     if need_anchor:
@@ -166,7 +168,7 @@ def verify_role_reload(
     post_role_ok = False
     post_role_expert = None
     if role_fix is not None:
-        rtests = list(role_fix.get("public_unit_tests") or role_fix.get("unit_tests") or [])
+        rtests = list(role_fix.get("public_unit_tests") or role_fix.get("unit_tests") or role_fix.get("hidden_unit_tests") or [])
         pr = engine.generate_candidates(
             role,
             engine.pack_header_condition(role, str(role_fix["header"]), num_candidates=1),
