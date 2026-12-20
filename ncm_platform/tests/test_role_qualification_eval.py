@@ -281,3 +281,16 @@ def test_evaluate_domain_blind_dispatches_non_python_domain_verifier() -> None:
     assert res["cases"][0]["selected_hidden_pass"] is True
     assert res["cases"][1]["selected_hidden_pass"] is False
 
+
+def test_godot_headless_opt_in_fails_closed_when_binary_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from runtime.engine.verifiers import run_domain_verifier
+
+    monkeypatch.setenv("NCM_GODOT_HEADLESS", "1")
+    monkeypatch.setenv("NCM_GODOT_BIN", r"C:\NonExistent\godot_missing.exe")
+    code = "extends Node2D\n\nfunc ok() -> int:\n\treturn 1\n"
+    res = run_domain_verifier("gdscript_static_headless", code)
+    assert res.ast_valid is False
+    assert res.tests_passed is False
+    assert "GodotHeadlessUnavailable" in str(res.error)
+
+

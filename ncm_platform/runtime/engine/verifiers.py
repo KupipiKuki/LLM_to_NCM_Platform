@@ -585,22 +585,31 @@ def verify_gdscript_candidate(
     if delim_err:
         return VerificationResult(ast_valid=False, tests_passed=False, error=delim_err)
 
-    if run_headless_cli and shutil.which("godot"):
+    if run_headless_cli:
+        godot_bin = os.getenv("NCM_GODOT_BIN", "").strip() or shutil.which("godot") or ""
+        if not godot_bin or not os.path.exists(godot_bin):
+            return VerificationResult(
+                ast_valid=False,
+                tests_passed=False,
+                error="GodotHeadlessUnavailable: run_headless_cli=True but no godot binary found (set NCM_GODOT_BIN or PATH)",
+            )
+        prefix = "" if re.match(r"^\s*(?:extends|class_name)\b", stripped) else "extends Node\n\n"
         with tempfile.NamedTemporaryFile("w", suffix=".gd", delete=False, encoding="utf-8") as tf:
-            tf.write("extends Node\n\n" + stripped + "\n")
+            tf.write(prefix + stripped + "\n")
             tmp_path = tf.name
         try:
             proc = subprocess.run(
-                ["godot", "--headless", "--check-only", "--script", tmp_path],
+                [godot_bin, "--headless", "--check-only", "--script", tmp_path],
                 capture_output=True,
                 text=True,
-                timeout=timeout_sec,
+                timeout=max(10.0, float(timeout_sec)),
             )
-            if proc.returncode != 0:
+            combined_out = "\n".join(x for x in (proc.stderr.strip(), proc.stdout.strip()) if x)
+            if proc.returncode != 0 or "SCRIPT ERROR:" in combined_out or "Parse Error:" in combined_out:
                 return VerificationResult(
                     ast_valid=False,
                     tests_passed=False,
-                    error=proc.stderr.strip() or "Godot headless check failed",
+                    error=combined_out[-400:] or f"Godot headless check failed (rc={proc.returncode})",
                 )
         finally:
             if os.path.exists(tmp_path):
@@ -1905,7 +1914,8 @@ def run_domain_verifier(
     if vtype in ("logic_qa", "logic_reasoner", "logic"):
         return verify_logic_qa_candidate(code, unit_tests=unit_tests, timeout_sec=timeout_sec)
     if vtype in ("gdscript_static_headless", "godot_4_7", "gdscript"):
-        return verify_gdscript_candidate(code, run_headless_cli=False)
+        headless_opt_in = os.getenv("NCM_GODOT_HEADLESS", "0").strip() == "1"
+        return verify_gdscript_candidate(code, run_headless_cli=headless_opt_in, timeout_sec=max(10.0, timeout_sec))
     if vtype == "web_ui":
         return verify_web_ui_candidate(code, required_selectors=required_selectors, run_playwright=run_playwright)
     if vtype in ("web_js", "javascript", "js"):
