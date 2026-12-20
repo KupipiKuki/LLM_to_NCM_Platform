@@ -1,7 +1,7 @@
-# Full-Roster 27-Specialist Backbone Qualification — Protocol, Readiness Inventory & Wave 1a/1b Status Matrix
+# Full-Roster 27-Specialist Backbone Qualification — Protocol, Readiness Inventory & Wave 1–2a Status Matrix
 
-- **Authorized By:** Sol (`sol-wave1a-review-and-wave1b-handoff.md` & `gemini-27-specialist-qualification-handoff.md`)
-- **Branch / Evaluation Commits:** `research/us-specialist-backbone` @ Wave 1a `d696fbe96fc2ec0205863dc4ec2a18cf6ccf90fa`, Wave 1b & `algo_competitive` remediation **`a040e2020ae7093eee19e56188b91d6c0c7fcfa7`** (`git_dirty: false` on all runs)
+- **Authorized By:** Sol (`sol-wave1b-review-and-wave2-handoff.md`, `sol-wave1a-review-and-wave1b-handoff.md`, `gemini-27-specialist-qualification-handoff.md`)
+- **Branch / Evaluation Commits:** `research/us-specialist-backbone` @ Wave 1a `d696fbe`, Wave 1b & `algo_competitive` remediation `a040e20`, Wave 2a + `grid`/`scimath` WSL `bwrap` **`f0ccff1ab2dfbec2c527561247bd96ed80393f2d`** (`git_dirty: false` on all runs)
 - **Read-Only Promoted Baseline Roster:** `ncm_platform/config/registry_v32_15b_27experts.json` (raw SHA-256 **`c5c1ab8c06465608f6614145e7a5b12dab0e12fc8f21dfec13fd414b21c72a79`** — verified untouched; `27/27` promoted Qwen adapters present)
 - **Pinned Candidate Backbones:**
   - **US-developed track:** `google/gemma-4-E2B-it` @ `4adf15748de9e1a0097b6274cee9c15836c41c37` (4-bit NF4, `_NoMmapSafeOpen` hardened streaming loader)
@@ -71,6 +71,55 @@
 
 ---
 
+## 1c. WSL Bubblewrap `SciPy`/`SymPy` Provisioning, `scimath` Closure, Scoped `grid` Pilot & Wave 2a (`f0ccff1`, `git_dirty: false`)
+
+- **Isolated WSL Bubblewrap Provisioning (`wsl_bwrap_scimath_preflight.json`, `all_ok: true`):**
+  - Provisioned into `/home/jmc53/.evalplus-venv` (Python `3.12.16`, zero changes to Windows promoted/hold environments): **`numpy==2.5.5`**, **`scipy==1.18.1`**, **`sympy==1.14.0`**, **`mpmath==1.3.0`**.
+  - Verified all 5 OS containment boundaries (`all_boundaries_enforced: true`) and `6/6` positive/negative functional checks directly through `verify_python_candidate(..., NCM_BWRAP_VERIFY=1)`.
+- **Domain-Verifier Post-Selection Hidden Grading (`133edda` / `f0ccff1`, `16/16` focused tests passing):**
+  - Updated `evaluate_domain_blind` to dispatch post-selection hidden grading through `run_domain_verifier(verifier_type, ...)` for non-Python Wave 2+ roles (`sql_sqlite`, `logic_qa`, `structured_data_extract`, etc.).
+- **Fresh Independent GLM 5.3 Flash (`ncm-qaqc`, `zai-glm-5-3-flash`) Blind Suites (20 verified cases each, full SHA-256s):**
+  - `blind_grid_v1.json` (NumPy/SciPy only): `30a2e329cb050a43ff247b3665962e252d5b7f454c3a7e59dbf7eb533df8982a`
+  - `blind_sql_analytics_v1.json` (`sql_sqlite`): `462b9b82038316c246987e7d2b8542243f9b4106cca2c4860afe600cea117a2e`
+  - `blind_logic_reasoner_v1.json` (`logic_qa`): `f777aa01bc112ab74949bed26e08b5e060e1df7577e19a6bd9947680b07b17cd`
+  - `blind_structured_data_extract_v1.json` (`structured_data_extract`): `51c9a500dc5e1d63883a84dc0631c4cf3eba90f40bc24ec9f4e9e938ec0f3497`
+- **Deduplicated Splits (`C:\Users\jmc53\.ncm_backbone_research\datasets\wave2a\wave2a_manifest.json`, `0` blind overlap across all 4 roles):**
+  - `grid`: `310` raw (`150` exact dups, `7` non-Py headers excluded) → `138` train (`59b5558e1eeea5d8fc64079bb8eae890738021857ad15c06e60973e9ef43303f`) / `15` val (`24c922d872abcbc6a54ddfa38c5a5a2fe131856a743ef492a28e2e85ff21a2ae`).
+  - `sql_analytics`: `2,208` raw → `1,200` train (`a75f3f5496b023001d4445d692682a6d7f5c51f368cdd425dd0528c9ba19e9c5`) / `100` val (`53648f3e71e17fffc57d3abfc6b9ad429b90d9538132cfebaf7b0bf4219af422`).
+  - `logic_reasoner`: `4,400` raw → `1,200` train (`a86b81cde6d9b6315691c017bc2270083a315a1b619953cdb829bec360b42524`) / `100` val (`8391e937d59c01724d1fe42274233656c000386419600dcea831042e35eb6d2f`), `0` family overlap.
+  - `structured_data_extract`: `1,050` raw → `970` train (`ec78fb3ae5278ad1ada0a561434434bd39f697f6c3f6a71f62a172d8f2819bcd`) / `80` val (`74be186a9d134e4d0da01d5bf57d75b03b4a14279fdac7f7fa1e8fba29d73e1c`).
+
+| Role (Verifier) | Arm (Adapter SHA-256 prefix) | Pooled (`n=60`) | Case Mean ± SE | Case-Clustered Δ vs Qwen (W/R/T, p) | `p50 / p95` | Reload (`ok`) | Direct Exec | Gate (`≥ −5.0 pp`) |
+|---|---|---:|---:|---|---:|:---:|:---:|:---:|
+| **`scimath`** (`bwrap`) | `qwen_promoted_scimath_bwrap` (`a5988634`) | `35/60` | 58.33% ± 11.05% | — | `7.74s / 17.81s` | `False`* | `60/60` | Control |
+| **`scimath`** (`bwrap`) | **`ministral3_3b_tuned_scimath_bwrap`** (`b66bb934`) | **`34/60`** | **56.67% ± 10.57%** | **−1.67 pp** (`4W/4R/12T`, `p=1.0`) | `10.40s / 22.92s` | **`True`** | **`60/60`** | **PASS (`bwrap` CLOSED)** |
+| **`grid`** (`bwrap` NumPy/SciPy) | `qwen_promoted_grid` (`8b63f664`) | `33/60` | 55.00% ± 11.41% | — | `2.76s / 16.60s` | `False`* | `60/60` | Control |
+| **`grid`** (`bwrap` NumPy/SciPy) | `gemma4_e2b_tuned_grid` (`1ebbb666`) | `32/60` | 53.33% ± 11.19% | **−1.67 pp** (`1W/2R/17T`, `p=1.0`) | `3.85s / 10.96s` | `False`* | `60/60` | **QUALITY PASS** (`bwrap` anchor caveat) |
+| **`grid`** (`bwrap` NumPy/SciPy) | **`ministral3_3b_tuned_grid`** (`490ff89a`) | **`30/60`** | **50.00% ± 11.47%** | **−5.00 pp** (`1W/2R/17T`, `p=1.0`) | `2.19s / 7.81s` | **`True`** | **`60/60`** | **PASS (Scoped Pilot)** |
+| **`sql_analytics`** (`sql_sqlite`) | `qwen_promoted_sql_analytics` (`da6d8d61`) | `0/60`† | 0.00% ± 0.00% | — | `0.28s / 0.42s` | `False` | `60/60` | Control (2-tok EOS) |
+| **`sql_analytics`** (`sql_sqlite`) | **`gemma4_e2b_tuned_sql_analytics`** (`33418f44`) | **`57/60`** | **95.00% ± 5.00%** | **+95.00 pp** (`19W/0R/1T`, `p=0.0`) | `3.28s / 6.06s` | **`True`** | **`60/60`** | **PASS** |
+| **`sql_analytics`** (`sql_sqlite`) | **`ministral3_3b_tuned_sql_analytics`** (`30813c82`) | **`42/60`** | **70.00% ± 10.51%** | **+70.00 pp** (`14W/0R/6T`, `p=0.0001`) | `2.03s / 5.85s` | **`True`** | **`60/60`** | **PASS** |
+| **`logic_reasoner`** (`logic_qa`) | `qwen_promoted_logic_reasoner` (`2740d0cd`) | `42/60` | 70.00% ± 10.51% | — | `2.38s / 3.49s` | `True` | `60/60` | Control |
+| **`logic_reasoner`** (`logic_qa`) | **`gemma4_e2b_tuned_logic_reasoner`** (`65ced889`) | **`42/60`** | **70.00% ± 10.51%** | **0.00 pp** (`1W/1R/18T`, `p=1.0`) | `3.45s / 6.20s` | **`True`** | **`60/60`** | **PASS** |
+| **`logic_reasoner`** (`logic_qa`) | **`ministral3_3b_tuned_logic_reasoner`** (`3d7fe761`) | **`39/60`** | **65.00% ± 10.94%** | **−5.00 pp** (`1W/2R/17T`, `p=1.0`) | `2.01s / 2.55s` | **`True`** | **`60/60`** | **PASS** |
+| **`structured_data_extract`** | `qwen_promoted_structured_data_extract` (`7ae1593e`) | `13/60` | 21.67% ± 9.14% | — | `7.12s / 13.68s` | `True` | `60/60` | Control |
+| **`structured_data_extract`** | **`gemma4_e2b_tuned_structured_data_extract`** (`43d7c3b1`) | **`12/60`** | **20.00% ± 9.18%** | **−1.67 pp** (`2W/3R/15T`, `p=1.0`) | `11.55s / 32.11s` | **`True`** | **`60/60`** | **PASS** |
+| **`structured_data_extract`** | `ministral3_3b_tuned_structured_data_extract` (`b7e293f1`) | `2/60` | 3.33% ± 3.33% | **−18.33 pp** (`1W/5R/14T`, `p=0.0938`) | `8.29s / 18.96s` | `True` | `60/60` | **REMEDIATION** |
+
+- `*` On `bwrap` runs (`qwen_promoted_scimath_bwrap`, `qwen_promoted_grid`, `gemma4_e2b_tuned_grid`), `identity_ok=True` and `pre/post_reload_role_passed=True` on the target role (`W1B-SCI-013` / `W1G-GRID-026`); `functional_ok` was `False` solely because `pre/post_reload_anchor_passed=False` on `W1-CORE-*` under `bwrap`.
+- `†` On `sql_analytics`, promoted Qwen emitted an immediate 2-token EOS (`selected_assembly_empty_count=60`) on `-- SQLite Schema: ... -- Task: ...\n`; both Gemma (`95.0%`) and Ministral (`70.0%`) achieved strong absolute SQLite execution accuracy with `reload_ok=True`.
+- **Full 64-char Adapter SHA-256s (Wave 2a + Grid):**
+  - `gemma4_e2b/grid`: `1ebbb666da27bb191b3d4356c4941573fc931f471b1f34f05dd26d73481b7771`
+  - `ministral3_3b/grid`: `490ff89ad1a2ef508fd1450568fa042e5225b3e53549a5ee2da28e13f0fd094f`
+  - `gemma4_e2b/sql_analytics`: `33418f44db4ae7f626fa4bd1d5233a383c1d21cbf13c7e84a985e52089eb88ad`
+  - `ministral3_3b/sql_analytics`: `30813c827369dcd78a8a2d6f305587a98c620a55dc0c28613b40aafd204c1dd7`
+  - `gemma4_e2b/logic_reasoner`: `65ced88943b4200243377433aa2e5471028547e342aa9a5b3b7a8d8294eb8153`
+  - `ministral3_3b/logic_reasoner`: `3d7fe76159aa4e004ce9b664be84954674e00ca79c4a5daf94ff37eefd0db0a8`
+  - `gemma4_e2b/structured_data_extract`: `43d7c3b168cc7aba5ea9c8033b7fc8bb1bcfafe84343aacc405b744273b5293a`
+  - `ministral3_3b/structured_data_extract`: `b7e293f127eacd0eb940b8c5551ac1bd51994a39e9d2691e9e7b53da0b0c4019`
+
+---
+
 ## 2. Corpus & Toolchain Readiness Inventory (Waves 1–4)
 
 | Wave | Ready Roles | Blocked / Partial Roles & Exact Blocker |
@@ -94,21 +143,21 @@
 | Wave 1 | `core` | Gemma 4 E2B | `17/60` (28.3%) | `15/60` (25.0%) | `−3.33 pp` | `python_ast_exec` | `de039551` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1a-review-and-wave1b-handoff.md`) |
 | Wave 1 | `core` | Ministral 3 3B | `17/60` (28.3%) | `20/60` (33.3%) | `+5.00 pp` | `python_ast_exec` | `1b172f00` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1a-review-and-wave1b-handoff.md`) |
 | Wave 1 | `algo_competitive` | Gemma 4 E2B | `48/60` (80.0%) | `42/60` (70.0%) | `−10.00 pp` | `python_ast_exec` (`max_new=256`) | `a2895753` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave1b/gemma4_e2b_tuned_algo_v2.json`; +30 pp vs v1, AST fails `11→1`, 5 pp short) |
-| Wave 1 | `algo_competitive` | Ministral 3 3B | `48/60` (80.0%) | `49/60` (81.7%) | `+1.67 pp` | `python_ast_exec` (`max_new=256`) | `815c9569` | Direct `60/60` (`reload=T`) | **WAVE 1B PASS** (`results_full/wave1b/ministral3_3b_tuned_algo_v2.json`) |
-| Wave 1 | `scimath` | Gemma 4 E2B | `35/60` (58.3%) | `27/60` (45.0%) | `−13.33 pp` | `python_ast_exec` (`bwrap` missing `scipy`/`sympy`) | `41a6252b` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave1b/gemma4_e2b_tuned_scimath.json`; 0 AST/cap fails) |
-| Wave 1 | `scimath` | Ministral 3 3B | `35/60` (58.3%) | `34/60` (56.7%) | `−1.67 pp` | `python_ast_exec` (`bwrap` missing `scipy`/`sympy`) | `b66bb934` | Direct `60/60` (`reload=T`) | **WAVE 1B PASS** (`results_full/wave1b/ministral3_3b_tuned_scimath.json`; WSL `scipy`/`sympy` open for soak) |
-| Wave 1 | `grid` | Gemma 4 E2B | Pending | Pending | — | `python_ast_exec` (NumPy/SciPy pilot) | — | Fallback `core` | **PENDING (Scoped Pilot)** — NumPy/SciPy pilot authorized; `pandapower`/`pypsa` open |
-| Wave 1 | `grid` | Ministral 3 3B | Pending | Pending | — | `python_ast_exec` (NumPy/SciPy pilot) | — | Fallback `core` | **PENDING (Scoped Pilot)** — NumPy/SciPy pilot authorized; `pandapower`/`pypsa` open |
-| Wave 1 | `math_pot` | Gemma 4 E2B | `12/60` (20.0%) | `27/60` (45.0%) | `+25.00 pp` | `python_ast_exec` | `cd235e3b` | Direct `60/60` (`reload=T`) | **WAVE 1B PASS** (`results_full/wave1b/gemma4_e2b_tuned_math_pot.json`, `p=0.043`) |
-| Wave 1 | `math_pot` | Ministral 3 3B | `12/60` (20.0%) | `20/60` (33.3%) | `+13.33 pp` | `python_ast_exec` | `a6a49986` | Direct `60/60` (`reload=T`) | **WAVE 1B PASS** (`results_full/wave1b/ministral3_3b_tuned_math_pot.json`) |
-| Wave 2 | `logic_reasoner` | Gemma 4 E2B | Pending | Pending | — | `logic_qa` (OK) | — | None | **PENDING (Ready)** — `pool_a_logic_reasoner_v24.jsonl` (4,400) |
-| Wave 2 | `logic_reasoner` | Ministral 3 3B | Pending | Pending | — | `logic_qa` (OK) | — | None | **PENDING (Ready)** — `pool_a_logic_reasoner_v24.jsonl` (4,400) |
-| Wave 2 | `stem_mcq_cot` | Gemma 4 E2B | Pending | Pending | — | `logic_qa` (OK) | — | Fallback `logic_reasoner` | **PENDING (Ready)** — `pool_a_stem_mcq_cot.jsonl` (2,500) |
-| Wave 2 | `stem_mcq_cot` | Ministral 3 3B | Pending | Pending | — | `logic_qa` (OK) | — | Fallback `logic_reasoner` | **PENDING (Ready)** — `pool_a_stem_mcq_cot.jsonl` (2,500) |
-| Wave 2 | `sql_analytics` | Gemma 4 E2B | Pending | Pending | — | `sql_sqlite` (OK) | — | None | **PENDING (Ready)** — `pool_a_sql_analytics.jsonl` (2,208) |
-| Wave 2 | `sql_analytics` | Ministral 3 3B | Pending | Pending | — | `sql_sqlite` (OK) | — | None | **PENDING (Ready)** — `pool_a_sql_analytics.jsonl` (2,208) |
-| Wave 2 | `structured_data_extract` | Gemma 4 E2B | Pending | Pending | — | `structured_data_extract` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_structured_data_extract.jsonl` (1,050) |
-| Wave 2 | `structured_data_extract` | Ministral 3 3B | Pending | Pending | — | `structured_data_extract` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_structured_data_extract.jsonl` (1,050) |
+| Wave 1 | `algo_competitive` | Ministral 3 3B | `48/60` (80.0%) | `49/60` (81.7%) | `+1.67 pp` | `python_ast_exec` (`max_new=256`) | `815c9569` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1b-review-and-wave2-handoff.md`) |
+| Wave 1 | `scimath` | Gemma 4 E2B | `35/60` (58.3%) | `27/60` (45.0%) | `−13.33 pp` | `python_ast_exec` (`bwrap` ready) | `41a6252b` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave1b/gemma4_e2b_tuned_scimath.json`; 0 AST/cap fails) |
+| Wave 1 | `scimath` | Ministral 3 3B | `35/60` (58.3%) | `34/60` (56.7%) | `−1.67 pp` | `python_ast_exec` (**`bwrap` PASS**) | `b66bb934` | Direct `60/60` (`reload=T`) | **WAVE 1B + `bwrap` PASS** (`results_full/wave2/ministral3_3b_tuned_scimath_bwrap.json`) |
+| Wave 1 | `grid` | Gemma 4 E2B | `33/60` (55.0%) | `32/60` (53.3%) | `−1.67 pp` | `python_ast_exec` (`bwrap` NumPy/SciPy) | `1ebbb666` | Direct `60/60` (`role=T`, `anc=F`) | **SCOPED QUALITY PASS** (`bwrap` anchor reload caveat; `pandapower`/`pypsa` open) |
+| Wave 1 | `grid` | Ministral 3 3B | `33/60` (55.0%) | `30/60` (50.0%) | `−5.00 pp` | `python_ast_exec` (`bwrap` NumPy/SciPy) | `490ff89a` | Direct `60/60` (`reload=T`) | **SCOPED PILOT PASS** (`results_full/wave2/ministral3_3b_tuned_grid.json`; `pandapower`/`pypsa` open) |
+| Wave 1 | `math_pot` | Gemma 4 E2B | `12/60` (20.0%) | `27/60` (45.0%) | `+25.00 pp` | `python_ast_exec` | `cd235e3b` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1b-review-and-wave2-handoff.md`, `p=0.043`) |
+| Wave 1 | `math_pot` | Ministral 3 3B | `12/60` (20.0%) | `20/60` (33.3%) | `+13.33 pp` | `python_ast_exec` | `a6a49986` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1b-review-and-wave2-handoff.md`) |
+| Wave 2 | `logic_reasoner` | Gemma 4 E2B | `42/60` (70.0%) | `42/60` (70.0%) | `0.00 pp` | `logic_qa` | `65ced889` | Direct `60/60` (`reload=T`) | **WAVE 2A PASS** (`results_full/wave2/gemma4_e2b_tuned_logic_reasoner.json`) |
+| Wave 2 | `logic_reasoner` | Ministral 3 3B | `42/60` (70.0%) | `39/60` (65.0%) | `−5.00 pp` | `logic_qa` | `3d7fe761` | Direct `60/60` (`reload=T`) | **WAVE 2A PASS** (`results_full/wave2/ministral3_3b_tuned_logic_reasoner.json`) |
+| Wave 2 | `stem_mcq_cot` | Gemma 4 E2B | Pending | Pending | — | `logic_qa` (OK) | — | Fallback `logic_reasoner` | **PENDING (Wave 2b Ready)** — `pool_a_stem_mcq_cot.jsonl` (2,500) |
+| Wave 2 | `stem_mcq_cot` | Ministral 3 3B | Pending | Pending | — | `logic_qa` (OK) | — | Fallback `logic_reasoner` | **PENDING (Wave 2b Ready)** — `pool_a_stem_mcq_cot.jsonl` (2,500) |
+| Wave 2 | `sql_analytics` | Gemma 4 E2B | `0/60` (0.0%†) | `57/60` (95.0%) | `+95.00 pp` | `sql_sqlite` | `33418f44` | Direct `60/60` (`reload=T`) | **WAVE 2A PASS** (`results_full/wave2/gemma4_e2b_tuned_sql_analytics.json`; Qwen 2-tok EOS) |
+| Wave 2 | `sql_analytics` | Ministral 3 3B | `0/60` (0.0%†) | `42/60` (70.0%) | `+70.00 pp` | `sql_sqlite` | `30813c82` | Direct `60/60` (`reload=T`) | **WAVE 2A PASS** (`results_full/wave2/ministral3_3b_tuned_sql_analytics.json`; Qwen 2-tok EOS) |
+| Wave 2 | `structured_data_extract` | Gemma 4 E2B | `13/60` (21.7%) | `12/60` (20.0%) | `−1.67 pp` | `structured_data_extract` | `43d7c3b1` | Direct `60/60` (`reload=T`) | **WAVE 2A PASS** (`results_full/wave2/gemma4_e2b_tuned_structured_data_extract.json`) |
+| Wave 2 | `structured_data_extract` | Ministral 3 3B | `13/60` (21.7%) | `2/60` (3.3%) | `−18.33 pp` | `structured_data_extract` | `b7e293f1` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave2/ministral3_3b_tuned_structured_data_extract.json`) |
 | Wave 2 | `bugfix_diff_patch` | Gemma 4 E2B | Pending | Pending | — | `bugfix_diff_patch` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_bugfix_diff_patch.jsonl` (1,050) |
 | Wave 2 | `bugfix_diff_patch` | Ministral 3 3B | Pending | Pending | — | `bugfix_diff_patch` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_bugfix_diff_patch.jsonl` (1,050) |
 | Wave 2 | `api_schema_contracts` | Gemma 4 E2B | Pending | Pending | — | `api_schema_contracts` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_api_schema_contracts.jsonl` (1,050) |
