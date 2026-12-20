@@ -1,7 +1,7 @@
-# Full-Roster 27-Specialist Backbone Qualification — Protocol, Readiness Inventory & Wave 1a Status Matrix
+# Full-Roster 27-Specialist Backbone Qualification — Protocol, Readiness Inventory & Wave 1a/1b Status Matrix
 
-- **Authorized By:** Sol (`Gemini handoff for full-roster Gemma and Ministral qualification`)
-- **Branch / Evaluation Commit:** `research/us-specialist-backbone` @ **`d696fbe96fc2ec0205863dc4ec2a18cf6ccf90fa`** (`git_dirty: false`)
+- **Authorized By:** Sol (`sol-wave1a-review-and-wave1b-handoff.md` & `gemini-27-specialist-qualification-handoff.md`)
+- **Branch / Evaluation Commits:** `research/us-specialist-backbone` @ Wave 1a `d696fbe96fc2ec0205863dc4ec2a18cf6ccf90fa`, Wave 1b & `algo_competitive` remediation **`a040e2020ae7093eee19e56188b91d6c0c7fcfa7`** (`git_dirty: false` on all runs)
 - **Read-Only Promoted Baseline Roster:** `ncm_platform/config/registry_v32_15b_27experts.json` (raw SHA-256 **`c5c1ab8c06465608f6614145e7a5b12dab0e12fc8f21dfec13fd414b21c72a79`** — verified untouched; `27/27` promoted Qwen adapters present)
 - **Pinned Candidate Backbones:**
   - **US-developed track:** `google/gemma-4-E2B-it` @ `4adf15748de9e1a0097b6274cee9c15836c41c37` (4-bit NF4, `_NoMmapSafeOpen` hardened streaming loader)
@@ -34,8 +34,40 @@
 | **`algo_competitive`** | `ministral3_3b_tuned_algo` | `35/60` | 58.33% ± 9.93% | **−15.00 pp** (`1W/5R/14T`, `p=0.0625`) | `14.33s / 20.43s` | `True` | `60/60` | **FAIL (Remediation)** |
 
 - **Wave 1a Failure Diagnosis:**
-  - `core`: Both tuned candidates clear the `−5.0 pp` margin (`gemma −3.33 pp`, `ministral +5.00 pp`) and pass `reload_ok=True` with `60/60` direct execution. Primary failure mode across all three models (`24–27/60` trials) was `NAME_OR_IMPORT_ERR` on headers omitting stdlib imports in clean namespace.
-  - `algo_competitive`: Tuning gave huge lifts over stock (`+38.33 pp` Gemma, `+15.00 pp` Ministral), and both passed two-adapter shared-backbone reload paired with `core` (`reload_ok=True`), but both missed Qwen (`73.33%`) on the 600-row/1-epoch pilot budget (`11/60` `SYNTAX_AST_FAIL` truncation on Gemma; `10/60` logic + `7/60` import errors on Ministral). Both require scaling to the full `4,500`-row `pool_a_algo_competitive.jsonl` + `400`-row `v26_algo_v26_polish.jsonl` corpus and fresh holdout re-evaluation.
+  - `core`: Both tuned candidates clear the `−5.0 pp` margin (`gemma −3.33 pp`, `ministral +5.00 pp`) and pass `reload_ok=True` with `60/60` direct execution. **Accepted by Sol** (`sol-wave1a-review-and-wave1b-handoff.md`).
+  - `algo_competitive`: Tuning gave huge lifts over stock (`+38.33 pp` Gemma, `+15.00 pp` Ministral), and both passed two-adapter shared-backbone reload paired with `core` (`reload_ok=True`), but both missed Qwen (`73.33%`) on the 600-row/1-epoch pilot budget (`11/60` `SYNTAX_AST_FAIL` truncation on Gemma; `10/60` logic + `7/60` import errors on Ministral). Advanced to full-corpus remediation below.
+
+---
+
+## 1b. Wave 1b (`scimath`, `math_pot`) & `algo_competitive` Remediation (`a040e20`, `git_dirty: false`)
+
+- **Instrumentation & Truncation Root-Cause Proof (`gemma4_e2b_algo_trunc_diag.json`, seed 42, `blind_algo_competitive_v1.json`):**
+  - Added fail-closed `validate_anchor_cases` guard, explicit bounded `ExpertSpec.max_new_tokens`, and per-candidate token/stop-reason telemetry (`a040e20`, `15/15` focused tests passing).
+  - Instrumented Gemma `algo_competitive` Wave 1a adapter (`d0290dc1`) on `blind_algo_competitive_v1.json`: `10/20` selected outputs hit the `160`-token `length_cap` (`output_tokens_max=160`, `selected_eos_hits=10`, `selected_boundary_stop_hits=0`, `selected_assembly_empty_count=0`), and **`5/5` (`100%`) of Gemma's `SYNTAX_AST_FAIL` errors occurred directly on `length_cap` hits** (`ast_fail_on_length_cap=5`).
+  - Applied an explicit bounded **`--max-new-tokens 256`** uniformly across all three matched `algo_competitive` arms (`qwen_promoted`, `gemma4_e2b`, `ministral3_3b`).
+- **Verifier Process Dependency Check (`numpy`, `scipy`, `sympy`):**
+  - Windows verifier subprocess (`NCM_BWRAP_VERIFY=0`): `numpy`, `scipy`, `sympy` **ALL PASS**.
+  - WSL Bubblewrap verifier (`NCM_BWRAP_VERIFY=1`): `numpy` **PASS**, **`scipy` and `sympy` FAIL (`ModuleNotFoundError`)** — must provision `scipy` and `sympy` into the WSL Bubblewrap Python environment before any `bwrap` soak covering `scimath`.
+- **Deduplicated Splits (`C:\Users\jmc53\.ncm_backbone_research\datasets\wave1b\wave1b_manifest.json`, `0` train/val family overlap):**
+  - `algo_competitive`: `pool_a_algo_competitive.jsonl` (`4,500`) + `v26_algo_v26_polish.jsonl` (`400`) = `4,900` raw → `2,993` admissible families (`0` blind overlap with `v1` & `v2`) → **`3,241` train / `120` val** (train SHA-256 `d6cd4b1e...`, val SHA-256 `0db5eb0e...`).
+  - `scimath`: `pool_a_scimath_v23.jsonl` (`828` raw, `2` blind overlaps excluded) → `710` admissible families → **`680` train / `80` val** (train SHA-256 `6fcec504...`, val SHA-256 `b5ddde22...`).
+  - `math_pot`: `pool_a_math_pot.jsonl` (`3,500` raw, `0` blind overlaps) → **`3,380` train / `120` val** (train SHA-256 `7a3aa197...`, val SHA-256 `5c576e5f...`).
+- **Fresh Independent GLM 5.3 Flash (`ncm-qaqc`, `zai-glm-5-3-flash`) Blind Suites (20 verified cases each, `1` public + `3` hidden asserts):**
+  - `blind_algo_competitive_v2.json`: SHA-256 `77d477db0521ee6eb4f73b6107519fde00e2a9bb924d2ae45d392e9c129e0f75`
+  - `blind_scimath_v1.json`: SHA-256 `cecfd5f4b3eb80a70268d174bf00166bda5d696080913559a14d0cae49298dc1`
+  - `blind_math_pot_v1.json`: SHA-256 `87e4c8d30d17426cce9c26be72720e71562788f807509919e0fe02aaca965a45`
+
+| Role | Arm | Pooled (`n=60`) | Case Mean ± SE | Case-Clustered Δ vs Qwen (W/R/T, Sign-Flip p) | `p50 / p95` | `len_cap / ast_fail` | Reload (`ok`) | Direct Exec | Gate (`≥ −5.0 pp`) |
+|---|---|---:|---:|---|---:|---:|:---:|:---:|:---:|
+| **`algo_competitive`** (`max_new=256`) | `qwen_promoted_algo_v2` (Control) | `48/60` | 80.00% ± 8.16% | — | `22.26s / 47.67s` | `0 / 0` | `True` | `60/60` | Control |
+| **`algo_competitive`** (`max_new=256`) | `gemma4_e2b_tuned_algo_v2` (`a2895753`) | `42/60` | 70.00% ± 8.69% | **−10.00 pp** (`3W/7R/10T`, `p=0.4863`) | `38.22s / 94.03s` | `1 / 1` | `True` | `60/60` | **REMEDIATION** |
+| **`algo_competitive`** (`max_new=256`) | **`ministral3_3b_tuned_algo_v2`** (`815c9569`) | **`49/60`** | **81.67% ± 7.83%** | **+1.67 pp** (`5W/5R/10T`, `p=1.0`) | `17.87s / 34.64s` | `0 / 0` | **`True`** | **`60/60`** | **PASS** |
+| **`scimath`** (`max_new=160`) | `qwen_promoted_scimath` (Control) | `35/60` | 58.33% ± 11.05% | — | `11.96s / 28.18s` | `0 / 0` | `True` | `60/60` | Control |
+| **`scimath`** (`max_new=160`) | `gemma4_e2b_tuned_scimath` (`41a6252b`) | `27/60` | 45.00% ± 10.62% | **−13.33 pp** (`3W/5R/12T`, `p=0.3047`) | `24.61s / 43.29s` | `0 / 0` | `True` | `60/60` | **REMEDIATION** |
+| **`scimath`** (`max_new=160`) | **`ministral3_3b_tuned_scimath`** (`b66bb934`) | **`34/60`** | **56.67% ± 10.57%** | **−1.67 pp** (`4W/4R/12T`, `p=1.0`) | `7.60s / 13.81s` | `0 / 0` | **`True`** | **`60/60`** | **PASS** |
+| **`math_pot`** (`max_new=160`) | `qwen_promoted_math_pot` (Control) | `12/60` | 20.00% ± 7.41% | — | `23.92s / 24.35s` | `28 / 1` | `True` | `60/60` | Control |
+| **`math_pot`** (`max_new=160`) | **`gemma4_e2b_tuned_math_pot`** (`cd235e3b`) | **`27/60`** | **45.00% ± 10.89%** | **+25.00 pp** (`8W/2R/10T`, `p=0.043`) | `37.16s / 37.42s` | `25 / 5` | **`True`** | **`60/60`** | **PASS** |
+| **`math_pot`** (`max_new=160`) | **`ministral3_3b_tuned_math_pot`** (`a6a49986`) | **`20/60`** | **33.33% ± 9.67%** | **+13.33 pp** (`8W/4R/8T`, `p=0.3926`) | `22.15s / 26.18s` | `20 / 3` | **`True`** | **`60/60`** | **PASS** |
 
 ---
 
@@ -59,16 +91,16 @@
 | Anchor | `regex_parsing` | Ministral 3 3B | `3/60` (5.0%) | `20/60` (33.3%) | `+28.33 pp` | `regex_parsing` (`bwrap`) | `79973846` | Direct `60/60` (`reload=T`) | **QUALIFIED** (`sol-backbone-soak-remediation-review.md`) |
 | Anchor | `data` | Gemma 4 E2B | `25/60` (41.7%) | `43/60` (71.7%) | `+30.00 pp` | `python_ast_exec` (`bwrap`) | `9e7e9167` | Direct `60/60` (`reload=T`) | **QUALIFIED** (`sol-gemma-backbone-qualification-signoff.md`) |
 | Anchor | `data` | Ministral 3 3B | `25/60` (41.7%) | `38/60` (63.3%) | `+21.67 pp` | `python_ast_exec` (`bwrap`) | `96dffefa` | Direct `60/60` (`reload=T`) | **QUALIFIED** (`sol-backbone-soak-remediation-review.md`) |
-| Wave 1 | `core` | Gemma 4 E2B | `17/60` (28.3%) | `15/60` (25.0%) | `−3.33 pp` | `python_ast_exec` | `de039551` | Direct `60/60` (`reload=T`) | **WAVE 1A PASS** (`results_full/wave1a/gemma4_e2b_tuned_core.json`) |
-| Wave 1 | `core` | Ministral 3 3B | `17/60` (28.3%) | `20/60` (33.3%) | `+5.00 pp` | `python_ast_exec` | `1b172f00` | Direct `60/60` (`reload=T`) | **WAVE 1A PASS** (`results_full/wave1a/ministral3_3b_tuned_core.json`) |
-| Wave 1 | `algo_competitive` | Gemma 4 E2B | `44/60` (73.3%) | `24/60` (40.0%) | `−33.33 pp` | `python_ast_exec` | `d0290dc1` | Direct `60/60` (`reload=T`) | **REMEDIATION** — misses `−5 pp` on 600-row/1-ep pilot; scale corpus + check truncation |
-| Wave 1 | `algo_competitive` | Ministral 3 3B | `44/60` (73.3%) | `35/60` (58.3%) | `−15.00 pp` | `python_ast_exec` | `fc81a6d9` | Direct `60/60` (`reload=T`) | **REMEDIATION** — misses `−5 pp` on 600-row/1-ep pilot; scale to full 4,500+400 rows |
-| Wave 1 | `scimath` | Gemma 4 E2B | Pending | Pending | — | `python_ast_exec` (OK) | — | Fallback `core` | **PENDING (Ready)** — `pool_a_scimath_v23.jsonl` (828) |
-| Wave 1 | `scimath` | Ministral 3 3B | Pending | Pending | — | `python_ast_exec` (OK) | — | Fallback `core` | **PENDING (Ready)** — `pool_a_scimath_v23.jsonl` (828) |
-| Wave 1 | `grid` | Gemma 4 E2B | Pending | Pending | — | `python_ast_exec` (Partial) | — | Fallback `core` | **PENDING (Dep check)** — `pandapower`/`pypsa` missing; NumPy/SciPy OK |
-| Wave 1 | `grid` | Ministral 3 3B | Pending | Pending | — | `python_ast_exec` (Partial) | — | Fallback `core` | **PENDING (Dep check)** — `pandapower`/`pypsa` missing; NumPy/SciPy OK |
-| Wave 1 | `math_pot` | Gemma 4 E2B | Pending | Pending | — | `python_ast_exec` (OK) | — | Fallback `logic_reasoner` | **PENDING (Ready)** — `pool_a_math_pot.jsonl` (3,500) |
-| Wave 1 | `math_pot` | Ministral 3 3B | Pending | Pending | — | `python_ast_exec` (OK) | — | Fallback `logic_reasoner` | **PENDING (Ready)** — `pool_a_math_pot.jsonl` (3,500) |
+| Wave 1 | `core` | Gemma 4 E2B | `17/60` (28.3%) | `15/60` (25.0%) | `−3.33 pp` | `python_ast_exec` | `de039551` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1a-review-and-wave1b-handoff.md`) |
+| Wave 1 | `core` | Ministral 3 3B | `17/60` (28.3%) | `20/60` (33.3%) | `+5.00 pp` | `python_ast_exec` | `1b172f00` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1a-review-and-wave1b-handoff.md`) |
+| Wave 1 | `algo_competitive` | Gemma 4 E2B | `48/60` (80.0%) | `42/60` (70.0%) | `−10.00 pp` | `python_ast_exec` (`max_new=256`) | `a2895753` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave1b/gemma4_e2b_tuned_algo_v2.json`; +30 pp vs v1, AST fails `11→1`, 5 pp short) |
+| Wave 1 | `algo_competitive` | Ministral 3 3B | `48/60` (80.0%) | `49/60` (81.7%) | `+1.67 pp` | `python_ast_exec` (`max_new=256`) | `815c9569` | Direct `60/60` (`reload=T`) | **WAVE 1B PASS** (`results_full/wave1b/ministral3_3b_tuned_algo_v2.json`) |
+| Wave 1 | `scimath` | Gemma 4 E2B | `35/60` (58.3%) | `27/60` (45.0%) | `−13.33 pp` | `python_ast_exec` (`bwrap` missing `scipy`/`sympy`) | `41a6252b` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave1b/gemma4_e2b_tuned_scimath.json`; 0 AST/cap fails) |
+| Wave 1 | `scimath` | Ministral 3 3B | `35/60` (58.3%) | `34/60` (56.7%) | `−1.67 pp` | `python_ast_exec` (`bwrap` missing `scipy`/`sympy`) | `b66bb934` | Direct `60/60` (`reload=T`) | **WAVE 1B PASS** (`results_full/wave1b/ministral3_3b_tuned_scimath.json`; WSL `scipy`/`sympy` open for soak) |
+| Wave 1 | `grid` | Gemma 4 E2B | Pending | Pending | — | `python_ast_exec` (NumPy/SciPy pilot) | — | Fallback `core` | **PENDING (Scoped Pilot)** — NumPy/SciPy pilot authorized; `pandapower`/`pypsa` open |
+| Wave 1 | `grid` | Ministral 3 3B | Pending | Pending | — | `python_ast_exec` (NumPy/SciPy pilot) | — | Fallback `core` | **PENDING (Scoped Pilot)** — NumPy/SciPy pilot authorized; `pandapower`/`pypsa` open |
+| Wave 1 | `math_pot` | Gemma 4 E2B | `12/60` (20.0%) | `27/60` (45.0%) | `+25.00 pp` | `python_ast_exec` | `cd235e3b` | Direct `60/60` (`reload=T`) | **WAVE 1B PASS** (`results_full/wave1b/gemma4_e2b_tuned_math_pot.json`, `p=0.043`) |
+| Wave 1 | `math_pot` | Ministral 3 3B | `12/60` (20.0%) | `20/60` (33.3%) | `+13.33 pp` | `python_ast_exec` | `a6a49986` | Direct `60/60` (`reload=T`) | **WAVE 1B PASS** (`results_full/wave1b/ministral3_3b_tuned_math_pot.json`) |
 | Wave 2 | `logic_reasoner` | Gemma 4 E2B | Pending | Pending | — | `logic_qa` (OK) | — | None | **PENDING (Ready)** — `pool_a_logic_reasoner_v24.jsonl` (4,400) |
 | Wave 2 | `logic_reasoner` | Ministral 3 3B | Pending | Pending | — | `logic_qa` (OK) | — | None | **PENDING (Ready)** — `pool_a_logic_reasoner_v24.jsonl` (4,400) |
 | Wave 2 | `stem_mcq_cot` | Gemma 4 E2B | Pending | Pending | — | `logic_qa` (OK) | — | Fallback `logic_reasoner` | **PENDING (Ready)** — `pool_a_stem_mcq_cot.jsonl` (2,500) |
