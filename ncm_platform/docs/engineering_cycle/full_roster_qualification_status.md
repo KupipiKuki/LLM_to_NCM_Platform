@@ -1,7 +1,7 @@
-# Full-Roster 27-Specialist Backbone Qualification — Protocol, Readiness Inventory & Wave 1–2a Status Matrix
+# Full-Roster 27-Specialist Backbone Qualification — Protocol, Readiness Inventory & Wave 1–2b Status Matrix
 
-- **Authorized By:** Sol (`sol-wave1b-review-and-wave2-handoff.md`, `sol-wave1a-review-and-wave1b-handoff.md`, `gemini-27-specialist-qualification-handoff.md`)
-- **Branch / Evaluation Commits:** `research/us-specialist-backbone` @ Wave 1a `d696fbe`, Wave 1b & `algo_competitive` remediation `a040e20`, Wave 2a + `grid`/`scimath` WSL `bwrap` **`f0ccff1ab2dfbec2c527561247bd96ed80393f2d`** (`git_dirty: false` on all runs)
+- **Authorized By:** Sol (`sol-wave1b-review-and-wave2-handoff.md`, `sol-wave1a-review-and-wave1b-handoff.md`, `gemini-27-specialist-qualification-handoff.md`) & shared GPU queue (`NCM_QUALIFICATION_HANDOFF.md`)
+- **Branch / Evaluation Commits:** `research/us-specialist-backbone` @ Wave 1a `d696fbe`, Wave 1b & `algo_competitive` remediation `a040e20`, Wave 2a + `grid`/`scimath` WSL `bwrap` `f0ccff1`, Wave 2b + Godot 4.7.2 headless preflight **`7978e56`** (`git_dirty: false` on all runs)
 - **Read-Only Promoted Baseline Roster:** `ncm_platform/config/registry_v32_15b_27experts.json` (raw SHA-256 **`c5c1ab8c06465608f6614145e7a5b12dab0e12fc8f21dfec13fd414b21c72a79`** — verified untouched; `27/27` promoted Qwen adapters present)
 - **Pinned Candidate Backbones:**
   - **US-developed track:** `google/gemma-4-E2B-it` @ `4adf15748de9e1a0097b6274cee9c15836c41c37` (4-bit NF4, `_NoMmapSafeOpen` hardened streaming loader)
@@ -120,6 +120,49 @@
 
 ---
 
+## 1d. Wave 2b (`stem_mcq_cot`, `bugfix_diff_patch`, `api_schema_contracts`, `unit_test_synth`) & Wave 3 Godot 4.7.2 Headless Preflight (`7978e56`, `git_dirty: false`)
+
+- **Wave 3 Godot `4.7.2.stable.official.ed1daf0bf` Headless Preflight (`godot_4_7_headless_preflight.json`, `all_ok: true`):**
+  - Wired fail-closed `NCM_GODOT_HEADLESS=1` + `NCM_GODOT_BIN` support into `verify_gdscript_candidate` and `run_domain_verifier` (`7978e56`, `17/17` focused tests passing across `test_role_qualification_eval.py` [6] + `test_backbone_confirmation_fixes.py` [11]).
+  - Verified against `C:\Git\Godot_Engine\Godot_v4.7.2-stable_win64_console.exe`: positive GDScript `PASS`, negative GDScript parse error `FAIL` (`SCRIPT ERROR: Parse Error`), missing binary fail-closed `GodotHeadlessUnavailable`. Unblocks `godot_4_7` for Wave 3.
+- **Fresh Independent GLM 5.3 Flash (`ncm-qaqc`, `zai-glm-5-3-flash`) Blind Suites (20 verified cases each, full 64-char SHA-256s):**
+  - `blind_stem_mcq_cot_v1.json` (`logic_qa`): `c5f5d0ea24d5b32ee19d523ce62c54ee1c9153091df4a5375150ddbe87ba92af`
+  - `blind_bugfix_diff_patch_v1.json` (`bugfix_diff_patch`): `d9378a8207f72567f00db4912988bfd413cb497f43b3603a840e8d44434522fc`
+  - `blind_api_schema_contracts_v1.json` (`api_schema_contracts`): `7592130b7e3b25ffdb37bd57ce1f4a9221a0d5060f9ae42b8a3726b633164129`
+  - `blind_unit_test_synth_v1.json` (`unit_test_synth`): `8a0bf4c411fb3708f6b1acfb6022556de29c0954d8a89dd7134610ec10299fbc`
+- **Deduplicated Splits (`C:\Users\jmc53\.ncm_backbone_research\datasets\wave2b\wave2b_manifest.json`, `0` blind overlap across all 4 roles):**
+  - `stem_mcq_cot`: `2,500` raw → `1,200` train (`1e674171bb301da0b50a9eca3165af66b270006b8a5f33342f331c9df19b8ce6`) / `100` val (`721505a8b4ee61413687fe66e9d88d0dbfbac0e1adda661ef308edac72486ef7`), `0` family overlap.
+  - `bugfix_diff_patch`: `1,050` raw → `970` train (`410889f0de8ff643d4d807e064469029a79679cca32c5947e0a4934639f85194`) / `80` val (`c48e2d57e5919787c085c044f508585343e3f9239357a7345cbdf63bdf0d7327`).
+  - `api_schema_contracts`: `1,050` raw → `970` train (`223340f810b855673df1e1bdae99190e9f8bff582a6fd45a5c276a260607cce6`) / `80` val (`efd2aac5a09b3065135437b0b4f7b2510d2712338ebab036f2ae08851235eecd`).
+  - `unit_test_synth`: `305` raw (`90` blind overlaps excluded) → `194` train (`195e0865c23e7534f5b50ecfa863cee0f1391c81b34e1f77836ac67050ba5a18`) / `21` val (`5a3f48ac5be9455a4ec4868e4173241ee2d4516fcf5168de5f58f28eba9951aa`).
+
+| Role (Verifier) | Arm (Adapter SHA-256 prefix) | Pooled (`n=60`) | Case Mean ± SE | Case-Clustered Δ vs Qwen (W/R/T, p) | `p50 / p95` | Reload (`ok`) | Direct Exec | Gate (`≥ −5.0 pp`) |
+|---|---|---:|---:|---|---:|:---:|:---:|:---:|
+| **`stem_mcq_cot`** (`logic_qa`) | `qwen_promoted` (`c11bcb54`) | `36/60` | 60.00% ± 11.24% | — | `1.17s / 1.60s` | `True` | `60/60` | Control |
+| **`stem_mcq_cot`** (`logic_qa`) | **`gemma4_e2b`** (`3a7e79a1`) | **`39/60`** | **65.00% ± 10.94%** | **+5.00 pp** (`2W/1R/17T`, `p=1.0`) | `2.30s / 2.67s` | **`True`** | **`60/60`** | **PASS** |
+| **`stem_mcq_cot`** (`logic_qa`) | **`ministral3_3b`** (`8efef724`) | **`54/60`** | **90.00% ± 6.88%** | **+30.00 pp** (`6W/0R/14T`, `p=0.0312`) | `1.04s / 1.21s` | **`True`** | **`60/60`** | **PASS** |
+| **`bugfix_diff_patch`** | `qwen_promoted` (`25eb617f`) | `30/60` | 50.00% ± 11.47% | — | `2.00s / 14.30s` | `True` | `60/60` | Control |
+| **`bugfix_diff_patch`** | **`gemma4_e2b`** (`476e12ed`) | **`33/60`** | **55.00% ± 11.41%** | **+5.00 pp** (`2W/1R/17T`, `p=1.0`) | `2.76s / 15.32s` | **`True`** | **`60/60`** | **PASS** |
+| **`bugfix_diff_patch`** | **`ministral3_3b`** (`ba918baf`) | **`38/60`** | **63.33% ± 10.79%** | **+13.33 pp** (`3W/1R/16T`, `p=0.25`) | `1.85s / 6.01s` | **`True`** | **`60/60`** | **PASS** |
+| **`api_schema_contracts`** | `qwen_promoted` (`1b2a0b8d`) | `45/60` | 75.00% ± 9.93% | — | `3.35s / 6.16s` | `True` | `60/60` | Control |
+| **`api_schema_contracts`** | **`gemma4_e2b`** (`bda13f80`) | **`54/60`** | **90.00% ± 6.88%** | **+15.00 pp** (`5W/2R/13T`, `p=0.4531`) | `5.05s / 8.89s` | **`True`** | **`60/60`** | **PASS** |
+| **`api_schema_contracts`** | `ministral3_3b` (`dfe6fd80`) | `36/60` | 60.00% ± 11.24% | **−15.00 pp** (`0W/3R/17T`, `p=0.25`) | `3.67s / 12.52s` | `True` | `60/60` | **REMEDIATION** |
+| **`unit_test_synth`** | `qwen_promoted` (`7abed13e`) | `33/60` | 55.00% ± 10.89% | — | `3.42s / 7.59s` | `True` | `60/60` | Control |
+| **`unit_test_synth`** | **`gemma4_e2b`** (`6bb581d6`) | **`33/60`** | **55.00% ± 10.89%** | **0.00 pp** (`5W/5R/10T`, `p=1.0`) | `10.99s / 18.99s` | **`True`** | **`60/60`** | **PASS** |
+| **`unit_test_synth`** | **`ministral3_3b`** (`4cba8214`) | **`34/60`** | **56.67% ± 11.11%** | **+1.67 pp** (`3W/3R/14T`, `p=1.0`) | `4.11s / 8.54s` | **`True`** | **`60/60`** | **PASS** |
+
+- **Full 64-char Adapter SHA-256s (Wave 2b):**
+  - `gemma4_e2b/stem_mcq_cot`: `3a7e79a164e7622a5ba1d5f5acf3d549e5fabb749f25a741df93ec0218ccf9fc`
+  - `ministral3_3b/stem_mcq_cot`: `8efef72479e2492cab1c563f1febb0124748124b8740d3ca51b58ed4d7901f03`
+  - `gemma4_e2b/bugfix_diff_patch`: `476e12ed9ea18350451e775d57308ded55da74e0236480e5d19911dfe4650b69`
+  - `ministral3_3b/bugfix_diff_patch`: `ba918bafcd0530a48fa6c0b52143ea88fb34608af14d1dfa6044d1470b59d280`
+  - `gemma4_e2b/api_schema_contracts`: `bda13f8063aa7c766d636b590b5bdb2d88750a6596a0a90bee5ae2b1b2c4e101`
+  - `ministral3_3b/api_schema_contracts`: `dfe6fd80b9122d08abec8ba882d0e9b395f918449099fd3dd81ca53a2cfdccc9`
+  - `gemma4_e2b/unit_test_synth`: `6bb581d6891b9a3ae17d2615d513e2d84643a04072f65417f2044a8d15d71109`
+  - `ministral3_3b/unit_test_synth`: `4cba82144bf59f04e0b0f5ce44f02a94527841f469f795af07fded6f2f8fec10`
+
+---
+
 ## 2. Corpus & Toolchain Readiness Inventory (Waves 1–4)
 
 | Wave | Ready Roles | Blocked / Partial Roles & Exact Blocker |
@@ -145,27 +188,27 @@
 | Wave 1 | `algo_competitive` | Gemma 4 E2B | `48/60` (80.0%) | `42/60` (70.0%) | `−10.00 pp` | `python_ast_exec` (`max_new=256`) | `a2895753` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave1b/gemma4_e2b_tuned_algo_v2.json`; +30 pp vs v1, AST fails `11→1`, 5 pp short) |
 | Wave 1 | `algo_competitive` | Ministral 3 3B | `48/60` (80.0%) | `49/60` (81.7%) | `+1.67 pp` | `python_ast_exec` (`max_new=256`) | `815c9569` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1b-review-and-wave2-handoff.md`) |
 | Wave 1 | `scimath` | Gemma 4 E2B | `35/60` (58.3%) | `27/60` (45.0%) | `−13.33 pp` | `python_ast_exec` (`bwrap` ready) | `41a6252b` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave1b/gemma4_e2b_tuned_scimath.json`; 0 AST/cap fails) |
-| Wave 1 | `scimath` | Ministral 3 3B | `35/60` (58.3%) | `34/60` (56.7%) | `−1.67 pp` | `python_ast_exec` (**`bwrap` PASS**) | `b66bb934` | Direct `60/60` (`reload=T`) | **WAVE 1B + `bwrap` PASS** (`results_full/wave2/ministral3_3b_tuned_scimath_bwrap.json`) |
-| Wave 1 | `grid` | Gemma 4 E2B | `33/60` (55.0%) | `32/60` (53.3%) | `−1.67 pp` | `python_ast_exec` (`bwrap` NumPy/SciPy) | `1ebbb666` | Direct `60/60` (`role=T`, `anc=F`) | **SCOPED QUALITY PASS** (`bwrap` anchor reload caveat; `pandapower`/`pypsa` open) |
-| Wave 1 | `grid` | Ministral 3 3B | `33/60` (55.0%) | `30/60` (50.0%) | `−5.00 pp` | `python_ast_exec` (`bwrap` NumPy/SciPy) | `490ff89a` | Direct `60/60` (`reload=T`) | **SCOPED PILOT PASS** (`results_full/wave2/ministral3_3b_tuned_grid.json`; `pandapower`/`pypsa` open) |
+| Wave 1 | `scimath` | Ministral 3 3B | `35/60` (58.3%) | `34/60` (56.7%) | `−1.67 pp` | `python_ast_exec` (**`bwrap` PASS**) | `b66bb934` | Direct `60/60` (`reload=T`) | **CLOSED (`bwrap` PASS)** (`results_full/wave2/ministral3_3b_tuned_scimath_bwrap.json`) |
+| Wave 1 | `grid` | Gemma 4 E2B | `33/60` (55.0%) | `32/60` (53.3%) | `−1.67 pp` | `python_ast_exec` (`bwrap` NumPy/SciPy) | `1ebbb666` | Direct `60/60` (`role=T`, `anc=F`) | **SCOPED QUALITY PASS** (`bwrap` Core-anchor reload + `pandapower`/`pypsa` open) |
+| Wave 1 | `grid` | Ministral 3 3B | `33/60` (55.0%) | `30/60` (50.0%) | `−5.00 pp` | `python_ast_exec` (`bwrap` NumPy/SciPy) | `490ff89a` | Direct `60/60` (`reload=T`) | **SCOPED PILOT CLOSED** (`pandapower`/`pypsa` open) |
 | Wave 1 | `math_pot` | Gemma 4 E2B | `12/60` (20.0%) | `27/60` (45.0%) | `+25.00 pp` | `python_ast_exec` | `cd235e3b` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1b-review-and-wave2-handoff.md`, `p=0.043`) |
 | Wave 1 | `math_pot` | Ministral 3 3B | `12/60` (20.0%) | `20/60` (33.3%) | `+13.33 pp` | `python_ast_exec` | `a6a49986` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1b-review-and-wave2-handoff.md`) |
-| Wave 2 | `logic_reasoner` | Gemma 4 E2B | `42/60` (70.0%) | `42/60` (70.0%) | `0.00 pp` | `logic_qa` | `65ced889` | Direct `60/60` (`reload=T`) | **WAVE 2A PASS** (`results_full/wave2/gemma4_e2b_tuned_logic_reasoner.json`) |
-| Wave 2 | `logic_reasoner` | Ministral 3 3B | `42/60` (70.0%) | `39/60` (65.0%) | `−5.00 pp` | `logic_qa` | `3d7fe761` | Direct `60/60` (`reload=T`) | **WAVE 2A PASS** (`results_full/wave2/ministral3_3b_tuned_logic_reasoner.json`) |
-| Wave 2 | `stem_mcq_cot` | Gemma 4 E2B | Pending | Pending | — | `logic_qa` (OK) | — | Fallback `logic_reasoner` | **PENDING (Wave 2b Ready)** — `pool_a_stem_mcq_cot.jsonl` (2,500) |
-| Wave 2 | `stem_mcq_cot` | Ministral 3 3B | Pending | Pending | — | `logic_qa` (OK) | — | Fallback `logic_reasoner` | **PENDING (Wave 2b Ready)** — `pool_a_stem_mcq_cot.jsonl` (2,500) |
-| Wave 2 | `sql_analytics` | Gemma 4 E2B | `0/60` (0.0%†) | `57/60` (95.0%) | `+95.00 pp` | `sql_sqlite` | `33418f44` | Direct `60/60` (`reload=T`) | **WAVE 2A PASS** (`results_full/wave2/gemma4_e2b_tuned_sql_analytics.json`; Qwen 2-tok EOS) |
-| Wave 2 | `sql_analytics` | Ministral 3 3B | `0/60` (0.0%†) | `42/60` (70.0%) | `+70.00 pp` | `sql_sqlite` | `30813c82` | Direct `60/60` (`reload=T`) | **WAVE 2A PASS** (`results_full/wave2/ministral3_3b_tuned_sql_analytics.json`; Qwen 2-tok EOS) |
-| Wave 2 | `structured_data_extract` | Gemma 4 E2B | `13/60` (21.7%) | `12/60` (20.0%) | `−1.67 pp` | `structured_data_extract` | `43d7c3b1` | Direct `60/60` (`reload=T`) | **WAVE 2A PASS** (`results_full/wave2/gemma4_e2b_tuned_structured_data_extract.json`) |
+| Wave 2 | `logic_reasoner` | Gemma 4 E2B | `42/60` (70.0%) | `42/60` (70.0%) | `0.00 pp` | `logic_qa` | `65ced889` | Direct `60/60` (`reload=T`) | **ACCEPTED (Scoped)** (`results_full/wave2/gemma4_e2b_tuned_logic_reasoner.json`) |
+| Wave 2 | `logic_reasoner` | Ministral 3 3B | `42/60` (70.0%) | `39/60` (65.0%) | `−5.00 pp` | `logic_qa` | `3d7fe761` | Direct `60/60` (`reload=T`) | **ACCEPTED (Scoped)** (`results_full/wave2/ministral3_3b_tuned_logic_reasoner.json`) |
+| Wave 2 | `stem_mcq_cot` | Gemma 4 E2B | `36/60` (60.0%) | `39/60` (65.0%) | `+5.00 pp` | `logic_qa` | `3a7e79a1` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/gemma4_e2b_tuned_stem_mcq_cot.json`) |
+| Wave 2 | `stem_mcq_cot` | Ministral 3 3B | `36/60` (60.0%) | `54/60` (90.0%) | `+30.00 pp` | `logic_qa` | `8efef724` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/ministral3_3b_tuned_stem_mcq_cot.json`, `p=0.0312`) |
+| Wave 2 | `sql_analytics` | Gemma 4 E2B | `0/60` (0.0%†) | `57/60` (95.0%) | `+95.00 pp` | `sql_sqlite` | `33418f44` | Direct `60/60` (`reload=T`) | **ACCEPTED (Scoped)** (absolute SQLite accuracy; Qwen 2-tok EOS noted) |
+| Wave 2 | `sql_analytics` | Ministral 3 3B | `0/60` (0.0%†) | `42/60` (70.0%) | `+70.00 pp` | `sql_sqlite` | `30813c82` | Direct `60/60` (`reload=T`) | **ACCEPTED (Scoped)** (absolute SQLite accuracy; Qwen 2-tok EOS noted) |
+| Wave 2 | `structured_data_extract` | Gemma 4 E2B | `13/60` (21.7%) | `12/60` (20.0%) | `−1.67 pp` | `structured_data_extract` | `43d7c3b1` | Direct `60/60` (`reload=T`) | **ACCEPTED (Scoped)** (`results_full/wave2/gemma4_e2b_tuned_structured_data_extract.json`) |
 | Wave 2 | `structured_data_extract` | Ministral 3 3B | `13/60` (21.7%) | `2/60` (3.3%) | `−18.33 pp` | `structured_data_extract` | `b7e293f1` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave2/ministral3_3b_tuned_structured_data_extract.json`) |
-| Wave 2 | `bugfix_diff_patch` | Gemma 4 E2B | Pending | Pending | — | `bugfix_diff_patch` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_bugfix_diff_patch.jsonl` (1,050) |
-| Wave 2 | `bugfix_diff_patch` | Ministral 3 3B | Pending | Pending | — | `bugfix_diff_patch` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_bugfix_diff_patch.jsonl` (1,050) |
-| Wave 2 | `api_schema_contracts` | Gemma 4 E2B | Pending | Pending | — | `api_schema_contracts` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_api_schema_contracts.jsonl` (1,050) |
-| Wave 2 | `api_schema_contracts` | Ministral 3 3B | Pending | Pending | — | `api_schema_contracts` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_api_schema_contracts.jsonl` (1,050) |
-| Wave 2 | `unit_test_synth` | Gemma 4 E2B | Pending | Pending | — | `unit_test_synth` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v32_unit_test_synth.jsonl` (305) |
-| Wave 2 | `unit_test_synth` | Ministral 3 3B | Pending | Pending | — | `unit_test_synth` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v32_unit_test_synth.jsonl` (305) |
-| Wave 3 | `godot_4_7` | Gemma 4 E2B | Pending | Pending | — | `gdscript_static_headless` | — | None | **BLOCKED (Toolchain)** — static rules OK; `godot` headless binary missing |
-| Wave 3 | `godot_4_7` | Ministral 3 3B | Pending | Pending | — | `gdscript_static_headless` | — | None | **BLOCKED (Toolchain)** — static rules OK; `godot` headless binary missing |
+| Wave 2 | `bugfix_diff_patch` | Gemma 4 E2B | `30/60` (50.0%) | `33/60` (55.0%) | `+5.00 pp` | `bugfix_diff_patch` | `476e12ed` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/gemma4_e2b_tuned_bugfix_diff_patch.json`) |
+| Wave 2 | `bugfix_diff_patch` | Ministral 3 3B | `30/60` (50.0%) | `38/60` (63.3%) | `+13.33 pp` | `bugfix_diff_patch` | `ba918baf` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/ministral3_3b_tuned_bugfix_diff_patch.json`) |
+| Wave 2 | `api_schema_contracts` | Gemma 4 E2B | `45/60` (75.0%) | `54/60` (90.0%) | `+15.00 pp` | `api_schema_contracts` | `bda13f80` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/gemma4_e2b_tuned_api_schema_contracts.json`) |
+| Wave 2 | `api_schema_contracts` | Ministral 3 3B | `45/60` (75.0%) | `36/60` (60.0%) | `−15.00 pp` | `api_schema_contracts` | `dfe6fd80` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave2b/ministral3_3b_tuned_api_schema_contracts.json`) |
+| Wave 2 | `unit_test_synth` | Gemma 4 E2B | `33/60` (55.0%) | `33/60` (55.0%) | `0.00 pp` | `unit_test_synth` | `6bb581d6` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/gemma4_e2b_tuned_unit_test_synth.json`) |
+| Wave 2 | `unit_test_synth` | Ministral 3 3B | `33/60` (55.0%) | `34/60` (56.7%) | `+1.67 pp` | `unit_test_synth` | `4cba8214` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/ministral3_3b_tuned_unit_test_synth.json`) |
+| Wave 3 | `godot_4_7` | Gemma 4 E2B | Pending | Pending | — | `gdscript_static_headless` (**Godot 4.7.2 OK**) | — | None | **PENDING (Ready — Headless Preflight PASS)** (`godot_4_7_headless_preflight.json`) |
+| Wave 3 | `godot_4_7` | Ministral 3 3B | Pending | Pending | — | `gdscript_static_headless` (**Godot 4.7.2 OK**) | — | None | **PENDING (Ready — Headless Preflight PASS)** (`godot_4_7_headless_preflight.json`) |
 | Wave 3 | `web_ui` | Gemma 4 E2B | Pending | Pending | — | `web_ui` (OK) | — | None | **PENDING (Ready)** — `pool_b_web_ui.jsonl` (341) |
 | Wave 3 | `web_ui` | Ministral 3 3B | Pending | Pending | — | `web_ui` (OK) | — | None | **PENDING (Ready)** — `pool_b_web_ui.jsonl` (341) |
 | Wave 3 | `web_js` | Gemma 4 E2B | Pending | Pending | — | `web_js` (`node` OK) | — | None | **PENDING (Ready)** — `pool_b_web_js.jsonl` (3,979) |
