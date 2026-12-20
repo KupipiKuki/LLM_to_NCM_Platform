@@ -36,7 +36,7 @@ if str(_NCM_ROOT) not in sys.path:
 
 from runtime.engine.inference import NCMInferenceEngine
 from runtime.engine.loader import NCMModelRegistry, compute_file_sha256
-from runtime.engine.verifiers import verify_python_candidate
+from runtime.engine.verifiers import run_domain_verifier, verify_python_candidate
 
 
 def get_host_rss_mb() -> float:
@@ -252,7 +252,15 @@ def evaluate_domain_blind(
 
         # Independent post-selection hidden grading on the single chosen artifact (no silent fallback)
         if blind_post_selection:
-            h_res = verify_python_candidate(resp.code, hidden_tests, timeout_sec=5.0)
+            verifier_type = "python_ast_exec"
+            try:
+                verifier_type = engine.registry.get_expert(domain).verifier_type
+            except Exception:
+                verifier_type = "python_ast_exec"
+            if verifier_type.lower() in ("python_ast_exec", "python", "core", "data", "scimath", "grid"):
+                h_res = verify_python_candidate(resp.code, hidden_tests, timeout_sec=5.0)
+            else:
+                h_res = run_domain_verifier(verifier_type, resp.code, unit_tests=hidden_tests, timeout_sec=5.0)
             hid_passed = bool(h_res.ast_valid and h_res.tests_passed)
             hid_ast_valid = bool(h_res.ast_valid)
             hid_error = h_res.error

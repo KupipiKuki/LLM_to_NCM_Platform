@@ -222,3 +222,62 @@ def test_build_role_scratch_registry_includes_max_new_tokens() -> None:
         max_new_tokens=256,
     )
     assert reg["experts"]["algo_competitive"]["max_new_tokens"] == 256
+
+
+def test_evaluate_domain_blind_dispatches_non_python_domain_verifier() -> None:
+    from benchmarks.run_backbone_pilot_eval import evaluate_domain_blind
+
+    class _FakeReg:
+        def get_expert(self, name: str) -> ExpertSpec:
+            return ExpertSpec(
+                name=name,
+                pool_id="qual_pool",
+                model=None,
+                verifier_type="logic_qa",
+                default_temperature=0.2,
+                fallback_expert=None,
+                description="",
+            )
+
+    class _FakeEngine:
+        def __init__(self) -> None:
+            self.registry = _FakeReg()
+
+        def pack_header_condition(self, _dom: str, header: str, num_candidates: int = 1) -> HFTextCondition:
+            return HFTextCondition(prompt_text=header, prefix_text=header, num_candidates=num_candidates)
+
+        def generate_candidates(self, dom: str, _cond: Any, **_kwargs: Any) -> GenerationResponse:
+            return GenerationResponse(
+                code="Premise 1: All A are B.\nReasoning: Therefore Yes.\n#### Yes",
+                ast_valid=True,
+                tests_passed=True,
+                error=None,
+                entropy_score=0.0,
+                branched_to=None,
+                latency_ms=1.0,
+                candidate_index=0,
+                pool_id="qual_pool",
+                executed_expert=dom,
+            )
+
+    cases = [
+        {
+            "id": "L-1",
+            "domain": "logic_reasoner",
+            "header": "Premise 1: All A are B.\nReasoning:",
+            "public_unit_tests": [],
+            "hidden_unit_tests": ["expected:Yes"],
+        },
+        {
+            "id": "L-2",
+            "domain": "logic_reasoner",
+            "header": "Premise 1: All A are B.\nReasoning:",
+            "public_unit_tests": [],
+            "hidden_unit_tests": ["expected:No"],
+        },
+    ]
+    res = evaluate_domain_blind(_FakeEngine(), "logic_reasoner", cases, num_candidates=1, seed=42, blind_post_selection=True)  # type: ignore[arg-type]
+    assert res["selected_hidden_pass"] == 1
+    assert res["cases"][0]["selected_hidden_pass"] is True
+    assert res["cases"][1]["selected_hidden_pass"] is False
+
