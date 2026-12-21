@@ -126,10 +126,13 @@ def verify_python_candidate_bwrap(
     timeout_s: float = 10.0,
 ) -> Dict[str, Any]:
     """Execute untrusted Python candidate + assertions inside hardened `bwrap --unshare-all --clearenv`."""
+    from runtime.engine.verifiers import _sandbox_prelude_for
+
+    prelude, eff_timeout = _sandbox_prelude_for([code, *list(unit_tests)], timeout_s)
     worker = (
         "import ast, json, sys\n"
         "p = json.loads(sys.stdin.read())\n"
-        "code, tests = p['code'], p['tests']\n"
+        "prelude, code, tests = p['prelude'], p['code'], p['tests']\n"
         "try:\n"
         "    ast.parse(code)\n"
         "except SyntaxError as e:\n"
@@ -137,6 +140,8 @@ def verify_python_candidate_bwrap(
         "    sys.exit(0)\n"
         "ns = {}\n"
         "try:\n"
+        "    if prelude:\n"
+        "        exec(prelude, ns)\n"
         "    exec(code, ns)\n"
         "    for t in tests:\n"
         "        exec(t, ns)\n"
@@ -149,10 +154,10 @@ def verify_python_candidate_bwrap(
     try:
         proc = subprocess.run(
             ["wsl", "-d", wsl_distro, "--", *bwrap_cmd],
-            input=json.dumps({"code": code, "tests": list(unit_tests)}),
+            input=json.dumps({"prelude": prelude, "code": code, "tests": list(unit_tests)}),
             capture_output=True,
             text=True,
-            timeout=timeout_s,
+            timeout=eff_timeout,
             check=False,
         )
     except subprocess.TimeoutExpired:
