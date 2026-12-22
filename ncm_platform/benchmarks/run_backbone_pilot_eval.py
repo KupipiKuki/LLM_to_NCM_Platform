@@ -235,14 +235,29 @@ def evaluate_domain_blind(
         # Strictly visible tests only during candidate selection when blind_post_selection=True
         selection_tests = public_tests if blind_post_selection else hidden_tests
 
+        verifier_type = "python_ast_exec"
+        try:
+            verifier_type = engine.registry.get_expert(domain).verifier_type
+        except Exception:
+            verifier_type = "python_ast_exec"
+
         cond = engine.pack_header_condition(domain, header, num_candidates=num_candidates)
         t0 = time.perf_counter()
-        resp = engine.generate_candidates(
-            domain,
-            cond,
-            unit_tests=selection_tests,
-            enable_branching=False,
-        )
+        if verifier_type.lower() == "web_ui":
+            resp = engine.generate_candidates(
+                domain,
+                cond,
+                unit_tests=[],
+                required_selectors=selection_tests,
+                enable_branching=False,
+            )
+        else:
+            resp = engine.generate_candidates(
+                domain,
+                cond,
+                unit_tests=selection_tests,
+                enable_branching=False,
+            )
         lat_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         latencies.append(lat_ms)
 
@@ -252,15 +267,12 @@ def evaluate_domain_blind(
 
         # Independent post-selection hidden grading on the single chosen artifact (no silent fallback)
         if blind_post_selection:
-            verifier_type = "python_ast_exec"
-            try:
-                verifier_type = engine.registry.get_expert(domain).verifier_type
-            except Exception:
-                verifier_type = "python_ast_exec"
             if verifier_type.lower() in ("python_ast_exec", "python", "core", "data", "scimath", "grid"):
                 h_res = verify_python_candidate(resp.code, hidden_tests, timeout_sec=5.0)
+            elif verifier_type.lower() == "web_ui":
+                h_res = run_domain_verifier(verifier_type, resp.code, required_selectors=hidden_tests, timeout_sec=5.0)
             else:
-                h_res = run_domain_verifier(verifier_type, resp.code, unit_tests=hidden_tests, timeout_sec=5.0)
+                h_res = run_domain_verifier(verifier_type, resp.code, unit_tests=hidden_tests, timeout_sec=10.0)
             hid_passed = bool(h_res.ast_valid and h_res.tests_passed)
             hid_ast_valid = bool(h_res.ast_valid)
             hid_error = h_res.error

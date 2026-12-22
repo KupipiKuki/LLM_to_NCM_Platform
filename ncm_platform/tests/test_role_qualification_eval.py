@@ -294,3 +294,48 @@ def test_godot_headless_opt_in_fails_closed_when_binary_missing(monkeypatch: pyt
     assert "GodotHeadlessUnavailable" in str(res.error)
 
 
+def test_evaluate_domain_blind_dispatches_web_ui_required_selectors() -> None:
+    from benchmarks.run_backbone_pilot_eval import evaluate_domain_blind
+
+    class _FakeReg:
+        def get_expert(self, name: str) -> ExpertSpec:
+            return ExpertSpec(
+                name=name,
+                pool_id="qual_pool",
+                model=None,
+                verifier_type="web_ui",
+                default_temperature=0.4,
+                fallback_expert=None,
+                description="",
+            )
+
+    class _FakeEngine:
+        def __init__(self) -> None:
+            self.registry = _FakeReg()
+
+        def pack_header_condition(self, _dom: str, header: str, num_candidates: int = 1) -> HFTextCondition:
+            return HFTextCondition(prompt_text=header, prefix_text=header, num_candidates=num_candidates)
+
+        def generate_candidates(self, dom: str, _cond: Any, **_kwargs: Any) -> GenerationResponse:
+            return GenerationResponse(
+                code='<div class="card"><h2 class="title">Hi</h2></div>',
+                ast_valid=True,
+                tests_passed=True,
+                error=None,
+                entropy_score=0.0,
+                branched_to=None,
+                latency_ms=1.0,
+                candidate_index=0,
+                pool_id="qual_pool",
+                executed_expert=dom,
+            )
+
+    cases = [
+        {"id": "W-1", "domain": "web_ui", "header": '<div class="card">', "public_unit_tests": [".card"], "hidden_unit_tests": [".title"]},
+        {"id": "W-2", "domain": "web_ui", "header": '<div class="card">', "public_unit_tests": [".card"], "hidden_unit_tests": [".missing-btn"]},
+    ]
+    res = evaluate_domain_blind(_FakeEngine(), "web_ui", cases, num_candidates=1, seed=42, blind_post_selection=True)  # type: ignore[arg-type]
+    assert res["selected_hidden_pass"] == 1
+    assert res["cases"][0]["selected_hidden_pass"] is True
+    assert res["cases"][1]["selected_hidden_pass"] is False
+

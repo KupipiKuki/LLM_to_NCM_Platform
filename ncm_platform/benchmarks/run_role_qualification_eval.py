@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tempfile
 import time
@@ -248,6 +249,11 @@ def main() -> int:
     # Fail fast before loading GPU weights if any blind case lacks hidden_unit_tests
     hid_cases = load_cases(args.hidden_frozen, args.role)
     validate_blind_cases(hid_cases, args.role)
+    if args.verifier.lower() in ("gdscript_static_headless", "godot_4_7", "gdscript"):
+        if os.getenv("NCM_GODOT_HEADLESS", "0").strip() != "1":
+            raise ValueError(
+                "Godot qualification requires NCM_GODOT_HEADLESS=1 (and NCM_GODOT_BIN or godot on PATH)."
+            )
 
     anchor_cases = None
     if args.anchor_role and args.anchor_role != args.role:
@@ -344,6 +350,9 @@ def main() -> int:
             "hidden_frozen_path": str(args.hidden_frozen),
             "hidden_frozen_sha256": compute_file_sha256(args.hidden_frozen),
             "verifier": args.verifier,
+            "bwrap_enabled": os.getenv("NCM_BWRAP_VERIFY", "0").strip() == "1",
+            "godot_headless": os.getenv("NCM_GODOT_HEADLESS", "0").strip() == "1",
+            "godot_bin": os.getenv("NCM_GODOT_BIN", "").strip() or None,
             "selection_mode": "public_only_post_selection_hidden_grade",
             "num_candidates": args.num_candidates,
             "max_new_tokens": args.max_new_tokens,
