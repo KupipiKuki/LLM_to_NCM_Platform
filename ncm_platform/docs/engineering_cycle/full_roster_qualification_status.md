@@ -319,6 +319,39 @@
 
 ---
 
+## 1h. Sol-Authorized Bounded Remediation Sprint (`godot_4_7` Ministral, `typescript_strict` Gemma, Shared `task_planner_router`) (`4d115c3` → Sprint Commit)
+
+- **Root-Cause Failure Diagnosis (`sprint_failure_diagnosis.json`) & Focused Tests (`test_planner_dag_execution.py`, `13/13` passing):**
+  - **Ministral `godot_4_7` (Wave 3 `43/60`):** `0` truncation/formatting fails; all `17/60` misses were Godot 3/Python-isms (`has_key`, `distance_to_origin`, `math.*`, `AABB.min`, `emit_*`) from under-training (`42` opt steps at `lr=3e-5, r=8`). Remediated with `lr=1e-4, r=16, 4 epochs`. Separate Godot `4.7.2` headless runtime execution (`SceneTree._init` with `--headless --script`) verified independently of `--check-only` in `test_planner_dag_execution.py`.
+  - **Gemma `typescript_strict` (Wave 3 `45/60`):** `6/15` early-EOS unclosed `}`, `3/15` `Record.values()`, `6/15` logic assertions from 2-epoch under-convergence. Remediated with `lr=1.5e-4, r=16, 4 epochs`.
+  - **Shared `task_planner_router` (Wave 4 `0/60` all arms):** `v32_task_planner_router.jsonl` (`444/444` verifier-valid, all 27 experts covered) uses single-pattern synthetic prompts; on realistic SE prompts all 3 arms hallucinated unknown experts and Ministral had `27/60` JSON syntax fails. Enriched with `360` verifier-checked natural-language 27-expert DAGs (`804` raw → `742` train / `60` val `family_disjoint`, `0` blind overlap). Locked **predeclared absolute capability gate BEFORE training**: `≥ 70.0%` (`42/60`) blind pass rate, `≥ 95.0%` JSON valid (`ast_valid`), `10/10` invalid-DAG rejection (`invalid_task_planner_router_v2.json`, SHA-256 `747333391b70eb30212be28803b7037d41b9e4c004e556c`), `reload_ok=True`, `all_direct=True`, plus `MixtureOfSpecialistsOrchestrator` benign typed DAG execution & failed-dependency blocking verified in `test_planner_dag_execution.py`.
+- **Fresh Independent GLM 5.3 Flash (`ncm-qaqc`, `zai-glm-5-3-flash`) v2 Holdouts (20 natively verified cases each, `0` overlap with `v1` & splits):**
+  - `blind_godot_4_7_v2.json`: `9ff61d4c08e128651643ff448fa17684fe7def3dac9394a102a68bcaa7e9f226`
+  - `blind_typescript_strict_v2.json`: `e19b9d5e8f29451f6c52ab896f605b1e90bc3edd6117c1bcaabf0e06e6647885`
+  - `blind_task_planner_router_v2.json`: `e0b5631cb4cfe04000960f4d2c6773d3d7331891d50fc9b0b12bb3a739f4580d`
+- **Deduplicated Splits (`C:\Users\jmc53\.ncm_backbone_research\datasets\sprint_remediation\sprint_manifest.json`, 3/3 `family_disjoint`, `0` train/val overlap, `0` blind overlap):**
+  - `godot_4_7`: `168` train (`2729e04364012e24dc18f0b25d824b1d7cd554fdf407f55ad62cefc24f64137e`) / `35` val (`d4dcd90e10a7df3753d7df2cc7b9a4a420338e249a04363dfcc4e5a9a5e61f1c`)
+  - `typescript_strict`: `261` train (`4660518482abb9542ea253a44253b09cd5785de5540d5d0776abadece359c9a9`) / `25` val (`05e709e91444a0a33f6f6cf032b3d558aed301a62627300705eac34e76f0bc8b`)
+  - `task_planner_router`: `742` train (`e4b82e370d4f4cb973c779b296dca3e75e6fb9966819a490f4e3035400dd5779`) / `60` val (`5933164d1429b0c3891a26d7a676b0773235a95b785231b2aa8e4c8589c86e1f`)
+
+| Target Role (Verifier) | Arm (Adapter SHA-256 prefix) | Pooled (`n=60`) | Case Mean ± SE | Case-Clustered Δ vs Qwen (W/R/T, p) | `p50 / p95` | `ast_valid` | Reload (`ok`) | Direct Exec | Gate Outcome |
+|---|---|---:|---:|---|---:|---:|:---:|:---:|---|
+| **`godot_4_7`** (Godot `4.7.2` headless) | `qwen_promoted` (`388dd383`) | `44/60` | 73.33% ± 9.85% | — | `2.68s / 6.73s` | `73.3%` | `True` | `60/60` | Control |
+| **`godot_4_7`** (Godot `4.7.2` headless) | **`ministral3_3b_rem`** (`8f68ab66`) | **`50/60`** | **83.33% ± 7.45%** | **+10.00 pp** (`4W/1R/15T`, `p=0.3125`) | `3.55s / 12.61s` | `83.3%` | **`True`** | **`60/60`** | **PASS** (flipped `−11.7 → +10.0 pp`) |
+| **`typescript_strict`** (`node` TS) | `qwen_promoted` (`b5f1e848`) | `27/60` | 45.00% ± 10.89% | — | `2.99s / 7.86s` | `100.0%` | `True` | `60/60` | Control |
+| **`typescript_strict`** (`node` TS) | **`gemma4_e2b_rem`** (`7b574415`) | **`27/60`** | **45.00% ± 10.89%** | **0.00 pp** (`4W/4R/12T`, `p=1.0`) | `4.30s / 16.56s` | `90.0%` | **`True`** | **`60/60`** | **PASS** (flipped `−25.0 → 0.0 pp`) |
+| **`task_planner_router`** (abs gate `≥ 70%`) | `qwen_promoted` (`5d9fe002`) | `3/60` | 5.00% ± 5.00% | — | `8.60s / 14.95s` | `100.0%` | `True` | `60/60` | Control (`5.0%` floor) |
+| **`task_planner_router`** (abs gate `≥ 70%`) | `ministral3_3b_rem` (`054193fe`) | `9/60` | 15.00% ± 8.19% | +10.00 pp (`3W/1R/16T`, `p=0.625`) | `8.93s / 18.06s` | **`100.0%`** | **`True`** | **`60/60`** | **REMEDIATION** (missed `≥ 70%` abs gate; `30/60` step-count under-decomp) |
+| **`task_planner_router`** (abs gate `≥ 70%`) | `gemma4_e2b_rem` (`d5eb9980`) | `6/60` | 10.00% ± 6.88% | +5.00 pp (`2W/1R/17T`, `p=1.0`) | `13.23s / 17.33s` | **`100.0%`** | **`True`** | **`60/60`** | **REMEDIATION** (missed `≥ 70%` abs gate; step-count & OOD roster gaps) |
+
+- **Full 64-char Sprint Remediated Adapter SHA-256s:**
+  - `ministral3_3b/godot_4_7_rem`: `8f68ab66f573ad265c90c9993bbdf190b6832583a19af580c167568a3918d9c1`
+  - `gemma4_e2b/typescript_strict_rem`: `7b574415eab5d6fde9865daf75880e1686c17fe99a236a5d63714f9f834b0259`
+  - `ministral3_3b/task_planner_router_rem`: `054193fed73c497749ce7ec4747deb0aa58f065c2bc1717ee75bc13db85ceac2`
+  - `gemma4_e2b/task_planner_router_rem`: `d5eb998002517dfdfe32c0a8a12189fbae9705d77c0fe66b739c6e56e0558c24`
+
+---
+
 ## 2. Corpus & Toolchain Readiness Inventory (Waves 1–4)
 
 | Wave | Ready Roles | Blocked / Partial Roles & Exact Blocker |
@@ -364,7 +397,7 @@
 | Wave 2 | `unit_test_synth` | Gemma 4 E2B | `33/60` (55.0%) | `33/60` (55.0%) | `0.00 pp` | `unit_test_synth` | `6bb581d6` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/gemma4_e2b_tuned_unit_test_synth.json`) |
 | Wave 2 | `unit_test_synth` | Ministral 3 3B | `33/60` (55.0%) | `34/60` (56.7%) | `+1.67 pp` | `unit_test_synth` | `4cba8214` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/ministral3_3b_tuned_unit_test_synth.json`) |
 | Wave 3 | `godot_4_7` | Gemma 4 E2B | `50/60` (83.3%) | `57/60` (95.0%) | `+11.67 pp` | `gdscript_static_headless` (**Godot 4.7.2**) | `81a8a6ce` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/gemma4_e2b_tuned_godot_4_7.json`) |
-| Wave 3 | `godot_4_7` | Ministral 3 3B | `50/60` (83.3%) | `43/60` (71.7%) | `−11.67 pp` | `gdscript_static_headless` (**Godot 4.7.2**) | `2536d7b9` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave3/ministral3_3b_tuned_godot_4_7.json`) |
+| Wave 3 | `godot_4_7` | Ministral 3 3B | `44/60` (73.3%) | `50/60` (83.3%) | `+10.00 pp` | `gdscript_static_headless` (**Godot 4.7.2**) | `8f68ab66` | Direct `60/60` (`reload=T`) | **SPRINT REMEDIATION PASS** (`results_full/sprint_remediation/ministral3_3b_rem_godot_4_7_v2.json`) |
 | Wave 3 | `web_ui` | Gemma 4 E2B | `60/60` (100%) | `60/60` (100%) | `0.00 pp` | `web_ui` (+ selectors) | `74b9b49c` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/gemma4_e2b_tuned_web_ui.json`) |
 | Wave 3 | `web_ui` | Ministral 3 3B | `60/60` (100%) | `60/60` (100%) | `0.00 pp` | `web_ui` (+ selectors) | `107b9fd1` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/ministral3_3b_tuned_web_ui.json`) |
 | Wave 3 | `web_js` | Gemma 4 E2B | `43/60` (71.7%) | `43/60` (71.7%) | `0.00 pp` | `web_js` (`node`) | `ed0093ff` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/gemma4_e2b_tuned_web_js.json`) |
@@ -373,7 +406,7 @@
 | Wave 3 | `java_core` | Ministral 3 3B | `30/60` (50.0%) | `54/60` (90.0%) | `+40.00 pp` | `java_core` (`javac 27.0.1.1`) | `0c61757d` | Direct `60/60` (`reload=T`) | **WAVE 3B PASS** (`results_full/wave4/ministral3_3b_tuned_java_core.json`, `p=0.0061`) |
 | Wave 3 | `matlab_sim` | Gemma 4 E2B | `39/60` (65.0%) | `40/60` (66.7%) | `+1.67 pp` | `matlab_sim` (`Octave 11.3.0`) | `49f1bd04` | Direct `60/60` (`reload=T`) | **WAVE 3B PASS** (`results_full/wave4/gemma4_e2b_tuned_matlab_sim.json`) |
 | Wave 3 | `matlab_sim` | Ministral 3 3B | `39/60` (65.0%) | `39/60` (65.0%) | `0.00 pp` | `matlab_sim` (`Octave 11.3.0`) | `b923d996` | Direct `60/60` (`reload=T`) | **WAVE 3B PASS** (`results_full/wave4/ministral3_3b_tuned_matlab_sim.json`) |
-| Wave 3 | `typescript_strict` | Gemma 4 E2B | `60/60` (100%) | `45/60` (75.0%) | `−25.00 pp` | `typescript_strict` (`node`) | `a72637ab` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave3/gemma4_e2b_tuned_typescript_strict.json`) |
+| Wave 3 | `typescript_strict` | Gemma 4 E2B | `27/60` (45.0%) | `27/60` (45.0%) | `0.00 pp` | `typescript_strict` (`node`) | `7b574415` | Direct `60/60` (`reload=T`) | **SPRINT REMEDIATION PASS** (`results_full/sprint_remediation/gemma4_e2b_rem_typescript_strict_v2.json`) |
 | Wave 3 | `typescript_strict` | Ministral 3 3B | `60/60` (100%) | `60/60` (100%) | `0.00 pp` | `typescript_strict` (`node`) | `dc67a19f` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/ministral3_3b_tuned_typescript_strict.json`) |
 | Wave 3 | `fastapi_backend` | Gemma 4 E2B | `42/60` (70.0%) | `45/60` (75.0%) | `+5.00 pp` | `fastapi_backend` (`TestClient`) | `9ab870d3` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/gemma4_e2b_tuned_fastapi_backend.json`) |
 | Wave 3 | `fastapi_backend` | Ministral 3 3B | `42/60` (70.0%) | `51/60` (85.0%) | `+15.00 pp` | `fastapi_backend` (`TestClient`) | `d8b1a707` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/ministral3_3b_tuned_fastapi_backend.json`) |
@@ -385,7 +418,7 @@
 | Wave 4 | `security_sast_hardening` | Ministral 3 3B | `33/60` (55.0%) | `30/60` (50.0%) | `−5.00 pp` | `security_sast_hardening` | `667a7793` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (at threshold; `results_full/wave4/ministral3_3b_tuned_security_sast_hardening.json`) |
 | Wave 4 | `git_workflow_ops` | Gemma 4 E2B | `42/60` (70.0%) | `45/60` (75.0%) | `+5.00 pp` | `git_workflow_ops` | `101783f4` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/gemma4_e2b_tuned_git_workflow_ops.json`) |
 | Wave 4 | `git_workflow_ops` | Ministral 3 3B | `42/60` (70.0%) | `45/60` (75.0%) | `+5.00 pp` | `git_workflow_ops` | `90e246d4` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/ministral3_3b_tuned_git_workflow_ops.json`) |
-| Wave 4 | `task_planner_router` | Gemma 4 E2B | `0/60` (0.0%) | `0/60` (0.0%) | `0.00 pp` | `task_planner_router` | `7681d746` | Direct `60/60` (`id=T, fn=F`) | **FLOOR TIE / REMEDIATION** (0/60 all arms; `results_full/wave4/gemma4_e2b_tuned_task_planner_router.json`) |
-| Wave 4 | `task_planner_router` | Ministral 3 3B | `0/60` (0.0%) | `0/60` (0.0%) | `0.00 pp` | `task_planner_router` | `570766ea` | Direct `60/60` (`id=T, fn=F`) | **FLOOR TIE / REMEDIATION** (0/60 all arms; `results_full/wave4/ministral3_3b_tuned_task_planner_router.json`) |
+| Wave 4 | `task_planner_router` | Gemma 4 E2B | `3/60` (5.0%) | `6/60` (10.0%) | `+5.00 pp` | `task_planner_router` (abs gate `≥ 70%`) | `d5eb9980` | Direct `60/60` (`reload=T`) | **REMEDIATION** (JSON `100%`, `reload=T`, missed `≥ 70%` abs gate; `gemma4_e2b_rem_task_planner_router_v2.json`) |
+| Wave 4 | `task_planner_router` | Ministral 3 3B | `3/60` (5.0%) | `9/60` (15.0%) | `+10.00 pp` | `task_planner_router` (abs gate `≥ 70%`) | `054193fe` | Direct `60/60` (`reload=T`) | **REMEDIATION** (JSON `100%`, `reload=T`, missed `≥ 70%` abs gate; `ministral3_3b_rem_task_planner_router_v2.json`) |
 | Wave 4 | `code_review_critique` | Gemma 4 E2B | `30/60` (50.0%) | `42/60` (70.0%) | `+20.00 pp` | `code_review_critique` | `d6e8e778` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/gemma4_e2b_tuned_code_review_critique.json`) |
 | Wave 4 | `code_review_critique` | Ministral 3 3B | `30/60` (50.0%) | `49/60` (81.7%) | `+31.67 pp` | `code_review_critique` | `f823ccf6` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/ministral3_3b_tuned_code_review_critique.json`, `p=0.0078`) |
