@@ -246,6 +246,79 @@
 
 ---
 
+## 1g. Wave 3b (`java_core`, `matlab_sim`) & Wave 4 (Final 6 Roles) — Full 27/27 Roster Completion (`82998b7`, `git_dirty: false`)
+
+- **Isolated JDK & GNU Octave Preflight (`C:\Users\jmc53\.ncm_backbone_research\results_full\wave3\jdk_octave_preflight.json`):**
+  - **Java (`java_core`):** `C:\Program Files\Java\jdk-27.0.1.1\bin\javac.exe` (`javac 27.0.1.1`) — `pos: PASS`, `neg_logic: FAIL (RuntimeException)`, `neg_compile: FAIL (illegal start of expression)` (`java.ok: true`).
+  - **Octave (`matlab_sim`):** `C:\Program Files\GNU Octave\Octave-11.3.0\mingw64\bin\octave-cli.exe` (`GNU Octave 11.3.0`) — `pos: PASS`, `neg_logic: FAIL (assert failed)` (`octave.ok: true`).
+  - Both toolchain bin directories were prepended to `PATH` for all Wave 3b/4 training and evaluation runs.
+- **Fresh Independent GLM 5.3 Flash (`ncm-qaqc`, `zai-glm-5-3-flash`) Blind Suites (20 natively verified cases each, full 64-char SHA-256s, `0` blind overlap):**
+  - `blind_java_core_v1.json`: `73b2ac98b4b1fbcdcd489397316ee3b63a24b586188e08cb8945e591481ca782`
+  - `blind_matlab_sim_v1.json`: `ddd888a630fd79c3780649a690df9a7d9c4c2ba891e4374426883acc5bfb36e8`
+  - `blind_shell_cli_ops_v1.json`: `ae7e476432656b4a9536baedd8d39455fb3bdcf7c07115c551b5807aa639205c`
+  - `blind_devops_config_yaml_v1.json`: `ae03d39b50870193daa0fcc95c51b2c974ffaec5815189a8e16087c260312d9c`
+  - `blind_security_sast_hardening_v1.json`: `67f13cf3ca21113fff5d0f9e68d5708bc81b76fe960dd62ccc57584faae07e5d`
+  - `blind_git_workflow_ops_v1.json`: `6eadd75692b44a51baafe50adf2bc43a5c34fca0f585d022914296bf124d4245`
+  - `blind_task_planner_router_v1.json`: `287231bea642b75f441ec62583a529c792ad2842b50f7af4313c28c762b22246`
+  - `blind_code_review_critique_v1.json`: `fa5d2730cd00ed1ec931856ae207f590ebffd195d5ec29a15e550bf5dd99be8e` (10 `PASS` + 10 `FAIL` balanced; `public_unit_tests: []`)
+- **Deduplicated Splits (`C:\Users\jmc53\.ncm_backbone_research\datasets\wave4\wave4_manifest.json`, 8/8 `family_disjoint`, `0` train/val family overlap, `0` blind overlap):**
+  - `java_core`: `1,200` train (`f64b54392b5bf0b3a868d73847171f7bd54804e7365e4587e225b27c22f8c898`) / `100` val (`851e4c3f4ea784ae933c40f3d52f09e8de874282d3aeacc8230a5b36b056cc0d`)
+  - `matlab_sim`: `220` train (`1f9dc12518ff6e1897dac7e2a64b60f823e2f99f1fe0e2de02cd368583a6238f`) / `25` val (`da1d084b636497b3aca78af18763295d411ec7593b216738f4f59152b70903b7`)
+  - `shell_cli_ops`: `344` train (`adc86f5852113a5b2398aa311eec67338fd75be646213aab4babf018ac3a8922`) / `40` val (`3b93b0b6611839a73587bd3ee35f41ebaccabc99273644d37e3e0c7ddfde6356`)
+  - `devops_config_yaml`: `314` train (`87d6c6c82f41cb30ab297340c9ea4625a261ff1db322a1337c31a8da694df616`) / `30` val (`42c04b11c53f6097617c16d0956f4ee239d45d03bd6fc1e635b5bc7d69611e00`)
+  - `security_sast_hardening`: `970` train (`3aaee36ffcb02cef5012ec157259b1b603a3622587ea3ac7058f6a8dc29cb241`) / `80` val (`a198e4878980091e42c527add955fdf9d9e0dbdc9ef5b56c8b54d682dfab1c36`)
+  - `git_workflow_ops`: `278` train (`9032f21a541388f9c31e6fcda6ccbf64c1881ad35a7c3c56ef85d37c7365dceb`) / `30` val (`6c8f7ea5d9f7d93f739166c0f766d0e07d3afb61e4bc475e98a35637462d7905`)
+  - `task_planner_router`: `400` train (`8813dc292266bd61c8eb806436d7ed5417545aab316773f3bc2bea52545ddee0`) / `40` val (`b443667837bb63ffa99bacab82d629deac24a93483df8a9c06dec0a4aa5982cd`)
+  - `code_review_critique`: `410` train (`2f60692e9fae6312be494973cfb5e8cb1bc75e155beeae6d9a4b033feccf2d6c`) / `40` val (`158384249eb905a637008fcc7dca2e4ae2b812f175e44ce2065e3385c5028efa`)
+
+| Role (Verifier) | Arm (Adapter SHA-256 prefix) | Pooled (`n=60`) | Case Mean ± SE | Case-Clustered Δ vs Qwen (W/R/T, p) | `p50 / p95` | Reload (`ok`) | Direct Exec | Gate (`≥ −5.0 pp`) |
+|---|---|---:|---:|---|---:|:---:|:---:|:---:|
+| **`java_core`** (`javac 27.0.1.1`) | `qwen_promoted` (`ea1e2baa`) | `30/60` | 50.00% ± 9.52% | — | `6.71s / 17.90s` | `True` | `60/60` | Control |
+| **`java_core`** (`javac 27.0.1.1`) | `gemma4_e2b` (`fbcd946a`) | `3/60` | 5.00% ± 2.73% | **−45.00 pp** (`1W/13R/6T`, `p=0.0007`) | `21.82s / 39.98s` | `False`† | `60/60` | **REMEDIATION** (`56/60` brace/compile fails) |
+| **`java_core`** (`javac 27.0.1.1`) | **`ministral3_3b`** (`0c61757d`) | **`54/60`** | **90.00% ± 6.88%** | **+40.00 pp** (`12W/1R/7T`, `p=0.0061`) | `5.02s / 8.86s` | **`True`** | **`60/60`** | **PASS** (`0/60` compile fails) |
+| **`matlab_sim`** (`Octave 11.3.0`) | `qwen_promoted` (`ebfffd6b`) | `39/60` | 65.00% ± 10.94% | — | `3.54s / 13.26s` | `True` | `60/60` | Control |
+| **`matlab_sim`** (`Octave 11.3.0`) | **`gemma4_e2b`** (`49f1bd04`) | **`40/60`** | **66.67% ± 10.26%** | **+1.67 pp** (`2W/3R/15T`, `p=1.0`) | `5.71s / 21.96s` | **`True`** | **`60/60`** | **PASS** |
+| **`matlab_sim`** (`Octave 11.3.0`) | **`ministral3_3b`** (`b923d996`) | **`39/60`** | **65.00% ± 9.82%** | **0.00 pp** (`3W/3R/14T`, `p=1.0`) | `4.92s / 11.15s` | **`True`** | **`60/60`** | **PASS** |
+| **`shell_cli_ops`** | `qwen_promoted` (`1d983dc7`) | `27/60` | 45.00% ± 11.41% | — | `2.08s / 4.09s` | `True` | `60/60` | Control |
+| **`shell_cli_ops`** | **`gemma4_e2b`** (`c6df42a6`) | **`38/60`** | **63.33% ± 10.79%** | **+18.33 pp** (`4W/1R/15T`, `p=0.125`) | `2.98s / 7.43s` | **`True`** | **`60/60`** | **PASS** |
+| **`shell_cli_ops`** | **`ministral3_3b`** (`1147a900`) | **`30/60`** | **50.00% ± 11.47%** | **+5.00 pp** (`3W/2R/15T`, `p=1.0`) | `2.15s / 6.98s` | **`True`** | **`60/60`** | **PASS** |
+| **`devops_config_yaml`** | `qwen_promoted` (`810bd19a`) | `26/60` | 43.33% ± 11.11% | — | `6.20s / 14.34s` | `True` | `60/60` | Control |
+| **`devops_config_yaml`** | **`gemma4_e2b`** (`1ad45825`) | **`24/60`** | **40.00% ± 11.24%** | **−3.33 pp** (`2W/3R/15T`, `p=1.0`) | `9.84s / 26.42s` | **`True`** | **`60/60`** | **PASS** |
+| **`devops_config_yaml`** | **`ministral3_3b`** (`41678151`) | **`36/60`** | **60.00% ± 11.24%** | **+16.67 pp** (`6W/2R/12T`, `p=0.2891`) | `4.60s / 11.54s` | **`True`** | **`60/60`** | **PASS** |
+| **`security_sast_hardening`** | `qwen_promoted` (`a550d66f`) | `33/60` | 55.00% ± 11.41% | — | `2.20s / 6.35s` | `True` | `60/60` | Control |
+| **`security_sast_hardening`** | `gemma4_e2b` (`069045a9`) | `20/60` | 33.33% ± 10.54% | **−21.67 pp** (`1W/6R/13T`, `p=0.125`) | `6.43s / 18.52s` | `True` | `60/60` | **REMEDIATION** |
+| **`security_sast_hardening`** | **`ministral3_3b`** (`667a7793`) | **`30/60`** | **50.00% ± 11.47%** | **−5.00 pp** (`1W/2R/17T`, `p=1.0`) | `2.65s / 8.38s` | **`True`** | **`60/60`** | **PASS** (at threshold) |
+| **`git_workflow_ops`** | `qwen_promoted` (`c0bccfbd`) | `42/60` | 70.00% ± 10.51% | — | `0.61s / 1.85s` | `True` | `60/60` | Control |
+| **`git_workflow_ops`** | **`gemma4_e2b`** (`101783f4`) | **`45/60`** | **75.00% ± 9.93%** | **+5.00 pp** (`2W/1R/17T`, `p=1.0`) | `1.07s / 2.91s` | **`True`** | **`60/60`** | **PASS** |
+| **`git_workflow_ops`** | **`ministral3_3b`** (`90e246d4`) | **`45/60`** | **75.00% ± 9.93%** | **+5.00 pp** (`3W/2R/15T`, `p=1.0`) | `0.56s / 1.55s` | **`True`** | **`60/60`** | **PASS** |
+| **`task_planner_router`** | `qwen_promoted` (`5d9fe002`) | `0/60` | 0.00% ± 0.00% | — | `8.36s / 15.67s` | `True` | `60/60` | Control (`0/60` floor) |
+| **`task_planner_router`** | `gemma4_e2b` (`7681d746`) | `0/60` | 0.00% ± 0.00% | **0.00 pp** (`0W/0R/20T`, `p=1.0`) | `15.56s / 29.74s` | `False`† | `60/60` | **FLOOR TIE / REMEDIATION** (0/60 all arms) |
+| **`task_planner_router`** | `ministral3_3b` (`570766ea`) | `0/60` | 0.00% ± 0.00% | **0.00 pp** (`0W/0R/20T`, `p=1.0`) | `6.26s / 10.73s` | `False`† | `60/60` | **FLOOR TIE / REMEDIATION** (0/60 all arms) |
+| **`code_review_critique`** | `qwen_promoted` (`a1c4cdd3`) | `30/60` | 50.00% ± 11.47% | — | `1.37s / 3.99s` | `True` | `60/60` | Control |
+| **`code_review_critique`** | **`gemma4_e2b`** (`d6e8e778`) | **`42/60`** | **70.00% ± 10.51%** | **+20.00 pp** (`4W/0R/16T`, `p=0.125`) | `2.11s / 7.98s` | **`True`** | **`60/60`** | **PASS** |
+| **`code_review_critique`** | **`ministral3_3b`** (`f823ccf6`) | **`49/60`** | **81.67% ± 7.83%** | **+31.67 pp** (`8W/0R/12T`, `p=0.0078`) | `6.15s / 23.70s` | **`True`** | **`60/60`** | **PASS** |
+
+- †`reload_ok=False` on `gemma4_e2b/java_core` and both candidates on `task_planner_router` is strictly `pre_reload_role_passed=False` (capability miss finding a greedy `T=0` passing fixture), **not** an adapter-switching/reload failure (`identity_ok=True`, `backbone_reused_on_reload=True`, and `pre/post_reload_anchor_passed=True` on `core` in all 3 cases). On `task_planner_router`, all 3 backbones including Qwen scored `0/60` on the 4–5 step blind DAGs (training corpus teaches 2–3 step DAGs; Qwen hallucinated `'api_backend'`, Gemma emitted `0/60` AST-fail JSON missing `required_experts`, Ministral had `27/60` JSON syntax fails).
+- **Full 64-char Adapter SHA-256s (Wave 3b + Wave 4):**
+  - `gemma4_e2b/java_core`: `fbcd946a0e61792627322365b335b61c900bc54218b843feef3f54010f84bc47`
+  - `ministral3_3b/java_core`: `0c61757d4ccc2d1a44e5ec982173be4a5c42fe80aeb2178185e693d007adbef2`
+  - `gemma4_e2b/matlab_sim`: `49f1bd045c14b59afea5afa783f250934c5b9e19d365f35f0bf9e81377171430`
+  - `ministral3_3b/matlab_sim`: `b923d996d67abdee47b6e85b5084625a1310dc6d982c8de24c7ac79e83d8fb1c`
+  - `gemma4_e2b/shell_cli_ops`: `c6df42a6a8c70ac983aebf218b11e8d83a56a94f3c617be22118b2277bd35792`
+  - `ministral3_3b/shell_cli_ops`: `1147a90021dd741aa5448f0790819f47b87f71c83c1c8b2d28fc8ee3290b9ecd`
+  - `gemma4_e2b/devops_config_yaml`: `1ad45825726e5ee4e34c1d30a39595d8516f2917fab3cbe0a16af078112fabcb`
+  - `ministral3_3b/devops_config_yaml`: `41678151ba6fffb3d882aff6f6d69bcaf02c12fc161b489622f641962a0ee8a9`
+  - `gemma4_e2b/security_sast_hardening`: `069045a9484b572180a4cc4c1680c61d7ae70e916f6be78ee461acd20ffd2238`
+  - `ministral3_3b/security_sast_hardening`: `667a77931ad228f9baa7b98e03ecda3c7f2a74e7df41fd2e2e4efeaf05be7c3a`
+  - `gemma4_e2b/git_workflow_ops`: `101783f412782d6aad987b9bad905b3e7fb8762437618c0cb63a5a7e9f0697e9`
+  - `ministral3_3b/git_workflow_ops`: `90e246d4fc754799ff84c780d1e6e3621337ed7d14033ed0c731c0d776b95f0f`
+  - `gemma4_e2b/task_planner_router`: `7681d7467dccfcb45d749a5d5ce11a009d7969ce8c3fbf90459ffb26eb152a8d`
+  - `ministral3_3b/task_planner_router`: `570766ead0f8deaaf87465f1bb44ed21657564baa0cd29c7ec9e45f48b519cdb`
+  - `gemma4_e2b/code_review_critique`: `d6e8e778611efc13909dd4f7c7f88bd9e9d1a3b952cd365fefdf17db3a109555`
+  - `ministral3_3b/code_review_critique`: `f823ccf6e4ac200a00d48b2b95b7d34c9cf261051a8adf01baa5e58e7351c138`
+
+---
+
 ## 2. Corpus & Toolchain Readiness Inventory (Waves 1–4)
 
 | Wave | Ready Roles | Blocked / Partial Roles & Exact Blocker |
@@ -253,8 +326,8 @@
 | **Anchors (2)** | `regex_parsing`, `data` — **QUALIFIED** on both backbones (Sol sign-offs on file) | None (`SOAK-RX-01` greedy `T=0` tracked on Gemma) |
 | **Wave 1 (5)** | `core` (PASS both), `algo_competitive` (remediation), `scimath` (`numpy/scipy/sympy` OK, `pool_a_scimath_v23.jsonl` 828 rows), `math_pot` (`pool_a_math_pot.jsonl` 3,500 rows) | `grid`: corpus ready (`pool_a_grid.jsonl` 153 + `grid_synth.jsonl` 157), `numpy/scipy` OK, but **`pandapower` & `pypsa` MISSING** in venv (verify if corpus requires them or pure NumPy/SciPy) |
 | **Wave 2 (7)** | **All 7 READY:** `logic_reasoner` (4,400), `stem_mcq_cot` (2,500), `sql_analytics` (2,208, `sqlite3` OK), `structured_data_extract` (1,050), `bugfix_diff_patch` (1,050), `api_schema_contracts` (1,050, `pydantic` OK), `unit_test_synth` (305) | None |
-| **Wave 3 (7)** | **4 READY:** `web_ui` (341), `web_js` (3,979, `node` OK), `typescript_strict` (286, `node` OK), `fastapi_backend` (200, `fastapi/httpx` OK) | **3 TOOLCHAIN BLOCKERS:** `java_core` (`java` JRE present, **`javac` JDK missing** — compiler skipped); `matlab_sim` (**`octave-cli`/`octave` missing**); `godot_4_7` (static rules OK, **`godot` binary missing** for headless CLI) |
-| **Wave 4 (6)** | **All 6 READY:** `shell_cli_ops` (456), `devops_config_yaml` (344, `pyyaml` OK), `security_sast_hardening` (1,050), `git_workflow_ops` (308, `git` OK), `task_planner_router` (444), `code_review_critique` (450) | None |
+| **Wave 3 (7)** | **ALL 7 EVALUATED:** `godot_4_7` (Godot `4.7.2` headless), `web_ui`, `web_js` (`node`), `typescript_strict` (`node`), `fastapi_backend` (`TestClient`), `java_core` (`javac 27.0.1.1`), `matlab_sim` (`Octave 11.3.0`) | None (JDK `27.0.1.1`, GNU Octave `11.3.0`, and Godot `4.7.2` all preflight-verified) |
+| **Wave 4 (6)** | **ALL 6 EVALUATED:** `shell_cli_ops` (456), `devops_config_yaml` (344), `security_sast_hardening` (1,050), `git_workflow_ops` (308), `task_planner_router` (444), `code_review_critique` (450) | None (`task_planner_router` scored `0/60` on all 3 arms including Qwen; floor-tie diagnosis recorded) |
 
 ---
 
@@ -296,23 +369,23 @@
 | Wave 3 | `web_ui` | Ministral 3 3B | `60/60` (100%) | `60/60` (100%) | `0.00 pp` | `web_ui` (+ selectors) | `107b9fd1` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/ministral3_3b_tuned_web_ui.json`) |
 | Wave 3 | `web_js` | Gemma 4 E2B | `43/60` (71.7%) | `43/60` (71.7%) | `0.00 pp` | `web_js` (`node`) | `ed0093ff` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/gemma4_e2b_tuned_web_js.json`) |
 | Wave 3 | `web_js` | Ministral 3 3B | `43/60` (71.7%) | `45/60` (75.0%) | `+3.33 pp` | `web_js` (`node`) | `5e132647` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/ministral3_3b_tuned_web_js.json`) |
-| Wave 3 | `java_core` | Gemma 4 E2B | Pending | Pending | — | `java_core` (**`javac` missing**) | — | None | **BLOCKED (Toolchain)** — JRE present, JDK `javac` missing (`pool_b_java_core.jsonl` 3,990) |
-| Wave 3 | `java_core` | Ministral 3 3B | Pending | Pending | — | `java_core` (**`javac` missing**) | — | None | **BLOCKED (Toolchain)** — JRE present, JDK `javac` missing (`pool_b_java_core.jsonl` 3,990) |
-| Wave 3 | `matlab_sim` | Gemma 4 E2B | Pending | Pending | — | `matlab_sim` (**`octave` missing**) | — | None | **BLOCKED (Toolchain)** — `octave-cli` missing (`pool_b_matlab_sim.jsonl` 245) |
-| Wave 3 | `matlab_sim` | Ministral 3 3B | Pending | Pending | — | `matlab_sim` (**`octave` missing**) | — | None | **BLOCKED (Toolchain)** — `octave-cli` missing (`pool_b_matlab_sim.jsonl` 245) |
+| Wave 3 | `java_core` | Gemma 4 E2B | `30/60` (50.0%) | `3/60` (5.0%) | `−45.00 pp` | `java_core` (`javac 27.0.1.1`) | `fbcd946a` | Direct `60/60` (`id=T, fn=F`) | **REMEDIATION** (`results_full/wave4/gemma4_e2b_tuned_java_core.json`; `56/60` brace/compile fails) |
+| Wave 3 | `java_core` | Ministral 3 3B | `30/60` (50.0%) | `54/60` (90.0%) | `+40.00 pp` | `java_core` (`javac 27.0.1.1`) | `0c61757d` | Direct `60/60` (`reload=T`) | **WAVE 3B PASS** (`results_full/wave4/ministral3_3b_tuned_java_core.json`, `p=0.0061`) |
+| Wave 3 | `matlab_sim` | Gemma 4 E2B | `39/60` (65.0%) | `40/60` (66.7%) | `+1.67 pp` | `matlab_sim` (`Octave 11.3.0`) | `49f1bd04` | Direct `60/60` (`reload=T`) | **WAVE 3B PASS** (`results_full/wave4/gemma4_e2b_tuned_matlab_sim.json`) |
+| Wave 3 | `matlab_sim` | Ministral 3 3B | `39/60` (65.0%) | `39/60` (65.0%) | `0.00 pp` | `matlab_sim` (`Octave 11.3.0`) | `b923d996` | Direct `60/60` (`reload=T`) | **WAVE 3B PASS** (`results_full/wave4/ministral3_3b_tuned_matlab_sim.json`) |
 | Wave 3 | `typescript_strict` | Gemma 4 E2B | `60/60` (100%) | `45/60` (75.0%) | `−25.00 pp` | `typescript_strict` (`node`) | `a72637ab` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave3/gemma4_e2b_tuned_typescript_strict.json`) |
 | Wave 3 | `typescript_strict` | Ministral 3 3B | `60/60` (100%) | `60/60` (100%) | `0.00 pp` | `typescript_strict` (`node`) | `dc67a19f` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/ministral3_3b_tuned_typescript_strict.json`) |
 | Wave 3 | `fastapi_backend` | Gemma 4 E2B | `42/60` (70.0%) | `45/60` (75.0%) | `+5.00 pp` | `fastapi_backend` (`TestClient`) | `9ab870d3` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/gemma4_e2b_tuned_fastapi_backend.json`) |
 | Wave 3 | `fastapi_backend` | Ministral 3 3B | `42/60` (70.0%) | `51/60` (85.0%) | `+15.00 pp` | `fastapi_backend` (`TestClient`) | `d8b1a707` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/ministral3_3b_tuned_fastapi_backend.json`) |
-| Wave 4 | `shell_cli_ops` | Gemma 4 E2B | Pending | Pending | — | `shell_cli_ops` (OK) | — | None | **PENDING (Ready)** — `v26_shell_cli_ops.jsonl` (456) |
-| Wave 4 | `shell_cli_ops` | Ministral 3 3B | Pending | Pending | — | `shell_cli_ops` (OK) | — | None | **PENDING (Ready)** — `v26_shell_cli_ops.jsonl` (456) |
-| Wave 4 | `devops_config_yaml` | Gemma 4 E2B | Pending | Pending | — | `devops_config_yaml` (OK) | — | None | **PENDING (Ready)** — `v26_devops_config_yaml.jsonl` (344) |
-| Wave 4 | `devops_config_yaml` | Ministral 3 3B | Pending | Pending | — | `devops_config_yaml` (OK) | — | None | **PENDING (Ready)** — `v26_devops_config_yaml.jsonl` (344) |
-| Wave 4 | `security_sast_hardening` | Gemma 4 E2B | Pending | Pending | — | `security_sast_hardening` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_security_sast_hardening.jsonl` (1,050) |
-| Wave 4 | `security_sast_hardening` | Ministral 3 3B | Pending | Pending | — | `security_sast_hardening` (OK) | — | Fallback `core` | **PENDING (Ready)** — `v26_security_sast_hardening.jsonl` (1,050) |
-| Wave 4 | `git_workflow_ops` | Gemma 4 E2B | Pending | Pending | — | `git_workflow_ops` (`git` OK) | — | None | **PENDING (Ready)** — `v32_git_workflow_ops.jsonl` (308) |
-| Wave 4 | `git_workflow_ops` | Ministral 3 3B | Pending | Pending | — | `git_workflow_ops` (`git` OK) | — | None | **PENDING (Ready)** — `v32_git_workflow_ops.jsonl` (308) |
-| Wave 4 | `task_planner_router` | Gemma 4 E2B | Pending | Pending | — | `task_planner_router` (OK) | — | None | **PENDING (Ready)** — `v32_task_planner_router.jsonl` (444) |
-| Wave 4 | `task_planner_router` | Ministral 3 3B | Pending | Pending | — | `task_planner_router` (OK) | — | None | **PENDING (Ready)** — `v32_task_planner_router.jsonl` (444) |
-| Wave 4 | `code_review_critique` | Gemma 4 E2B | Pending | Pending | — | `code_review_critique` (OK) | — | None | **PENDING (Ready)** — `v32_code_review_critique.jsonl` (450) |
-| Wave 4 | `code_review_critique` | Ministral 3 3B | Pending | Pending | — | `code_review_critique` (OK) | — | None | **PENDING (Ready)** — `v32_code_review_critique.jsonl` (450) |
+| Wave 4 | `shell_cli_ops` | Gemma 4 E2B | `27/60` (45.0%) | `38/60` (63.3%) | `+18.33 pp` | `shell_cli_ops` | `c6df42a6` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/gemma4_e2b_tuned_shell_cli_ops.json`) |
+| Wave 4 | `shell_cli_ops` | Ministral 3 3B | `27/60` (45.0%) | `30/60` (50.0%) | `+5.00 pp` | `shell_cli_ops` | `1147a900` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/ministral3_3b_tuned_shell_cli_ops.json`) |
+| Wave 4 | `devops_config_yaml` | Gemma 4 E2B | `26/60` (43.3%) | `24/60` (40.0%) | `−3.33 pp` | `devops_config_yaml` | `1ad45825` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/gemma4_e2b_tuned_devops_config_yaml.json`) |
+| Wave 4 | `devops_config_yaml` | Ministral 3 3B | `26/60` (43.3%) | `36/60` (60.0%) | `+16.67 pp` | `devops_config_yaml` | `41678151` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/ministral3_3b_tuned_devops_config_yaml.json`) |
+| Wave 4 | `security_sast_hardening` | Gemma 4 E2B | `33/60` (55.0%) | `20/60` (33.3%) | `−21.67 pp` | `security_sast_hardening` | `069045a9` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave4/gemma4_e2b_tuned_security_sast_hardening.json`) |
+| Wave 4 | `security_sast_hardening` | Ministral 3 3B | `33/60` (55.0%) | `30/60` (50.0%) | `−5.00 pp` | `security_sast_hardening` | `667a7793` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (at threshold; `results_full/wave4/ministral3_3b_tuned_security_sast_hardening.json`) |
+| Wave 4 | `git_workflow_ops` | Gemma 4 E2B | `42/60` (70.0%) | `45/60` (75.0%) | `+5.00 pp` | `git_workflow_ops` | `101783f4` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/gemma4_e2b_tuned_git_workflow_ops.json`) |
+| Wave 4 | `git_workflow_ops` | Ministral 3 3B | `42/60` (70.0%) | `45/60` (75.0%) | `+5.00 pp` | `git_workflow_ops` | `90e246d4` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/ministral3_3b_tuned_git_workflow_ops.json`) |
+| Wave 4 | `task_planner_router` | Gemma 4 E2B | `0/60` (0.0%) | `0/60` (0.0%) | `0.00 pp` | `task_planner_router` | `7681d746` | Direct `60/60` (`id=T, fn=F`) | **FLOOR TIE / REMEDIATION** (0/60 all arms; `results_full/wave4/gemma4_e2b_tuned_task_planner_router.json`) |
+| Wave 4 | `task_planner_router` | Ministral 3 3B | `0/60` (0.0%) | `0/60` (0.0%) | `0.00 pp` | `task_planner_router` | `570766ea` | Direct `60/60` (`id=T, fn=F`) | **FLOOR TIE / REMEDIATION** (0/60 all arms; `results_full/wave4/ministral3_3b_tuned_task_planner_router.json`) |
+| Wave 4 | `code_review_critique` | Gemma 4 E2B | `30/60` (50.0%) | `42/60` (70.0%) | `+20.00 pp` | `code_review_critique` | `d6e8e778` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/gemma4_e2b_tuned_code_review_critique.json`) |
+| Wave 4 | `code_review_critique` | Ministral 3 3B | `30/60` (50.0%) | `49/60` (81.7%) | `+31.67 pp` | `code_review_critique` | `f823ccf6` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/ministral3_3b_tuned_code_review_critique.json`, `p=0.0078`) |
