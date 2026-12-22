@@ -1,7 +1,7 @@
-# Full-Roster 27-Specialist Backbone Qualification — Protocol, Readiness Inventory & Wave 1–2b Status Matrix
+# Full-Roster 27-Specialist Backbone Qualification — Protocol, Readiness Inventory & Wave 1–2 + Remediation Status Matrix
 
 - **Authorized By:** Sol (`sol-wave1b-review-and-wave2-handoff.md`, `sol-wave1a-review-and-wave1b-handoff.md`, `gemini-27-specialist-qualification-handoff.md`) & shared GPU queue (`NCM_QUALIFICATION_HANDOFF.md`)
-- **Branch / Evaluation Commits:** `research/us-specialist-backbone` @ Wave 1a `d696fbe`, Wave 1b & `algo_competitive` remediation `a040e20`, Wave 2a + `grid`/`scimath` WSL `bwrap` `f0ccff1`, Wave 2b + Godot 4.7.2 headless preflight **`7978e56`** (`git_dirty: false` on all runs)
+- **Branch / Evaluation Commits:** `research/us-specialist-backbone` @ Wave 1a `d696fbe`, Wave 1b `a040e20`, Wave 2a `f0ccff1`, Wave 2b `7978e56`, Wave 1–2 Remediation Batch + `bwrap` prelude parity **`8f3beee564afd8d382d82c5f93828a58043bb4a0`** (`git_dirty: false` on all runs)
 - **Read-Only Promoted Baseline Roster:** `ncm_platform/config/registry_v32_15b_27experts.json` (raw SHA-256 **`c5c1ab8c06465608f6614145e7a5b12dab0e12fc8f21dfec13fd414b21c72a79`** — verified untouched; `27/27` promoted Qwen adapters present)
 - **Pinned Candidate Backbones:**
   - **US-developed track:** `google/gemma-4-E2B-it` @ `4adf15748de9e1a0097b6274cee9c15836c41c37` (4-bit NF4, `_NoMmapSafeOpen` hardened streaming loader)
@@ -163,6 +163,37 @@
 
 ---
 
+## 1e. Wave 1–2 Remediation Batch & `bwrap` Prelude Parity (`8f3beee`, `git_dirty: false`)
+
+- **`bwrap` Core-Anchor Reload Fix (`8f3beee`) & Gemma `grid` Closure (`gemma4_e2b_grid_bwrap_reload_recheck.json`):**
+  - Root cause: `verify_python_candidate_bwrap` in `wsl_sandboxed_evalplus.py` ran with empty `ns = {}` (missing `_sandbox_prelude_for` stdlib/pandas prelude), causing `NameError` on `core`/`data` anchor fixtures omitting stdlib imports.
+  - Fixed at `8f3beee` and re-verified Gemma `grid` (`1ebbb666...`) paired with `core` (`de039551...`) under `NCM_BWRAP_VERIFY=1`: **`reload_ok=True`** (`identity_ok=True`, `functional_ok=True`, `W1G-GRID-026` PASS + `W1-CORE-002` PASS pre/post reload, `reload_ms=784.84`). **Closes Gemma's scoped NumPy/SciPy `grid` pilot.**
+- **Fresh Independent GLM 5.3 Flash (`ncm-qaqc`, `zai-glm-5-3-flash`) Confirmation Blind Suites (20 verified cases each, full 64-char SHA-256s, `0` overlap with train/val & all prior blind suites):**
+  - `blind_structured_data_extract_v2.json`: `e0a93a6c8783f5ec36fdd615329c207bfb965aee2bae1c162a65842134823505`
+  - `blind_api_schema_contracts_v2.json`: `87411ff5b4ca0f0a16302667b4ab9492161f598ca55a9fbed0d0b381fa60d855`
+  - `blind_scimath_v2.json`: `ba69629edb33a6a76c5524cd70d1088c3ce56aa03ce0354c7d57f30204318679`
+  - `blind_algo_competitive_v3.json`: `f807801fc8eeb0a15bc653e2a0db6398866d69fb418b86836677c9e98e909bf1`
+- **Deduplicated Remediation Splits (`C:\Users\jmc53\.ncm_backbone_research\datasets\remediation\remediation_manifest.json`):**
+  - `structured_data_extract`: `124` train (`ee2090a0904192dd35e0803c1df117e234b0e50b853b6da51500ca94e27b71a4`) / `20` val (`4ba44cadd1700ea10df7b1f50c75f89d6710ebab14bcda6dbbc4f27cadc763fc`) (`balanced_template_subsample` to prevent synthetic template overfitting).
+  - `api_schema_contracts`: `120` train (`1e1675cb300a5b09790a35388f4e9a1ff139e22fe7dcae01eb25f313ea5ea2de`) / `30` val (`86e810160a9bbc1d6e274c6c69ab4a717fd83bc6868e6abf1052c36ca107d8dc`), `family_disjoint` (`0` family overlap).
+  - `scimath`: `673` train (`8f2eddec38d215eb59665da2f403fafe32e5b51dd25f7ea4cccd2505d98421c4`) / `80` val (`3347c58f5ccc77573a0ba591db455469e2287e110e38190ff9246ec5398654b8`), `family_disjoint` (`8` blind overlaps excluded).
+  - `algo_competitive`: `3,241` train (`602080adbcb6170ad790b27e66dd917bb8a3f6bb42d89af14a3b9aec136a5dd5`) / `120` val (`0db5eb0eafa16601ddcfda5463992b7717a25750340993b4f238646d79fe8ba7`), `family_disjoint`.
+
+| Target Role & Backbone | Control (Qwen) | Candidate (Remediated) | Δ vs Qwen (W/R/T, p) | `p50 / p95` | `ast_fail` | Reload (`ok`) | Direct Exec | Gate (`≥ −5.0 pp`) |
+|---|---:|---:|---|---:|---:|:---:|:---:|:---:|
+| **`structured_data_extract`** (Ministral `97cc7b80`) | `8/60` (13.3%) | **`21/60` (35.0%)** | **+21.67 pp** (`6W/1R/13T`, `p=0.0469`) | `3.29s / 11.40s` | `0` | **`True`** | **`60/60`** | **PASS** |
+| **`api_schema_contracts`** (Ministral `1814207f`) | `48/60` (80.0%) | **`51/60` (85.0%)** | **+5.00 pp** (`3W/2R/15T`, `p=1.0`) | `4.37s / 11.72s` | `0` | **`True`** | **`60/60`** | **PASS** |
+| **`scimath`** (Gemma `394f7623`, `bwrap`) | `49/60` (81.7%) | `44/60` (73.3%) | **−8.33 pp** (`2W/4R/14T`, `p=0.5938`) | `5.67s / 12.76s` | `0` | `True` | `60/60` | **REMEDIATION** (narrowed `−13.3 → −8.3 pp`, `bwrap` OK) |
+| **`algo_competitive`** (Gemma `69f3f04d`, `max_new=208`) | `41/60` (68.3%) | `30/60` (50.0%) | **−18.33 pp** (`2W/6R/12T`, `p=0.2891`) | `29.96s / 80.42s` | `0` | `True` | `60/60` | **REMEDIATION** (p95 `94→80s`, v2 `a2895753` stronger at `−10 pp`) |
+
+- **Full 64-char Remediated Adapter SHA-256s:**
+  - `ministral3_3b/structured_data_extract_rem`: `97cc7b804d0a6307059f10d3433ad7f0b299048ef9a55ee8d56a38efb20a32be`
+  - `ministral3_3b/api_schema_contracts_rem`: `1814207f44deea16db538704e0f43d6eeaca80f47dc7087d36d05d1452a0bd8e`
+  - `gemma4_e2b/scimath_rem`: `394f7623f57c690becaca33a37633977586406e848368381db41376815c2aead`
+  - `gemma4_e2b/algo_competitive_rem`: `69f3f04d5c068bffc2cb2bcaae86b38eff738b3fc6e08e42f7db1a920ab323fd`
+
+---
+
 ## 2. Corpus & Toolchain Readiness Inventory (Waves 1–4)
 
 | Wave | Ready Roles | Blocked / Partial Roles & Exact Blocker |
@@ -187,9 +218,9 @@
 | Wave 1 | `core` | Ministral 3 3B | `17/60` (28.3%) | `20/60` (33.3%) | `+5.00 pp` | `python_ast_exec` | `1b172f00` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1a-review-and-wave1b-handoff.md`) |
 | Wave 1 | `algo_competitive` | Gemma 4 E2B | `48/60` (80.0%) | `42/60` (70.0%) | `−10.00 pp` | `python_ast_exec` (`max_new=256`) | `a2895753` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave1b/gemma4_e2b_tuned_algo_v2.json`; +30 pp vs v1, AST fails `11→1`, 5 pp short) |
 | Wave 1 | `algo_competitive` | Ministral 3 3B | `48/60` (80.0%) | `49/60` (81.7%) | `+1.67 pp` | `python_ast_exec` (`max_new=256`) | `815c9569` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1b-review-and-wave2-handoff.md`) |
-| Wave 1 | `scimath` | Gemma 4 E2B | `35/60` (58.3%) | `27/60` (45.0%) | `−13.33 pp` | `python_ast_exec` (`bwrap` ready) | `41a6252b` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave1b/gemma4_e2b_tuned_scimath.json`; 0 AST/cap fails) |
+| Wave 1 | `scimath` | Gemma 4 E2B | `49/60` (81.7%) | `44/60` (73.3%) | `−8.33 pp` | `python_ast_exec` (`bwrap` PASS) | `394f7623` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/remediation/gemma4_e2b_rem_scimath.json`; narrowed `−13.3→−8.3 pp`, `bwrap` reload OK) |
 | Wave 1 | `scimath` | Ministral 3 3B | `35/60` (58.3%) | `34/60` (56.7%) | `−1.67 pp` | `python_ast_exec` (**`bwrap` PASS**) | `b66bb934` | Direct `60/60` (`reload=T`) | **CLOSED (`bwrap` PASS)** (`results_full/wave2/ministral3_3b_tuned_scimath_bwrap.json`) |
-| Wave 1 | `grid` | Gemma 4 E2B | `33/60` (55.0%) | `32/60` (53.3%) | `−1.67 pp` | `python_ast_exec` (`bwrap` NumPy/SciPy) | `1ebbb666` | Direct `60/60` (`role=T`, `anc=F`) | **SCOPED QUALITY PASS** (`bwrap` Core-anchor reload + `pandapower`/`pypsa` open) |
+| Wave 1 | `grid` | Gemma 4 E2B | `33/60` (55.0%) | `32/60` (53.3%) | `−1.67 pp` | `python_ast_exec` (**`bwrap` PASS**) | `1ebbb666` | Direct `60/60` (**`reload=T`**) | **SCOPED PILOT PASS** (`gemma4_e2b_grid_bwrap_reload_recheck.json`; `pandapower`/`pypsa` open) |
 | Wave 1 | `grid` | Ministral 3 3B | `33/60` (55.0%) | `30/60` (50.0%) | `−5.00 pp` | `python_ast_exec` (`bwrap` NumPy/SciPy) | `490ff89a` | Direct `60/60` (`reload=T`) | **SCOPED PILOT CLOSED** (`pandapower`/`pypsa` open) |
 | Wave 1 | `math_pot` | Gemma 4 E2B | `12/60` (20.0%) | `27/60` (45.0%) | `+25.00 pp` | `python_ast_exec` | `cd235e3b` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1b-review-and-wave2-handoff.md`, `p=0.043`) |
 | Wave 1 | `math_pot` | Ministral 3 3B | `12/60` (20.0%) | `20/60` (33.3%) | `+13.33 pp` | `python_ast_exec` | `a6a49986` | Direct `60/60` (`reload=T`) | **ACCEPTED (Sol)** (`sol-wave1b-review-and-wave2-handoff.md`) |
@@ -200,11 +231,11 @@
 | Wave 2 | `sql_analytics` | Gemma 4 E2B | `0/60` (0.0%†) | `57/60` (95.0%) | `+95.00 pp` | `sql_sqlite` | `33418f44` | Direct `60/60` (`reload=T`) | **ACCEPTED (Scoped)** (absolute SQLite accuracy; Qwen 2-tok EOS noted) |
 | Wave 2 | `sql_analytics` | Ministral 3 3B | `0/60` (0.0%†) | `42/60` (70.0%) | `+70.00 pp` | `sql_sqlite` | `30813c82` | Direct `60/60` (`reload=T`) | **ACCEPTED (Scoped)** (absolute SQLite accuracy; Qwen 2-tok EOS noted) |
 | Wave 2 | `structured_data_extract` | Gemma 4 E2B | `13/60` (21.7%) | `12/60` (20.0%) | `−1.67 pp` | `structured_data_extract` | `43d7c3b1` | Direct `60/60` (`reload=T`) | **ACCEPTED (Scoped)** (`results_full/wave2/gemma4_e2b_tuned_structured_data_extract.json`) |
-| Wave 2 | `structured_data_extract` | Ministral 3 3B | `13/60` (21.7%) | `2/60` (3.3%) | `−18.33 pp` | `structured_data_extract` | `b7e293f1` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave2/ministral3_3b_tuned_structured_data_extract.json`) |
+| Wave 2 | `structured_data_extract` | Ministral 3 3B | `8/60` (13.3%) | `21/60` (35.0%) | `+21.67 pp` | `structured_data_extract` | `97cc7b80` | Direct `60/60` (`reload=T`) | **REMEDIATION PASS** (`results_full/remediation/ministral3_3b_rem_structured_data_extract.json`, `p=0.0469`) |
 | Wave 2 | `bugfix_diff_patch` | Gemma 4 E2B | `30/60` (50.0%) | `33/60` (55.0%) | `+5.00 pp` | `bugfix_diff_patch` | `476e12ed` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/gemma4_e2b_tuned_bugfix_diff_patch.json`) |
 | Wave 2 | `bugfix_diff_patch` | Ministral 3 3B | `30/60` (50.0%) | `38/60` (63.3%) | `+13.33 pp` | `bugfix_diff_patch` | `ba918baf` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/ministral3_3b_tuned_bugfix_diff_patch.json`) |
 | Wave 2 | `api_schema_contracts` | Gemma 4 E2B | `45/60` (75.0%) | `54/60` (90.0%) | `+15.00 pp` | `api_schema_contracts` | `bda13f80` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/gemma4_e2b_tuned_api_schema_contracts.json`) |
-| Wave 2 | `api_schema_contracts` | Ministral 3 3B | `45/60` (75.0%) | `36/60` (60.0%) | `−15.00 pp` | `api_schema_contracts` | `dfe6fd80` | Direct `60/60` (`reload=T`) | **REMEDIATION** (`results_full/wave2b/ministral3_3b_tuned_api_schema_contracts.json`) |
+| Wave 2 | `api_schema_contracts` | Ministral 3 3B | `48/60` (80.0%) | `51/60` (85.0%) | `+5.00 pp` | `api_schema_contracts` | `1814207f` | Direct `60/60` (`reload=T`) | **REMEDIATION PASS** (`results_full/remediation/ministral3_3b_rem_api_schema_contracts.json`) |
 | Wave 2 | `unit_test_synth` | Gemma 4 E2B | `33/60` (55.0%) | `33/60` (55.0%) | `0.00 pp` | `unit_test_synth` | `6bb581d6` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/gemma4_e2b_tuned_unit_test_synth.json`) |
 | Wave 2 | `unit_test_synth` | Ministral 3 3B | `33/60` (55.0%) | `34/60` (56.7%) | `+1.67 pp` | `unit_test_synth` | `4cba8214` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/ministral3_3b_tuned_unit_test_synth.json`) |
 | Wave 3 | `godot_4_7` | Gemma 4 E2B | Pending | Pending | — | `gdscript_static_headless` (**Godot 4.7.2 OK**) | — | None | **PENDING (Ready — Headless Preflight PASS)** (`godot_4_7_headless_preflight.json`) |
