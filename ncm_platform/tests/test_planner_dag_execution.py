@@ -163,3 +163,91 @@ def test_godot_4_7_headless_runtime_behavior_separate_from_check_only() -> None:
         )
         assert proc.returncode == 0, f"Godot runtime failed: {proc.stderr}"
         assert "GODOT_RUNTIME_OK" in proc.stdout
+
+
+def test_rest_orchestrate_endpoint_benign_dag_and_failed_dependency_blocking() -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from runtime.server.api_orchestrator_route import create_orchestrator_router
+
+    # 1. Benign typed DAG through POST /v1/ncm/orchestrate
+    ok_engine = _StubEngine()
+    app_ok = FastAPI()
+    app_ok.include_router(create_orchestrator_router(get_engine=lambda: ok_engine))
+    client_ok = TestClient(app_ok)
+    resp_ok = client_ok.post(
+        "/v1/ncm/orchestrate",
+        json={
+            "goal": "Clean CSV data, query SQLite metrics, and write unit tests",
+            "override_steps": [
+                {"id": "s2", "expert": "sql_analytics", "depends_on": ["s1"], "subtask": "Query SQLite metrics"},
+                {"id": "s1", "expert": "data", "depends_on": [], "subtask": "Clean CSV data"},
+                {"id": "s3", "expert": "unit_test_synth", "depends_on": ["s2"], "subtask": "Write pytest checks"},
+            ],
+            "num_candidates": 1,
+            "max_retries_per_step": 1,
+        },
+    )
+    assert resp_ok.status_code == 200
+    body_ok = resp_ok.json()
+    assert body_ok["plan_valid"] is True
+    assert body_ok["success"] is True
+    assert [s["step_id"] for s in body_ok["step_results"]] == ["s1", "s2", "s3"]
+    assert ok_engine.calls == ["data", "sql_analytics", "unit_test_synth"]
+
+    # 2. Failed-dependency blocking through POST /v1/ncm/orchestrate
+    fail_engine = _StubEngine(fail_experts={"data"})
+    app_fail = FastAPI()
+    app_fail.include_router(create_orchestrator_router(get_engine=lambda: fail_engine))
+    client_fail = TestClient(app_fail)
+    resp_fail = client_fail.post(
+        "/v1/ncm/orchestrate",
+        json={
+            "goal": "Run ETL pipeline and independent git check",
+            "override_steps": [
+                {"id": "s1", "expert": "data", "depends_on": [], "subtask": "Load source data"},
+                {"id": "s2", "expert": "sql_analytics", "depends_on": ["s1"], "subtask": "Aggregate metrics"},
+                {"id": "s3", "expert": "git_workflow_ops", "depends_on": [], "subtask": "Verify git status"},
+            ],
+            "num_candidates": 1,
+            "max_retries_per_step": 1,
+        },
+    )
+    assert resp_fail.status_code == 200
+    body_fail = resp_fail.json()
+    assert body_fail["plan_valid"] is True
+    assert body_fail["success"] is False
+    by_id = {s["step_id"]: s for s in body_fail["step_results"]}
+    assert by_id["s1"]["status"] == "failed"
+    assert by_id["s2"]["status"] == "blocked"
+    assert by_id["s2"]["blocked_by"] == ["s1"]
+    assert by_id["s3"]["status"] == "passed"
+    assert "sql_analytics" not in fail_engine.calls
+
+
+def test_pack_header_condition_adds_canonical_roster_for_planner_without_altering_prefix() -> None:
+    from runtime.engine.inference import NCMInferenceEngine
+
+    class _FakeTok:
+        def encode(self, text: str, add_special_tokens: bool = False):
+            return text.split()
+
+    fake_pool = SimpleNamespace(
+        backend="hf_lora",
+        vq_config=SimpleNamespace(seq_len=512),
+        hf_tokenizer=_FakeTok(),
+    )
+    fake_expert = SimpleNamespace(verifier_type="task_planner_router")
+    fake_reg = SimpleNamespace(
+        experts={"task_planner_router": fake_expert},
+        get_expert=lambda name: fake_expert,
+        get_pool_for_expert=lambda name: fake_pool,
+    )
+    eng = NCMInferenceEngine(fake_reg)
+    hdr = "# Plan DAG: Parse logs, query SQLite, and write pytest tests."
+    cond = eng.pack_header_condition("task_planner_router", hdr, num_candidates=4)
+    assert cond.prefix_text == hdr + "\n"
+    assert "# Allowed NCM experts" in cond.prompt_text
+    assert "sql_analytics" in cond.prompt_text
+    assert "unit_test_synth" in cond.prompt_text
+    assert cond.prompt_text.endswith(hdr + "\n")

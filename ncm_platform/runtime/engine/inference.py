@@ -248,14 +248,32 @@ class NCMInferenceEngine:
         else:
             header_norm = header.rstrip() + "\n"
         if pool.backend == "hf_lora":
-            tok_len = len(pool.hf_tokenizer.encode(header_norm, add_special_tokens=False))
+            prompt_text = header_norm
+            if (
+                expert.verifier_type.lower() in ("task_planner_router", "task_planner")
+                and not header_norm.lstrip().startswith("# Allowed NCM experts")
+            ):
+                from runtime.engine.verifiers import VALID_NCM_27_EXPERTS
+                roster_csv = ", ".join(sorted(VALID_NCM_27_EXPERTS))
+                preamble = (
+                    f"# Allowed NCM experts (use ONLY exact names from this 27-expert roster): {roster_csv}\n"
+                    "# Rules: Decompose the task below into every distinct engineering stage "
+                    "(typically 2-4 ordered steps, never collapse multiple stages into 1 step). "
+                    "Assign each stage its matching canonical expert, link upstream stages via depends_on, "
+                    'and output a single valid JSON object {"steps": [{"id": "s1", "expert": "<canonical_expert>", '
+                    '"depends_on": [], "subtask": "<action>"}, ...]}.\n'
+                )
+                candidate_prompt = preamble + header_norm
+                if len(pool.hf_tokenizer.encode(candidate_prompt, add_special_tokens=False)) <= max(64, seq_len - 32):
+                    prompt_text = candidate_prompt
+            tok_len = len(pool.hf_tokenizer.encode(prompt_text, add_special_tokens=False))
             max_hdr = max(64, seq_len - 32)
             if tok_len > max_hdr:
                 raise WindowExceededError(
                     f"Header length ({tok_len} tokens) exceeds max conditioning budget ({max_hdr})."
                 )
             return HFTextCondition(
-                prompt_text=header_norm,
+                prompt_text=prompt_text,
                 prefix_text=header_norm,
                 num_candidates=num_candidates,
                 is_infill=False,
