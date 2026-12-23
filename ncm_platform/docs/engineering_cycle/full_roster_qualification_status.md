@@ -352,6 +352,33 @@
 
 ---
 
+## 1i. Bounded Direct Planner v3 Iteration & Clean-Commit Godot v2 Replay (`abf179d`, `git_dirty: false`)
+
+- **Runtime Grounding & REST/MCP Verification (`abf179d`, `33/33` focused tests passing, `git_dirty: false`):**
+  - Wired canonical 27-expert roster + explicit multi-step decomposition guidance into `NCMInferenceEngine.pack_header_condition` (`ncm_platform/runtime/engine/inference.py`) via `HFTextCondition.prompt_text` while keeping `prefix_text` clean and keeping all hidden checks out of prompts and candidate selection.
+  - Added REST `POST /v1/ncm/orchestrate` benign typed DAG execution & failed-dependency blocking tests + `pack_header_condition` roster unit test in `ncm_platform/tests/test_planner_dag_execution.py` (`33/33` passing).
+  - Dev-screened 4 prompt/adapter configurations on archived `v2` (`fixed_adapter_roster_decomp` won at `40%`, `20/20` JSON valid, `0` unknown experts vs `15%` ungrounded baseline) before freezing the candidate and evaluating on a fresh GLM 5.3 Flash `v3` holdout.
+  - Assembled the isolated 27-role Ministral scratch soak registry outside Git (`C:\Users\jmc53\.ncm_backbone_research\soak_27role\registry_ministral3_3b_27experts_scratch.json`, noting qualified anchor paths `79973846`/`96dffefa` to be pinned before any soak).
+- **Fresh Independent GLM 5.3 Flash (`ncm-qaqc`, `zai-glm-5-3-flash`) v3 Holdout (`20/20` verified, disjoint from `v1`/`v2`):**
+  - `blind_task_planner_router_v3.json`: `d7f361b933fc9655ce150e1264d4c2fcf359a428a129b5f3a120937fe3ca1a64`
+  - Negative invalid-DAG suite unchanged (`10/10` rejected): `invalid_task_planner_router_v2.json` (`747333391b70eb30d7e7243be6867240e212be28803b7037d41b9e4c004e556c`).
+- **Clean-Commit (`abf179d`, `git_dirty: false` on ALL 4 receipts) Matched 3-Seed Results (`results_full/planner_v3_clean/planner_v3_and_godot_clean_summary.json`):**
+
+| Target Role (Verifier) | Arm (Adapter SHA-256 prefix) | Pooled (`n=60`) | Case Mean ± SE | Case-Clustered Δ vs Qwen (W/R/T, p) | `p50 / p95` | `ast_valid` / `len_cap` | Reload (`ok`) | Direct Exec | Gate Outcome |
+|---|---|---:|---:|---|---:|:---:|:---:|:---:|---|
+| **`task_planner_router`** (v3, abs `≥ 70%`) | `qwen_promoted` (`5d9fe002`) | `26/60` | 43.33% ± 11.11% | — | `8.37s / 17.21s` | `100% / 0` | `True` | `60/60` | Control (`git_dirty=false`) |
+| **`task_planner_router`** (v3, abs `≥ 70%`) | `ministral3_3b` (`054193fe` + roster) | `36/60` | 60.00% ± 11.24% | **+16.67 pp** (`6W/2R/12T`, `p=0.2891`) | `7.72s / 19.64s` | **`100% / 0`** | **`True`** | **`60/60`** | **STOP DIRECT ITERATION** (4× lift `15%→60%`, beats Qwen `+16.7 pp`, missed `≥ 70%` by 6/60) |
+| **`godot_4_7`** (v2 clean replay, Godot `4.7.2`) | `qwen_promoted` (`388dd383`) | `44/60` | 73.33% ± 9.85% | — | `2.37s / 4.40s` | `73.3% / 0` | `True` | `60/60` | Control (`git_dirty=false`) |
+| **`godot_4_7`** (v2 clean replay, Godot `4.7.2`) | **`ministral3_3b_rem`** (`8f68ab66`) | **`50/60`** | **83.33% ± 7.45%** | **+10.00 pp** (`4W/1R/15T`, `p=0.3125`) | `2.18s / 7.40s` | `83.3% / 0` | **`True`** | **`60/60`** | **CLEAN RELEASE-GRADE PASS** (exact reproduction, `git_dirty=false`) |
+
+- **Separately Labeled Next Option — Controller-Assisted Planning Test Design (per Sol's stop rule):**
+  - **Direct-qualification count remains `26/27` on Ministral** (full-roster soak remains held).
+  - **Proposed Scoped Option (Controller-Assisted Planning):**
+    - *Explicit Executor Identities:* Incumbent controller (`Qwen3.5-4B-Q4_K_M.gguf`) synthesizes the structured JSON DAG plan (grounded on the canonical 27-expert roster) and emits an explicit `planner_executor: "controller_qwen35_4b"` receipt field; downstream step execution dispatches exclusively to the 26 qualified Ministral 3 3B specialist adapters (`executed_expert` logged per step, `fallback_expert=None` during qualification).
+    - *Verification & Gates:* Same `verify_task_planner_candidate` gate (`≥ 70.0%` hidden pass on a fresh `v4` holdout, `≥ 95%` valid JSON, `10/10` invalid-DAG rejection), plus end-to-end REST/MCP latency (`p50`/`p95` including controller planning + specialist step execution), combined VRAM/host-RSS measurement, and explicit customer policy disclosure that planning uses the incumbent Qwen3.5-4B controller (already co-resident in the approved serving architecture).
+
+---
+
 ## 2. Corpus & Toolchain Readiness Inventory (Waves 1–4)
 
 | Wave | Ready Roles | Blocked / Partial Roles & Exact Blocker |
@@ -397,7 +424,7 @@
 | Wave 2 | `unit_test_synth` | Gemma 4 E2B | `33/60` (55.0%) | `33/60` (55.0%) | `0.00 pp` | `unit_test_synth` | `6bb581d6` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/gemma4_e2b_tuned_unit_test_synth.json`) |
 | Wave 2 | `unit_test_synth` | Ministral 3 3B | `33/60` (55.0%) | `34/60` (56.7%) | `+1.67 pp` | `unit_test_synth` | `4cba8214` | Direct `60/60` (`reload=T`) | **WAVE 2B PASS** (`results_full/wave2b/ministral3_3b_tuned_unit_test_synth.json`) |
 | Wave 3 | `godot_4_7` | Gemma 4 E2B | `50/60` (83.3%) | `57/60` (95.0%) | `+11.67 pp` | `gdscript_static_headless` (**Godot 4.7.2**) | `81a8a6ce` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/gemma4_e2b_tuned_godot_4_7.json`) |
-| Wave 3 | `godot_4_7` | Ministral 3 3B | `44/60` (73.3%) | `50/60` (83.3%) | `+10.00 pp` | `gdscript_static_headless` (**Godot 4.7.2**) | `8f68ab66` | Direct `60/60` (`reload=T`) | **SPRINT REMEDIATION PASS** (`results_full/sprint_remediation/ministral3_3b_rem_godot_4_7_v2.json`) |
+| Wave 3 | `godot_4_7` | Ministral 3 3B | `44/60` (73.3%) | `50/60` (83.3%) | `+10.00 pp` | `gdscript_static_headless` (**Godot 4.7.2**) | `8f68ab66` | Direct `60/60` (`reload=T`) | **CLEAN PASS (`abf179d`, `git_dirty=false`)** (`results_full/planner_v3_clean/ministral3_3b_rem_godot_4_7_v2_clean.json`) |
 | Wave 3 | `web_ui` | Gemma 4 E2B | `60/60` (100%) | `60/60` (100%) | `0.00 pp` | `web_ui` (+ selectors) | `74b9b49c` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/gemma4_e2b_tuned_web_ui.json`) |
 | Wave 3 | `web_ui` | Ministral 3 3B | `60/60` (100%) | `60/60` (100%) | `0.00 pp` | `web_ui` (+ selectors) | `107b9fd1` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/ministral3_3b_tuned_web_ui.json`) |
 | Wave 3 | `web_js` | Gemma 4 E2B | `43/60` (71.7%) | `43/60` (71.7%) | `0.00 pp` | `web_js` (`node`) | `ed0093ff` | Direct `60/60` (`reload=T`) | **WAVE 3 PASS** (`results_full/wave3/gemma4_e2b_tuned_web_js.json`) |
@@ -419,6 +446,6 @@
 | Wave 4 | `git_workflow_ops` | Gemma 4 E2B | `42/60` (70.0%) | `45/60` (75.0%) | `+5.00 pp` | `git_workflow_ops` | `101783f4` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/gemma4_e2b_tuned_git_workflow_ops.json`) |
 | Wave 4 | `git_workflow_ops` | Ministral 3 3B | `42/60` (70.0%) | `45/60` (75.0%) | `+5.00 pp` | `git_workflow_ops` | `90e246d4` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/ministral3_3b_tuned_git_workflow_ops.json`) |
 | Wave 4 | `task_planner_router` | Gemma 4 E2B | `3/60` (5.0%) | `6/60` (10.0%) | `+5.00 pp` | `task_planner_router` (abs gate `≥ 70%`) | `d5eb9980` | Direct `60/60` (`reload=T`) | **REMEDIATION** (JSON `100%`, `reload=T`, missed `≥ 70%` abs gate; `gemma4_e2b_rem_task_planner_router_v2.json`) |
-| Wave 4 | `task_planner_router` | Ministral 3 3B | `3/60` (5.0%) | `9/60` (15.0%) | `+10.00 pp` | `task_planner_router` (abs gate `≥ 70%`) | `054193fe` | Direct `60/60` (`reload=T`) | **REMEDIATION** (JSON `100%`, `reload=T`, missed `≥ 70%` abs gate; `ministral3_3b_rem_task_planner_router_v2.json`) |
+| Wave 4 | `task_planner_router` | Ministral 3 3B | `26/60` (43.3%) | `36/60` (60.0%) | `+16.67 pp` | `task_planner_router` (v3, abs `≥ 70%`) | `054193fe` | Direct `60/60` (`reload=T`) | **DIRECT STOP (60% < 70% abs gate)** (`planner_v3_clean/ministral3_3b_roster_task_planner_router_v3_clean.json`; controller-assisted option proposed) |
 | Wave 4 | `code_review_critique` | Gemma 4 E2B | `30/60` (50.0%) | `42/60` (70.0%) | `+20.00 pp` | `code_review_critique` | `d6e8e778` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/gemma4_e2b_tuned_code_review_critique.json`) |
 | Wave 4 | `code_review_critique` | Ministral 3 3B | `30/60` (50.0%) | `49/60` (81.7%) | `+31.67 pp` | `code_review_critique` | `f823ccf6` | Direct `60/60` (`reload=T`) | **WAVE 4 PASS** (`results_full/wave4/ministral3_3b_tuned_code_review_critique.json`, `p=0.0078`) |
