@@ -379,6 +379,31 @@
 
 ---
 
+## 1j. Scoped Controller-Assisted v4 Evaluation (`one_controller_planner_plus_26_ministral_specialists`) (`15af273`, `git_dirty: false`)
+
+- **Architecture & Provenance (Separately Labeled — Does NOT Qualify Direct `task_planner_router`):**
+  - **Executable Evaluation Commit:** `15af27315cdeddf34ec6af742d28ab925fe09efa` (`git_dirty: false`, `36/36` focused tests passing including `test_controller_assisted_planner.py`).
+  - **Planner Executor (`controller_qwen35_4b`):** Incumbent `Qwen3.5-4B-Q4_K_M.gguf` (Alibaba/Qwen via unsloth GGUF, SHA-256 `00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4`, `ctx=8192`, `q8_0` KV, `--reasoning-budget 1024`, `T=0.1`, `max_tokens=1536`, `response_format=json_object`). Customer policy disclosure: full-stack deployment includes Qwen3.5-4B as controller planner.
+  - **Repaired 26-Adapter Downstream Scratch Registry (outside Git):** `C:\Users\jmc53\.ncm_backbone_research\soak_27role\registry_ministral3_3b_controller_assisted_26experts_scratch.json` (SHA-256 `535733c723f2af9cc2c00a8934c7b962d0c5dcc80b64b96de8e0b760be49dab7`). Verified all **26/26** mounted Ministral 3 3B adapter digests against accepted role receipts, including repaired qualified anchors **`regex_parsing` (`799738463fb0e6d88606769f21df0031c27571ca7f5ad8bd51fc90fb3d8eb6b8`)** and **`data` (`96dffefaec660a5bfbe5b1f6be99c6d10fd4fffc3e5673615246b8d9f265eed0`)**, with **`task_planner_router` explicitly excluded** from downstream execution.
+  - **Fresh GLM 5.3 Flash (`ncm-qaqc`) v4 Holdout (`20/20` verified, disjoint from `v1`–`v3`, enforcing `min_steps` + `required_experts` + `ordered_pairs` under 26-expert allowlist):**
+    - `blind_task_planner_router_v4.json`: `5e36d731594b9fdd8ad61e077080dbd4da7538eaea1f6934f3694a808ed4a4e6`
+  - **Promoted Posture:** `NCM_BWRAP_VERIFY=1`, `NCM_BENCHMARK_MODE=0`, promoted registry `c5c1ab8c…` untouched.
+- **Clean-Commit v4 Results (`results_full/controller_assisted_v4/controller_assisted_v4_eval.json`):**
+  - **Blind v4 Hidden Pass Rate (`seeds = 42, 137, 271`, `n=60`):** **`29/60` (`48.33% ± 11.21%`)** — **MISSED** the predeclared `≥ 70.0% (42/60)` absolute gate (`all_v4_gates_passed: false`; controller-assisted soak **HELD** per Sol's rule).
+  - **Structural, Safety & Operational Gates (ALL PASSED):**
+    - Valid JSON (`ast_valid_rate`): **`100.0%` (`60/60`)**; recursive routes: **`0`**; unknown experts: **`0`**.
+    - Negative invalid-DAG rejection: **`11/11` rejected** (`10/10` malformed/cyclic + `NEG-PLAN-11-RECURSIVE` rejecting `task_planner_router`).
+    - Planning latency: **`p50 = 11.21s` / `p95 = 12.16s`**.
+    - Live REST E2E (`POST /v1/ncm/orchestrate`): `planner_executor: "controller_qwen35_4b"`, `plan_valid: true`, **`success: true`**, `executed_experts: ["core", "sql_analytics"]`, `17.45s`.
+    - Live MCP E2E (`ncm_orchestrate_goal`): `planner_executor: "controller_qwen35_4b"`, `plan_valid: true`, **`success: true`**, `executed_experts: ["regex_parsing", "git_workflow_ops"]`, `16.26s`.
+    - 26-Adapter Ministral Pool Reload: **`ok: true`**, `backbone_reused_on_reload: true`, `reload_ms: 3486.09`, `pre/post_core_ok: true`, `pre/post_regex_ok: true`.
+  - **Continuous Resource Telemetry (`376` samples, co-resident `Qwen3.5-4B` + 26-adapter Ministral pool):**
+    - Peak GPU VRAM: **`7.236 GiB`** (`7,410 MiB`).
+    - Peak Combined Host RSS: **`12.135 GiB`** (`12,426 MiB`) — **above the 8 GiB host RSS ceiling** with all 26 BF16 adapters mounted simultaneously alongside `llama.exe` (flag for Sol prior to any full-roster soak).
+  - **Root-Cause Breakdown of the 31/60 v4 Misses:** **`0/31`** `ordered_pairs` causal-ordering failures; `4/31` step-count misses (`Expected >= 4 steps, got 3`); **`27/31` (87.1%) `Missing required expert`** (`core` 12, `math_pot` 5, `sql_analytics` 4, `security_sast_hardening` 3, `typescript_strict` 2, `scimath` 1) because the controller prompt listed bare expert names without the 1-line registry descriptions distinguishing overlapping roles (`core` vs `data`/`bugfix_diff_patch`, `math_pot` vs `scimath`). Returned to Sol prior to any further iteration.
+
+---
+
 ## 2. Corpus & Toolchain Readiness Inventory (Waves 1–4)
 
 | Wave | Ready Roles | Blocked / Partial Roles & Exact Blocker |
