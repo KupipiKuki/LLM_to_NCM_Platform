@@ -406,7 +406,7 @@
 
 ## 1k. Controller-Assisted v5 Matched A/B (`names_only` vs `descriptions`), MCP Schema Parity & Per-Process RSS Root-Cause Proof (`7127f83`, `git_dirty: false`)
 
-- **Clean Executable Revision & MCP Schema Parity (`7127f83e048b99b53e1eb2c869c5f0160cf1bb6f`, `git_dirty: false`):**
+- **Clean Executable Revision & MCP Schema Parity (`7127f830b16056c0597eb2c869c5f0160cf1bb6f`, `git_dirty: false`):**
   - Aligned `ncm_platform/skills/ncm_orchestrator_skill/schemas/ncm_tools.json` with `ncm_platform/runtime/server/mcp_bridge.py` (`ncm_orchestrate_goal`). Full expanded regression suite now passes **`42/42`** (`12.63s`, including `test_serving_promotion.py` MCP parity and `test_controller_assisted_planner.py` fail-closed description checks).
   - Wired fail-closed canonical 1-line registry descriptions (`downstream_descriptions`) into `MixtureOfSpecialistsOrchestrator.build_controller_planner_messages` (same 26-role allowlist, `task_planner_router` excluded, zero hidden assertions).
 - **Fresh GLM 5.3 Flash (`ncm-qaqc`) v5 Holdout (`20/20` verified, disjoint from `v1`–`v4`, `min_steps` + `required_experts` + `ordered_pairs`):**
