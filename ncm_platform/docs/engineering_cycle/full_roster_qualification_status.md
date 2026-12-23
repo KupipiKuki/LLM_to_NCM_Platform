@@ -404,6 +404,29 @@
 
 ---
 
+## 1k. Controller-Assisted v5 Matched A/B (`names_only` vs `descriptions`), MCP Schema Parity & Per-Process RSS Root-Cause Proof (`7127f83`, `git_dirty: false`)
+
+- **Clean Executable Revision & MCP Schema Parity (`7127f83e048b99b53e1eb2c869c5f0160cf1bb6f`, `git_dirty: false`):**
+  - Aligned `ncm_platform/skills/ncm_orchestrator_skill/schemas/ncm_tools.json` with `ncm_platform/runtime/server/mcp_bridge.py` (`ncm_orchestrate_goal`). Full expanded regression suite now passes **`42/42`** (`12.63s`, including `test_serving_promotion.py` MCP parity and `test_controller_assisted_planner.py` fail-closed description checks).
+  - Wired fail-closed canonical 1-line registry descriptions (`downstream_descriptions`) into `MixtureOfSpecialistsOrchestrator.build_controller_planner_messages` (same 26-role allowlist, `task_planner_router` excluded, zero hidden assertions).
+- **Fresh GLM 5.3 Flash (`ncm-qaqc`) v5 Holdout (`20/20` verified, disjoint from `v1`–`v4`, `min_steps` + `required_experts` + `ordered_pairs`):**
+  - `blind_task_planner_router_v5.json`: `b3a03ac9c004c018d150ce67362560a3071c1f937ed811aebe187edcee33b00a`
+- **Matched v5 A/B Results (`results_full/controller_assisted_v5/controller_assisted_v5_ab.json`, `NCM_BWRAP_VERIFY=1`, `NCM_BENCHMARK_MODE=0`, `seeds = 42, 137, 271`):**
+
+| Arm (`controller_qwen35_4b` + 26 Ministral) | Pooled (`n=60`) | Case Mean ± SE | `ast_valid` | Unknown / Recursive | Planning `p50 / p95` | Gate (`≥ 70.0%`) |
+|---|---:|---:|---:|:---:|---:|:---:|
+| **`names_only`** (`include_descriptions=False`) | **`57/60`** | **95.00% ± 3.65%** | **`100.0%`** | `0 / 0` | `11.77s / 12.88s` | **PASS** (`20/20, 19/20, 18/20`) |
+| **`descriptions`** (`include_descriptions=True`) | **`49/60`** | **81.67% ± 8.54%** | **`100.0%`** | `0 / 0` | **`5.94s / 11.82s`** | **PASS** (`17/20, 16/20, 16/20`; 2× faster) |
+
+  - **Paired Delta (`descriptions − names_only`):** `−13.33 pp ± 7.80 pp` (`1W/4R/15T`, 95% CI `[−28.62, +1.95]`); **BOTH arms clear the `≥ 70.0%` gate** (`v5_planner_gate_passed: true`), with `names_only` leading on accuracy (`95.0%`) and `descriptions` cutting median planning latency in half (`11.77s → 5.94s`).
+  - **All Structural, E2E & Reload Checks PASSED:** `11/11` negative invalid DAGs rejected (`NEG-PLAN-11-RECURSIVE` included); live REST E2E `success: true` (`["core", "sql_analytics"]`, `14.84s`); live MCP E2E `success: true` (`["regex_parsing", "git_workflow_ops"]`, `13.53s`); 26-adapter Ministral pool reload `ok: true` (`backbone_reused: true`, `reload_ms: 3532.92`, `core` & `regex` pre/post PASS).
+- **Per-Process Continuous RSS & VRAM Proof (`controller_assisted_v5_telemetry.json`, SHA-256 `7c964df8c3d27e30f22c1d9ec2e57e023bd2699e9505860dec728f31f9e964c7`, `587` samples at 2s cadence):**
+  - **Python API + ALL 26 Ministral Adapters Eagerly Mounted:** `peak_py_gib` stayed at **`1.043 GiB`** during `load_all_26_adapters` and **`1.493 GiB`** across E2E/reload (zero adapter memory bloat; no lazy/LRU eviction needed!).
+  - **`llama.exe` (`Qwen3.5-4B` Controller) Host RSS Growth:** Started at **`2.763 GiB`** (`combined = 3.805 GiB`), then climbed to **`9.621 GiB`** during sustained 120-request inference (llama.cpp default `--cache-ram 8192` MiB host prompt-cache), pushing **peak combined host RSS to `10.353 GiB`** (`py=1.367 GiB` + `llama=8.986 GiB`, above the `< 8.0 GiB` gate) and peak GPU VRAM to **`9.524 GiB`** (`+2.288 GiB` vs v4's `7.236 GiB` transient peak during `load_all_26_adapters`, settling to `6.988 GiB` steady-state).
+  - **Soak Status:** **`ready_for_scoped_soak: false`** — scoped soak remains **HELD** until Sol authorizes bounding `llama.exe` host prompt-cache (`--cache-ram 512` or `0`) and verifying `< 8.0 GiB` combined RSS.
+
+---
+
 ## 2. Corpus & Toolchain Readiness Inventory (Waves 1–4)
 
 | Wave | Ready Roles | Blocked / Partial Roles & Exact Blocker |
