@@ -8,11 +8,12 @@ import time
 import uuid
 from typing import Dict, List, Optional, Tuple, Union
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from runtime.engine.inference import NCMInferenceEngine, WindowExceededError
 from runtime.engine.loader import NCMModelRegistry
+from runtime.engine.power_systems import PowerSystemsReferences
 from runtime.engine.recovery_policy import (
     assemble_authoritative_header,
     load_serving_profile,
@@ -47,6 +48,9 @@ class InfillRequest(BaseModel):
     unit_tests: List[str] = Field(default_factory=list)
     num_candidates: int = Field(default=4, ge=1, le=8)
     temperature: Optional[float] = Field(default=None, ge=0.0, le=1.5)
+    enable_branching: bool = True
+    lesson_failure: Optional[str] = Field(default=None, min_length=1, max_length=512)
+    lesson_family_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
 
 
 class CodeResponse(BaseModel):
@@ -192,6 +196,14 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        skill_root = os.environ.get("NCM_POWER_SYSTEMS_SKILL_ROOT")
+        app.state.power_systems_references = PowerSystemsReferences(Path(skill_root)) if skill_root else None
+        lesson_db = os.environ.get("NCM_GRID_LESSONS_DB")
+        app.state.grid_lesson_recovery = None
+        if lesson_db:
+            from runtime.telemetry.grid_recovery import GridLessonRecovery
+
+            app.state.grid_lesson_recovery = GridLessonRecovery(Path(lesson_db))
         registry = NCMModelRegistry(registry_path=reg_file)
         registry.load_all(skip_missing_experts=skip_missing_experts)
         app.state.registry = registry
@@ -387,6 +399,9 @@ def create_app(
             pub_checks = list(req.public_tests) if req.public_tests is not None else list(req.unit_tests)
             combined_checks = list(dict.fromkeys([*pub_checks, *req.unit_tests]))
             cond = engine.pack_header_condition(resolved_expert, effective_header, num_candidates=req.num_candidates)
+            references = getattr(request.app.state, "power_systems_references", None)
+            if references is not None:
+                cond, _ = references.condition(engine, resolved_expert, effective_header, cond)
             res = engine.generate_candidates(
                 expert_name=resolved_expert,
                 cond_tokens=cond,
@@ -445,7 +460,7 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(e))
 
     @app.post("/v1/ncm/infill", response_model=CodeResponse)
-    def infill_block(req: InfillRequest, request: Request) -> CodeResponse:
+    def infill_block(req: InfillRequest, request: Request, response: Response) -> CodeResponse:
         engine: NCMInferenceEngine = app.state.engine
         db: Optional[NCMKnowledgeDB] = app.state.knowledge_db
         try:
@@ -456,11 +471,24 @@ def create_app(
                 suffix_code=req.suffix_code,
                 num_candidates=req.num_candidates,
             )
+            if req.lesson_failure is not None and not req.lesson_family_id:
+                raise HTTPException(status_code=422, detail="lesson_failure requires lesson_family_id")
+            recovery = getattr(app.state, "grid_lesson_recovery", None)
+            lesson_id = None
+            if recovery is not None and req.lesson_failure is not None:
+                cond, lesson_id, added_tokens = recovery.condition(
+                    engine, resolved_expert, cond, error=req.lesson_failure,
+                    family_id=req.lesson_family_id, unit_tests=req.unit_tests,
+                )
+                if lesson_id is not None:
+                    response.headers["X-NCM-Lesson-Id"] = lesson_id
+                    response.headers["X-NCM-Lesson-Tokens"] = str(added_tokens)
             res = engine.generate_candidates(
                 expert_name=resolved_expert,
                 cond_tokens=cond,
                 unit_tests=req.unit_tests,
                 temperature=req.temperature,
+                enable_branching=req.enable_branching and lesson_id is None,
             )
             if _should_log_telemetry(request, db):
                 db.log_invocation(

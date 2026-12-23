@@ -3,9 +3,8 @@
 Enforces OS-level namespace & filesystem isolation for untrusted candidate execution:
   - `--unshare-all` (unshares network, PID, IPC, UTS, cgroup, and user namespaces -> ZERO network)
   - `--die-with-parent` & `--new-session`
-  - Read-only binds ONLY for `/usr`, `/lib`, `/lib64`, `/bin`, `/etc/alternatives`,
-    the Python toolchain (`~/.local/share/uv/python`), `~/.evalplus-venv`, and the
-    pre-populated EvalPlus dataset/groundtruth cache (`~/.cache/evalplus`).
+  - Read-only system libraries and either the EvalPlus toolchain and its dataset cache
+    or one named package verifier virtual environment.
   - NO `/mnt/c` (Windows host filesystem completely absent)
   - NO `/home` (host/WSL home directory, SSH keys, credentials completely absent)
   - Ephemeral `--tmpfs /tmp` as the only writable directory, with the single input
@@ -24,6 +23,7 @@ from typing import Any, Dict, List
 
 BENCH_DIR = Path(__file__).resolve().parent
 ROOT_DIR = BENCH_DIR.parent
+PACKAGE_TOOLCHAINS = frozenset({"pandapower", "pypsa"})
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
@@ -35,6 +35,7 @@ def _bwrap_base_cmd(
     wsl_runner: str | None = None,
     wsl_samples: str | None = None,
     wsl_home: str = "/home/jmc53",
+    toolchain: str | None = None,
 ) -> List[str]:
     cmd = [
         "bwrap",
@@ -50,15 +51,21 @@ def _bwrap_base_cmd(
         "--ro-bind", "/lib", "/lib",
         "--ro-bind-try", "/lib64", "/lib64",
         "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache",
-        "--ro-bind", f"{wsl_home}/.local/share/uv/python", f"{wsl_home}/.local/share/uv/python",
-        "--ro-bind", f"{wsl_home}/.evalplus-venv", f"{wsl_home}/.evalplus-venv",
-        "--ro-bind-try", f"{wsl_home}/.cache/evalplus", "/tmp/evalplus",
         "--setenv", "PATH", "/usr/bin:/bin",
         "--setenv", "HOME", "/tmp",
         "--setenv", "XDG_CACHE_HOME", "/tmp",
         "--setenv", "PYTHONDONTWRITEBYTECODE", "1",
         "--chdir", "/tmp",
     ]
+    venv = _verifier_venv(wsl_home, toolchain)
+    cmd.extend(["--ro-bind", venv, venv])
+    if toolchain is None:
+        uv_python = f"{wsl_home}/.local/share/uv/python"
+        cmd.extend(["--ro-bind", uv_python, uv_python,
+                    "--ro-bind-try", f"{wsl_home}/.cache/evalplus", "/tmp/evalplus"])
+    else:
+        for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "POLARS_MAX_THREADS"):
+            cmd.extend(["--setenv", key, "1"])
     if wsl_runner is not None:
         cmd.extend(["--ro-bind", wsl_runner, "/opt/runner.py"])
     if wsl_samples is not None:
@@ -66,17 +73,29 @@ def _bwrap_base_cmd(
     return cmd
 
 
+def _verifier_venv(wsl_home: str, toolchain: str | None) -> str:
+    if toolchain is None:
+        return f"{wsl_home}/.evalplus-venv"
+    if toolchain not in PACKAGE_TOOLCHAINS:
+        raise ValueError(f"Unknown Bubblewrap verifier toolchain: {toolchain!r}")
+    return f"{wsl_home}/.ncm-verifiers/{toolchain}"
+
+
 def run_containment_self_test(
     wsl_distro: str = "Ubuntu",
     wsl_home: str = "/home/jmc53",
+    toolchain: str | None = None,
 ) -> Dict[str, Any]:
     """Empirically verify all 5 OS-level containment boundaries inside bwrap."""
     runner_path = (BENCH_DIR / "wsl_official_evalplus_runner.py").resolve()
+    package = toolchain or "evalplus"
     probe_code = "\n".join([
-        "import json, os, socket, evalplus",
-        "res = {'evalplus_version': str(evalplus.__version__)}",
+        "import json, os, socket, sys, platform",
+        "from importlib.metadata import version",
+        f"home, package = {wsl_home!r}, {package!r}",
+        "res = {'python_version': platform.python_version(), f'{package}_version': version(package)}",
         "res['host_c_blocked'] = not os.path.exists('/mnt/c')",
-        "res['host_home_blocked'] = (not os.path.exists('/home/jmc53/.bashrc')) and (not os.path.exists('/home/jmc53/.ssh'))",
+        "res['host_home_blocked'] = all(not os.path.exists(os.path.join(home, name)) for name in ('.bashrc', '.ssh'))",
         "try:",
         "    socket.create_connection(('1.1.1.1', 443), timeout=1.0)",
         "    res['network_blocked'] = False",
@@ -90,14 +109,18 @@ def run_containment_self_test(
         "    res['readonly_binds_enforced'] = True",
         "    res['readonly_error'] = f'{type(e).__name__}:{e}'",
         "allowed_env = {'PATH', 'HOME', 'XDG_CACHE_HOME', 'PYTHONDONTWRITEBYTECODE', 'PWD', 'LC_CTYPE'}",
+        f"if {bool(toolchain)!r}:",
+        "    allowed_env.update({'OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'POLARS_MAX_THREADS'})",
+        "    res['isolated_package_env'] = not os.path.exists(os.path.join(home, '.evalplus-venv'))",
+        "    res['package_env_readonly'] = bool(os.statvfs(sys.prefix).f_flag & os.ST_RDONLY)",
         "env_keys = sorted(os.environ.keys())",
         "res['env_keys'] = env_keys",
         "res['env_cleared'] = set(env_keys).issubset(allowed_env)",
         "res['all_boundaries_enforced'] = bool(res['host_c_blocked'] and res['host_home_blocked'] and res['network_blocked'] and res['readonly_binds_enforced'] and res['env_cleared'])",
         "print(json.dumps(res))",
     ])
-    bwrap_cmd = _bwrap_base_cmd(wsl_runner=_to_wsl_path(runner_path), wsl_home=wsl_home)
-    bwrap_cmd.extend([f"{wsl_home}/.evalplus-venv/bin/python", "-B", "-c", probe_code])
+    bwrap_cmd = _bwrap_base_cmd(wsl_runner=_to_wsl_path(runner_path), wsl_home=wsl_home, toolchain=toolchain)
+    bwrap_cmd.extend([f"{_verifier_venv(wsl_home, toolchain)}/bin/python", "-B", "-c", probe_code])
     proc = subprocess.run(
         ["wsl", "-d", wsl_distro, "--", *bwrap_cmd],
         capture_output=True,
@@ -124,8 +147,9 @@ def verify_python_candidate_bwrap(
     wsl_distro: str = "Ubuntu",
     wsl_home: str = "/home/jmc53",
     timeout_s: float = 10.0,
+    toolchain: str | None = None,
 ) -> Dict[str, Any]:
-    """Execute untrusted Python candidate + assertions inside hardened `bwrap --unshare-all --clearenv`."""
+    """Run candidate and assertions in Bubblewrap with separate Python globals."""
     worker = (
         "import ast, json, sys\n"
         "p = json.loads(sys.stdin.read())\n"
@@ -135,17 +159,18 @@ def verify_python_candidate_bwrap(
         "except SyntaxError as e:\n"
         "    print(json.dumps({'ast_valid': False, 'tests_passed': False, 'error': f'SyntaxError: {e}'}))\n"
         "    sys.exit(0)\n"
-        "ns = {}\n"
         "try:\n"
-        "    exec(code, ns)\n"
+        "    candidate_globals = {}\n"
+        "    exec(code, candidate_globals)\n"
+        "    fixture_globals = candidate_globals.copy()\n"
         "    for t in tests:\n"
-        "        exec(t, ns)\n"
+        "        exec(t, fixture_globals)\n"
         "    print(json.dumps({'ast_valid': True, 'tests_passed': True, 'error': None}))\n"
         "except Exception as e:\n"
         "    print(json.dumps({'ast_valid': True, 'tests_passed': False, 'error': f'{type(e).__name__}: {e}'}))\n"
     )
-    bwrap_cmd = _bwrap_base_cmd(wsl_home=wsl_home)
-    bwrap_cmd.extend([f"{wsl_home}/.evalplus-venv/bin/python", "-B", "-c", worker])
+    bwrap_cmd = _bwrap_base_cmd(wsl_home=wsl_home, toolchain=toolchain)
+    bwrap_cmd.extend([f"{_verifier_venv(wsl_home, toolchain)}/bin/python", "-B", "-c", worker])
     try:
         proc = subprocess.run(
             ["wsl", "-d", wsl_distro, "--", *bwrap_cmd],

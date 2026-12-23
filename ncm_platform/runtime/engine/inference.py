@@ -9,6 +9,7 @@ import torch
 import torch.nn.functional as F
 
 from .loader import ExpertSpec, LatentPoolSpec, NCMModelRegistry
+from .power_systems import route_for_package
 from .verifiers import (
     VerificationResult,
     check_python_ast_safety,
@@ -132,6 +133,9 @@ class NCMInferenceEngine:
             return _pick("web_js")
         if "-- sqlite" in low or ("create table" in low and ("select" in low or "query:" in low)) or re.search(r"(?:^|\n)\s*--\s*sql", low):
             return _pick("sql_analytics")
+        package_route = route_for_package(text, available_experts)
+        if package_route is not None:
+            return package_route
         if any(
             k in low
             for k in (
@@ -166,21 +170,6 @@ class NCMInferenceEngine:
                 or "sanitize_path" in low
             ):
                 return _pick("security_sast_hardening")
-        if available_experts is None or "fastapi_backend" in available_experts:
-            if (
-                re.search(r"(?:^|\n)\s*#\s*FastAPI\s*:", text, re.IGNORECASE)
-                or "from fastapi import" in low
-                or "fastapi(" in low
-                or re.search(r"@(?:app|router)\.(?:get|post|put|delete|patch)\b", low)
-            ):
-                return _pick("fastapi_backend")
-        if available_experts is None or "api_schema_contracts" in available_experts:
-            if (
-                re.search(r"(?:^|\n)\s*#\s*API Schema\s*:", text, re.IGNORECASE)
-                or re.search(r"class\s+\w+\s*\(\s*BaseModel\s*\)", text)
-                or "pydantic" in low
-            ):
-                return _pick("api_schema_contracts")
         if available_experts is None or "structured_data_extract" in available_experts:
             if (
                 re.search(r"(?:^|\n)\s*#\s*(?:Extract|Structured Extract)\s*:", text, re.IGNORECASE)

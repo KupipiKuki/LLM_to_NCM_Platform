@@ -30,6 +30,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, 
 import urllib.error
 import urllib.request
 
+from runtime.io_contract import VERSION, validate_training_io
+
 PINNED_HARVESTER_COMMIT = "ef998ce2d3fecc8a38c7456c8fe5418557f90284"
 PINNED_HARVESTER_RELEASE = "R-2026-12-05"
 PINNED_HARVESTER_ZIP_SHA256 = "ddd286b74b2f4c926d053bead7bf1d5f0825c79aa7f1baebf4a492dff2b22b39"
@@ -332,6 +334,7 @@ def promote_and_freeze_corpus(
     max_harvester_rows: int = 250,
     dev_ratio: float = 0.12,
     seed: int = 301,
+    legacy_replay: bool = False,
 ) -> Dict[str, Any]:
     """Normalize, deduplicate, leakage-filter, group-split, align-audit, and freeze a P3 corpus."""
     out_dir = Path(out_dir)
@@ -355,8 +358,14 @@ def promote_and_freeze_corpus(
         "duplicates_dropped": 0,
         "leakage_dropped": 0,
     }
+    if not legacy_replay:
+        stats["quarantined_io_contract"] = 0
 
     def _validate_record(rec: Mapping[str, Any], origin: str) -> Optional[Dict[str, Any]]:
+        if not isinstance(rec, Mapping):
+            stats["quarantined_provenance"] += 1
+            quarantine.append({"origin": origin, "reason": "expected_record_object"})
+            return None
         hdr = str(rec.get("header") or "").strip()
         full = str(rec.get("full_code") or "").strip()
         src = str(rec.get("source_dataset") or rec.get("source") or "").strip()
@@ -364,10 +373,21 @@ def promote_and_freeze_corpus(
             stats["quarantined_provenance"] += 1
             quarantine.append({"origin": origin, "reason": "missing_header_code_or_source", "source_dataset": src})
             return None
-        if origin == "harvester" and allowed_harvester_sources is not None and src not in allowed_harvester_sources:
+        if origin == "harvester" and (
+            (allowed_harvester_sources is None and not legacy_replay)
+            or (allowed_harvester_sources is not None and src not in allowed_harvester_sources)
+        ):
             stats["quarantined_provenance"] += 1
             quarantine.append({"origin": origin, "reason": "unapproved_harvester_source", "source_dataset": src})
             return None
+        contract = rec.get("io_contract")
+        if contract is not None or not legacy_replay:
+            try:
+                validate_training_io(rec)
+            except ValueError as exc:
+                stats["quarantined_io_contract"] = stats.get("quarantined_io_contract", 0) + 1
+                quarantine.append({"origin": origin, "reason": f"io_contract: {exc}", "source_dataset": src})
+                return None
         if not full.startswith(hdr.rstrip()):
             stats["quarantined_alignment"] += 1
             quarantine.append({"origin": origin, "reason": "header_prefix_alignment_mismatch", "source_dataset": src})
@@ -397,7 +417,7 @@ def promote_and_freeze_corpus(
             return None
 
         lineage = str(rec.get("lineage_group") or f"{origin}:{src}").strip()
-        return {
+        record = {
             "domain": str(rec.get("domain") or "project_sme_qa"),
             "header": hdr,
             "full_code": full,
@@ -408,6 +428,9 @@ def promote_and_freeze_corpus(
             "lineage_group": lineage,
             "sha": rec.get("sha") or _fingerprint(full),
         }
+        if contract is not None:
+            record["io_contract"] = contract
+        return record
 
     for rec in repo_sme_records:
         item = _validate_record(rec, "repo_sme")
@@ -478,6 +501,12 @@ def promote_and_freeze_corpus(
     train_path = out_dir / "train.jsonl"
     dev_path = out_dir / "dev.jsonl"
     quarantine_path = out_dir / "quarantine.jsonl"
+    if not legacy_replay:
+        if any(path.exists() for path in (train_path, dev_path, quarantine_path, out_dir / "corpus_manifest.json")):
+            raise ValueError(f"Use a fresh output directory for corpus admission: {out_dir}")
+        if not train_rows:
+            _atomic_write_text(quarantine_path, "".join(json.dumps(row) + "\n" for row in quarantine))
+            raise ValueError(f"No training rows met corpus admission checks. See {quarantine_path}")
     _atomic_write_text(train_path, "\n".join(json.dumps(r) for r in train_rows) + ("\n" if train_rows else ""))
     _atomic_write_text(dev_path, "\n".join(json.dumps(r) for r in dev_rows) + ("\n" if dev_rows else ""))
     _atomic_write_text(quarantine_path, "\n".join(json.dumps(r) for r in quarantine) + ("\n" if quarantine else ""))
@@ -509,6 +538,8 @@ def promote_and_freeze_corpus(
         "source_counts": dict(Counter(r["source_dataset"] for r in train_rows + dev_rows)),
         "rights_dispositions": dict(Counter(r["rights_disposition"] for r in train_rows + dev_rows)),
     }
+    if not legacy_replay:
+        manifest["io_standard"] = VERSION
     manifest_path = out_dir / "corpus_manifest.json"
     _atomic_write_json(manifest_path, manifest)
     manifest["manifest_path"] = str(manifest_path)

@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/KupipiKuki/Godot_AI_Coder_Reference",
+  "revision": "6af8ba108702b9f08e5eaf3865c52d7b136f0d99",
+  "target_version": "Godot 4.7 / GDScript 2.0",
+  "entries": [
+    {
+      "id": "godot-character-controller-2d",
+      "path": "scripts/character_controller_2d.gd",
+      "sha256": "df9daaac1fbd9cdf7675c5d59664efe576d53a6da3c8591f76fb02924b7f5635",
+      "use": "training_candidate",
+      "evidence_level": "Example-only",
+      "execution_status": "inspected-only",
+      "rights_disposition": "Apache-2.0 repository license recorded; corpus use pending review",
+      "domain": "godot_4_7",
+      "lineage_group": "godot-reference:character-movement:2d",
+      "header": "class_name PlayerController2D\nextends CharacterBody2D\n## Reference Godot 4.7 2D Platformer Controller.\n## Demonstrates static typing, built-in get_gravity(), signals, and move_and_slide()."
+    }
+  ]
+}

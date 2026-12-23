@@ -25,6 +25,9 @@ _SAFE_ENV_KEYS = (
     "COMSPEC",
     "PATHEXT",
     "WINDIR",
+    # Windows platform.machine() uses these when WMI is unavailable.
+    "PROCESSOR_ARCHITECTURE",
+    "PROCESSOR_ARCHITEW6432",
     "TEMP",
     "TMP",
     "TMPDIR",
@@ -232,7 +235,10 @@ def verify_python_candidate(
 
     if os.getenv("NCM_BWRAP_VERIFY", "0").strip() == "1":
         from benchmarks.wsl_sandboxed_evalplus import verify_python_candidate_bwrap
-        b_res = verify_python_candidate_bwrap(code, tests, timeout_s=max(float(timeout_sec), 10.0))
+        b_res = verify_python_candidate_bwrap(
+            code, tests, timeout_s=max(float(timeout_sec), 10.0),
+            toolchain=os.getenv("NCM_BWRAP_TOOLCHAIN") or None,
+        )
         return VerificationResult(
             ast_valid=bool(b_res.get("ast_valid", True)),
             tests_passed=bool(b_res.get("tests_passed", False)),
@@ -868,7 +874,10 @@ def verify_matlab_candidate(
 
         if proc.returncode == 0:
             return VerificationResult(True, True, None)
-        err_lines = [l for l in proc.stderr.strip().splitlines() if l.strip()]
+        err_lines = [
+            line.strip() for line in proc.stderr.splitlines()
+            if line.strip() and line.strip() != "error: ignoring const execution_exception& while preparing to exit"
+        ]
         return VerificationResult(True, False, err_lines[-1] if err_lines else "Octave execution/assertion error")
 
 

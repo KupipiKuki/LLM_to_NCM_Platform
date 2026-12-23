@@ -98,6 +98,7 @@ def train_stage1_vqvae(
     lr: float = 3e-4,
     weight_decay: float = 0.01,
     device: str = "auto",
+    legacy_replay: bool = False,
 ) -> Dict:
     resolved_device = ("cuda" if torch.cuda.is_available() else "cpu") if device == "auto" else device
     use_amp = resolved_device.startswith("cuda")
@@ -108,7 +109,7 @@ def train_stage1_vqvae(
     tok_sha = compute_file_sha256(tokenizer_path)
     cfg.vocab_size = tokenizer.get_vocab_size()
 
-    records = load_jsonl_records(jsonl_files)
+    records = load_jsonl_records(jsonl_files, legacy_replay=legacy_replay)
     if len(records) < 2:
         raise ValueError("Need at least 2 records to train/validate Stage 1 VQ-VAE.")
 
@@ -208,6 +209,7 @@ def main():
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--device", type=str, default="auto")
+    parser.add_argument("--legacy-replay", action="store_true", help="reproduce a historical pre-contract run")
     args = parser.parse_args()
 
     raw_cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
@@ -225,6 +227,7 @@ def main():
         lr=float(s1.get("lr", 3e-4)),
         weight_decay=float(s1.get("weight_decay", 0.01)),
         device=args.device,
+        legacy_replay=args.legacy_replay,
     )
 
 

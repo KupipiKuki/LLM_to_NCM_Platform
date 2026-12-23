@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/KupipiKuki/OpenDSS_AltDSS_Coding_Assist",
+  "revision": "eb6d8c3ce120d2ee58e189093546128078caa313",
+  "target_version": "AltDSS-Python 0.2.4 / DSS C-API 0.14.5",
+  "entries": [
+    {
+      "id": "altdss-two-winding-transformer",
+      "path": "opendss_altdss_library/examples/transformer/two_winding.py",
+      "sha256": "32dcf0e86e53ad645ae13ab5244234197550e84d754383f01cb19c03655427b0",
+      "use": "training_candidate",
+      "evidence_level": "Observed-working",
+      "execution_status": "pass recorded by library release; not independently rerun here",
+      "rights_disposition": "Apache-2.0 repository license recorded; corpus use pending review",
+      "domain": "grid",
+      "lineage_group": "opendss-altdss:transformer:two-winding",
+      "header": "\"\"\"Solve a loaded two-winding transformer and inspect its winding results.\"\"\""
+    },
+    {
+      "id": "opendss-ieee-fixture-index",
+      "path": "opendss_altdss_library/references/fixtures.json",
+      "sha256": "06c420034b2e0da7fba87fdb121f30aeff06d125289e9e724d4302de0ba80715",
+      "use": "reference",
+      "evidence_level": "Official-versioned",
+      "execution_status": "references fixture goldens recorded by library release",
+      "rights_disposition": "Fixture index only; referenced inputs carry separate upstream license and revision"
+    }
+  ]
+}

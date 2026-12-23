@@ -13,4 +13,6 @@ python -m workflow.mistral_bridge dispatch --agent ncm-auditor --model <vibe-ali
 
 An installed NCM package exposes the same commands through `ncm-mistral`. For workflow callers, import `dispatch_role` from `workflow.mistral_bridge`. Check `ok`, `scope_check`, and the reported model alias before consuming `parsed.parsed_json`. The role name and Vibe profile request are reported separately from observed session metadata. `parsed.tool_effects` records the display title and state where Vibe emits a tool effect. The bridge enables only the file-reading tool, uses Vibe's `ask` policy, applies a deadline and turn limit, and checks tracked Git state and new status entries after the session.
 
+For Codex, use the [NCM Mistral bridge skill](../skills/ncm-mistral-bridge/SKILL.md). The `ncm-delivery` role returns a draft in its receipt. The calling agent can apply approved changes and run the tests in the target checkout. For expert cluster pilots, keep implementation briefs and blind evaluation fixtures separate.
+
 [Mistral Vibe CLI documentation](https://docs.mistral.ai/vibe/code/cli/work-with-cli)

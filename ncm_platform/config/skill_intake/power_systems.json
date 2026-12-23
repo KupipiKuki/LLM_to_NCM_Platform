@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/KupipiKuki/Power_Systems_Coding_Assist",
+  "revision": "b82314e217008cf5af148ee797072f72a02cc7a6",
+  "target_version": "pandapower 3.5.6 and PyPSA 1.4.0",
+  "entries": [
+    {
+      "id": "pandapower-two-bus-acpf",
+      "path": "power_systems_library/examples/pandapower/two_bus_acpf.py",
+      "sha256": "bd751af420f6227a6986245c34d6faf68d0c90879ba36d6fff9643e74ac043c3",
+      "use": "training_candidate",
+      "evidence_level": "Observed-working",
+      "execution_status": "passed the pinned pandapower 3.5.6 replay on Windows x64 CPython 3.14.0",
+      "rights_disposition": "Apache-2.0 repository license recorded; corpus use pending review",
+      "domain": "grid",
+      "lineage_group": "power-systems:two-bus-acpf",
+      "header": "\"\"\"Balanced AC power flow and island diagnostic for pandapower 3.5.6.\"\"\""
+    },
+    {
+      "id": "pypsa-two-bus-acpf",
+      "path": "power_systems_library/examples/pypsa/two_bus_acpf.py",
+      "sha256": "de5e1a9f4488d06de99e655ff4a9250753cf9c3e335cdfac5097ac69d04729ab",
+      "use": "training_candidate",
+      "evidence_level": "Observed-working",
+      "execution_status": "passed the pinned PyPSA 1.4.0 replay on Windows x64 CPython 3.14.0",
+      "rights_disposition": "Apache-2.0 repository license recorded; corpus use pending review",
+      "domain": "grid",
+      "lineage_group": "power-systems:two-bus-acpf",
+      "header": "\"\"\"Check nonlinear AC power flow on two buses over two snapshots.\"\"\""
+    },
+    {
+      "id": "power-systems-regression-baselines",
+      "path": "power_systems_library/fixtures/baselines.json",
+      "sha256": "24a74be45cec2a75ca14bafe42021c7e98b267bb1483735a2f5ad5c0eb61004b",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "both pandapower baselines passed in the recorded development replay; other results are documented by the library",
+      "rights_disposition": "Public reference evidence for regression; keep outside blind evaluation"
+    }
+  ]
+}

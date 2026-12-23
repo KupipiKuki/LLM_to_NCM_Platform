@@ -699,6 +699,7 @@ class LessonsLearnedStore:
         unit_tests: Sequence[str] = (),
         active_packages: Optional[Mapping[str, str]] = None,
         excluded_families: Optional[Iterable[str]] = None,
+        required_provenance: Optional[Mapping[str, Any]] = None,
         now_ts: Optional[float] = None,
         top_k: int = 2,
         min_score: float = 0.15,
@@ -718,7 +719,11 @@ class LessonsLearnedStore:
         excl = {str(f) for f in (excluded_families or [])}
         eligible: List[Dict[str, Any]] = []
         for row in rows:
-            if row["family_id"] in excl:
+            if row["family_id"] in excl or (domain is not None and row["domain"] != domain):
+                continue
+            if required_provenance and any(
+                row["source_provenance"].get(key) != value for key, value in required_provenance.items()
+            ):
                 continue
             ok, _ = self.is_lesson_active(row, active_packages=active_packages, now_ts=now_ts)
             if ok:
@@ -857,6 +862,12 @@ class LessonsLearnedStore:
         return {**manifest, "replay_path": str(jsonl_path), "manifest_path": str(manifest_path)}
 
 
+def format_infill_lesson_hint(lesson, prefix_code, unit_tests):
+    constraint = request_contract(prefix_code, unit_tests).hint_constraint()
+    contract_note = f" | Expected contract: {constraint}." if constraint else ""
+    return f"# Lesson ({lesson['error_type']}): {lesson['lesson_hint']}{contract_note}\n"
+
+
 class LessonAugmentedInfillRunner:
     """Runs paired baseline vs lesson-augmented infill comparisons with strict prefix/suffix preservation."""
 
@@ -942,9 +953,7 @@ class LessonAugmentedInfillRunner:
 
         top_hit = hits[0]
         expected = request_contract(prefix, tests)
-        constraint = expected.hint_constraint()
-        contract_note = f" | Expected contract: {constraint}." if constraint else ""
-        hint_line = f"# Lesson ({top_hit['error_type']}): {top_hit['lesson_hint']}{contract_note}\n"
+        hint_line = format_infill_lesson_hint(top_hit, prefix, tests)
         t0 = time.perf_counter()
         resp = self.infill_fn(expert, hint_line + prefix, suffix, tests)
         aug_ms = float(resp.get("latency_ms") or round((time.perf_counter() - t0) * 1000.0, 2))

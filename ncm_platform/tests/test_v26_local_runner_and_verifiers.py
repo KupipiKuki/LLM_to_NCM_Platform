@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
@@ -16,6 +17,7 @@ from benchmarks.run_local_validation import (
 )
 from runtime.engine.ensemble_judge import MultiExpertPythonEnsemble
 from runtime.engine.inference import NCMInferenceEngine
+from runtime.engine import verifiers
 from runtime.engine.verifiers import (
     run_domain_verifier,
     verify_api_schema_candidate,
@@ -25,6 +27,23 @@ from runtime.engine.verifiers import (
     verify_shell_cli_candidate,
     verify_structured_extract_candidate,
 )
+
+
+def test_octave_preserves_assertion_diagnostic_before_shutdown_message(monkeypatch):
+    monkeypatch.setattr(verifiers.shutil, "which", lambda _: "octave-cli")
+    monkeypatch.setattr(
+        verifiers.subprocess, "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=1,
+            stderr="assert (square_scalar (3) == 9) failed\n"
+                   "error: ignoring const execution_exception& while preparing to exit\n",
+        ),
+    )
+    result = verifiers.verify_matlab_candidate(
+        "function y = square_scalar(x)\n  y = x;\nend", ["assert(square_scalar(3) == 9)"],
+    )
+    assert result.ast_valid and not result.tests_passed
+    assert result.error == "assert (square_scalar (3) == 9) failed"
 
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -140,6 +159,28 @@ def test_v26_router_dispatch_and_v25_isolation() -> None:
     assert NCMInferenceEngine.route_expert("-- SQLite Schema:\n-- CREATE TABLE t(a INT);\n-- SQLite Query:", experts_20) == "sql_analytics"
     assert NCMInferenceEngine.route_expert("def solve():\n    \"\"\"Math PoT.\"\"\"", experts_20) == "math_pot"
     assert NCMInferenceEngine.route_expert("def add_one(x: int) -> int:\n    \"\"\"Plain Python.\"\"\"", experts_14) == "core"
+
+
+def test_grid_packages_take_precedence_over_generic_python_libraries() -> None:
+    experts = {"core", "data", "scimath", "grid", "matlab_sim", "fastapi_backend"}
+    prompts = (
+        ("Run a pandapower feeder power flow and return a pandas DataFrame.", "grid"),
+        ("Use PyPSA and NumPy to analyze a power network.", "grid"),
+        ("Use NumPy to implement a per-unit Y-bus calculation.", "grid"),
+        ("Use AltDSS to solve the feeder and put the results in pandas.", "grid"),
+        ("Solve lossless DC power flow using NumPy linear algebra.", "grid"),
+        ("Group a pandas DataFrame by category.", "data"),
+        ("Interpolate a vector with NumPy.", "scimath"),
+        ("Use NumPy to calculate the per-unit cost of each product.", "scimath"),
+        ("# FastAPI: add a pandapower feeder endpoint", "fastapi_backend"),
+        ("function y = solve_grid(x)\n% Use MATLAB for a Y-bus calculation\nend", "matlab_sim"),
+    )
+    for prompt, expected in prompts:
+        assert NCMInferenceEngine.route_expert(prompt, experts) == expected
+
+    assert NCMInferenceEngine.route_expert(
+        prompts[0][0], experts - {"grid"}
+    ) == "data"
 
 
 def test_ensemble_primary_unanimous_consensus_early_exit() -> None:
