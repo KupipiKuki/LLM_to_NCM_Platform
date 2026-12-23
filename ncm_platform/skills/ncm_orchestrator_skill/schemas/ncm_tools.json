@@ -240,5 +240,38 @@
       "type": "object",
       "properties": {}
     }
+  },
+  {
+    "name": "ncm_orchestrate_goal",
+    "description": "Plans and executes a multi-specialist acyclic DAG via POST /v1/ncm/orchestrate.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "type": "string",
+          "description": "High-level software/scientific objective."
+        },
+        "override_steps": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "num_candidates": {
+          "type": "integer",
+          "default": 4
+        },
+        "max_retries_per_step": {
+          "type": "integer",
+          "default": 2
+        },
+        "temperature": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "goal"
+      ]
+    }
   }
 ]

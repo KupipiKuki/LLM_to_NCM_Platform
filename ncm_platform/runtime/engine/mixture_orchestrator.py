@@ -563,16 +563,56 @@ class MixtureOfSpecialistsOrchestrator:
         """
         avail = self._available_experts()
         base = set(avail) if avail else set(VALID_NCM_27_EXPERTS)
-        return sorted(base - {"task_planner_router"})
+        allow = sorted(base - {"task_planner_router"})
+        if not allow:
+            raise ValueError("Active downstream specialist allowlist is empty.")
+        return allow
+
+    def downstream_descriptions(self, allowlist: List[str]) -> Dict[str, str]:
+        """Extract canonical one-line descriptions strictly from the mounted registry
+        for every role in `allowlist`; fail closed on empty or mismatched entries.
+        """
+        if not allowlist or "task_planner_router" in allowlist:
+            raise ValueError("Invalid downstream allowlist for controller planner descriptions.")
+        experts_map = getattr(getattr(self.engine, "registry", None), "experts", None)
+        if not isinstance(experts_map, dict) or not experts_map:
+            raise ValueError("Mounted registry experts map unavailable for controller descriptions.")
+        descs: Dict[str, str] = {}
+        for role in allowlist:
+            if role not in experts_map:
+                raise ValueError(f"Allowlist role {role!r} missing from mounted registry.")
+            spec = experts_map[role]
+            desc = str(getattr(spec, "description", "") or "").strip()
+            if not desc:
+                raise ValueError(f"Mounted registry role {role!r} has an empty description.")
+            descs[role] = desc
+        return descs
 
     @staticmethod
-    def build_controller_planner_messages(goal: str, allowlist: List[str]) -> List[Dict[str, str]]:
-        """Pinned user-visible-only prompt for controller-assisted JSON DAG planning."""
-        roster_csv = ", ".join(allowlist)
+    def build_controller_planner_messages(
+        goal: str,
+        allowlist: List[str],
+        descriptions: Optional[Dict[str, str]] = None,
+    ) -> List[Dict[str, str]]:
+        """Pinned user-visible-only prompt for controller-assisted JSON DAG planning.
+        When `descriptions` is provided, appends exact canonical one-line registry descriptions
+        in stable allowlist order (v5); when None, emits names-only (v4 baseline).
+        """
+        if not allowlist or "task_planner_router" in allowlist:
+            raise ValueError("Controller planner allowlist must be non-empty and exclude task_planner_router.")
+        if descriptions is not None:
+            if set(descriptions.keys()) != set(allowlist):
+                raise ValueError("Controller planner descriptions keys do not match active allowlist.")
+            roster_block = "Allowed downstream specialists (use ONLY exact names from this list; NEVER emit task_planner_router):\n" + "\n".join(
+                f"- {role}: {descriptions[role]}" for role in allowlist
+            )
+        else:
+            roster_csv = ", ".join(allowlist)
+            roster_block = f"Allowed downstream specialists (use ONLY exact names from this list; NEVER emit task_planner_router): {roster_csv}"
         sys_msg = (
             "You are the NCM task planner controller. Decompose the user's engineering goal into a "
             "valid acyclic execution DAG JSON object.\n"
-            f"Allowed downstream specialists (use ONLY exact names from this list; NEVER emit task_planner_router): {roster_csv}\n"
+            f"{roster_block}\n"
             "Rules:\n"
             "1. Create ONE separate step per distinct stage or deliverable mentioned in the goal (typically 2-4 ordered steps; never collapse distinct stages into one step).\n"
             "2. Preserve causal ordering via `depends_on` (e.g., ingestion/schema before querying/endpoints before testing/review/CI).\n"
@@ -592,11 +632,13 @@ class MixtureOfSpecialistsOrchestrator:
         max_tokens: int = 1536,
         seed: Optional[int] = None,
         timeout_s: float = 60.0,
+        include_descriptions: bool = False,
     ) -> Tuple[List[Dict[str, Any]], str, bool, Optional[str]]:
         """Generate and validate a DAG plan using the pinned external controller planner."""
         allowlist = self.downstream_allowlist()
         valid_set = set(allowlist)
-        messages = self.build_controller_planner_messages(goal, allowlist)
+        descs = self.downstream_descriptions(allowlist) if include_descriptions else None
+        messages = self.build_controller_planner_messages(goal, allowlist, descriptions=descs)
         if self.controller_planner_fn is not None:
             raw = str(self.controller_planner_fn(goal, allowlist, messages) or "")
         else:

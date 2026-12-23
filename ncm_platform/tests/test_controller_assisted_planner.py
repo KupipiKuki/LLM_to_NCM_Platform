@@ -167,3 +167,29 @@ def test_controller_assisted_rest_and_mcp_benign_dag_and_failed_dependency_block
     assert by_id["s2"]["status"] == "blocked" and by_id["s2"]["blocked_by"] == ["s1"]
     assert by_id["s3"]["status"] == "passed" and by_id["s3"]["executed_expert"] == "git_workflow_ops"
     assert "sql_analytics" not in fail_eng.calls
+
+
+def test_v5_controller_descriptions_order_and_fail_closed_validation() -> None:
+    eng = _Stub26Engine()
+    for name, spec in eng.registry.experts.items():
+        spec.description = f"Canonical description for {name}."
+    orch = MixtureOfSpecialistsOrchestrator(eng)
+    allow = orch.downstream_allowlist()
+    assert allow == sorted(DOWNSTREAM_26)
+    descs = orch.downstream_descriptions(allow)
+    assert list(descs.keys()) == allow
+
+    msgs_names = orch.build_controller_planner_messages("Build ETL", allow, descriptions=None)
+    msgs_desc = orch.build_controller_planner_messages("Build ETL", allow, descriptions=descs)
+    assert "Canonical description for core." not in msgs_names[0]["content"]
+    assert "- core: Canonical description for core." in msgs_desc[0]["content"]
+    assert "task_planner_router" not in msgs_desc[0]["content"].split("NEVER emit task_planner_router")[1]
+
+    # Fail closed on mismatched keys, empty description, or recursive allowlist
+    with pytest.raises(ValueError):
+        orch.build_controller_planner_messages("Build ETL", allow, descriptions={"core": "only one"})
+    with pytest.raises(ValueError):
+        orch.build_controller_planner_messages("Build ETL", allow + ["task_planner_router"], descriptions=None)
+    eng.registry.experts["core"].description = ""
+    with pytest.raises(ValueError):
+        orch.downstream_descriptions(allow)
