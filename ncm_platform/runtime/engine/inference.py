@@ -172,6 +172,21 @@ class NCMInferenceEngine:
                 or "sanitize_path" in low
             ):
                 return _pick("security_sast_hardening")
+        if available_experts is None or "fastapi_backend" in available_experts:
+            if (
+                re.search(r"(?:^|\n)\s*#\s*FastAPI\s*:", text, re.IGNORECASE)
+                or "from fastapi import" in low
+                or "fastapi(" in low
+                or re.search(r"@(?:app|router)\.(?:get|post|put|delete|patch)\b", low)
+            ):
+                return _pick("fastapi_backend")
+        if available_experts is None or "api_schema_contracts" in available_experts:
+            if (
+                re.search(r"(?:^|\n)\s*#\s*API Schema\s*:", text, re.IGNORECASE)
+                or re.search(r"class\s+\w+\s*\(\s*BaseModel\s*\)", text)
+                or "pydantic" in low
+            ):
+                return _pick("api_schema_contracts")
         if available_experts is None or "structured_data_extract" in available_experts:
             if (
                 re.search(r"(?:^|\n)\s*#\s*(?:Extract|Structured Extract)\s*:", text, re.IGNORECASE)
