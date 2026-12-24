@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/KupipiKuki/Power_Systems_Simulation_Coding_assist",
+  "revision": "2be50d46a1c05cbf892c0bb0f5c0854609d6cfde",
+  "target_version": "Power Systems Simulation skill 0.1.0; target versions are in each validation record",
+  "entries": [
+    {
+      "id": "simscape-rc-transient",
+      "path": "simulation_library/examples/simscape_rc/run_simscape_rc.m",
+      "sha256": "a55662f505b05eb4f3dea28f05d2f7a9513203d94405e767bbd17077dd915666",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "owner runtime pass on MATLAB R2026a Update 2; saved waveform independently checked",
+      "rights_disposition": "Apache-2.0 repository license recorded; reference evidence only"
+    },
+    {
+      "id": "simscape-rc-validation",
+      "path": "simulation_library/examples/simscape_rc/validation.json",
+      "sha256": "b8e710a4feceea79d0fcb96b04c944d2bdf35a096de03c453a34ca2ff4fc73b1",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "605 samples; independently recomputed maximum absolute waveform error 9.922536780584273e-06 V",
+      "rights_disposition": "Public reference evidence for regression; generated model and MAT artifacts are referenced by checksum"
+    },
+    {
+      "id": "dpsim-rc-script",
+      "path": "simulation_library/examples/dpsim_rc/run_rc.py",
+      "sha256": "f131dabf114a440864d4fc2fb87576d191af25daecf56ee4d07c05a499b597a0",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "passed on DPsim 1.3.0 at 20 and 10 microsecond steps",
+      "rights_disposition": "Skill reference evidence for regression; corpus training use pending review"
+    },
+    {
+      "id": "dpsim-rc-validation",
+      "path": "simulation_library/examples/dpsim_rc/validation.json",
+      "sha256": "3d0e933f98038b7c22e764bce23504c020348f3cce737e31aec8a5a3b6d9d559",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "two fixed-step EMT waveform comparisons passed",
+      "rights_disposition": "Skill reference evidence for regression; corpus training use pending review"
+    },
+    {
+      "id": "pyspice-rc-script",
+      "path": "simulation_library/examples/pyspice_rc/run_rc.py",
+      "sha256": "d2b65b7b202984133996970f9c26704ed8219a59c273f186b367788947850b5e",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "passed with PySpice 1.5 and ngspice 45.2 compatibility warnings",
+      "rights_disposition": "Skill reference evidence for regression; corpus training use pending review"
+    },
+    {
+      "id": "pyspice-rc-validation",
+      "path": "simulation_library/examples/pyspice_rc/validation.json",
+      "sha256": "05219b37dd400563bda6e6c5f23b8dafdac2a28ecea94f1ac6fb105ffc266e5b",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "619 samples passed the analytic finite-rise RC comparison",
+      "rights_disposition": "Skill reference evidence for regression; corpus training use pending review"
+    },
+    {
+      "id": "paraemt-two-area-validation",
+      "path": "simulation_library/examples/paraemt_two_area/validation.json",
+      "sha256": "45f15edd3bece7bd2134f40ab49d14601c3fbd986b50e8c4054a38006d54c84d",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "serial EMT runs passed; near-trip waveform accuracy remains unresolved",
+      "rights_disposition": "Skill reference evidence for regression; corpus training use pending review"
+    },
+    {
+      "id": "meep-vacuum-validation",
+      "path": "simulation_library/examples/meep_vacuum/validation.json",
+      "sha256": "74c6e618430dd56c9d8004d24f6162fc4af85e65c4064c8154aeda3405d74414",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "Meep 1.29.0 passed flux balance at two mesh resolutions",
+      "rights_disposition": "Skill reference evidence for regression; corpus training use pending review"
+    },
+    {
+      "id": "openems-patch-validation",
+      "path": "simulation_library/examples/openems_patch/validation.json",
+      "sha256": "bfc6b09d0ba1fe691a391e0bdf4feebbbccd5302183f53f7f44e049a0855b460",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "openEMS 0.37.0 input-reflection mesh comparison passed",
+      "rights_disposition": "Skill reference evidence for regression; corpus training use pending review"
+    },
+    {
+      "id": "mufem-charged-cube-validation",
+      "path": "simulation_library/examples/mufem_charged_cube/validation.json",
+      "sha256": "c596d807a8cc430d3851a000c99f720e23c99e77675fdba935df615db3f8427b",
+      "use": "reference",
+      "evidence_level": "Observed-working",
+      "execution_status": "mufem 0.8.63 upstream case ran and exported a finite-energy solution",
+      "rights_disposition": "Skill reference evidence for regression; corpus training use pending review"
+    }
+  ]
+}

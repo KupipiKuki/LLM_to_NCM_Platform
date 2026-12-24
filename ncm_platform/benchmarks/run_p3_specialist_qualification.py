@@ -845,6 +845,7 @@ def run_mock_qualification(
         allowed_harvester_sources=allowed_sources,
         max_harvester_rows=10,
         seed=seed,
+        legacy_replay=True,
     )
 
     rng = random.Random(seed)
@@ -951,6 +952,7 @@ def run_live_qualification(
         max_seq_len=512,
         max_harvester_rows=max_harvester_rows,
         seed=seed,
+        legacy_replay=True,
     )
 
     # Train candidate adapter on idle GPU BEFORE starting NCM FastAPI daemon
@@ -971,6 +973,7 @@ def run_live_qualification(
         lora_r=16,
         device="cuda",
         quantization="4bit",
+        legacy_replay=True,
     )
     train_wall_s = round(time.perf_counter() - train_t0, 2)
     gc.collect()

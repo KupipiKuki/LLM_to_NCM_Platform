@@ -135,6 +135,7 @@ def train_stage2_specialist(
     weight_decay: float = 0.01,
     label_smoothing: float = 0.05,
     device: str = "auto",
+    legacy_replay: bool = False,
 ) -> Dict:
     resolved_device = ("cuda" if torch.cuda.is_available() else "cpu") if device == "auto" else device
     use_amp = resolved_device.startswith("cuda")
@@ -167,8 +168,8 @@ def train_stage2_specialist(
         print(f"Initialized '{expert_name}' from base specialist weights: {init_from_ckpt}")
 
     # 3. Deterministic 90/10 domain-only validation split BEFORE mixing replay records into train_ds
-    domain_records = load_jsonl_records(domain_jsonl_files)
-    replay_records = load_jsonl_records(replay_jsonl_files) if replay_jsonl_files else None
+    domain_records = load_jsonl_records(domain_jsonl_files, legacy_replay=legacy_replay)
+    replay_records = load_jsonl_records(replay_jsonl_files, legacy_replay=legacy_replay) if replay_jsonl_files else None
     rng = random.Random(42)
     shuffled_domain = list(domain_records)
     rng.shuffle(shuffled_domain)
@@ -331,6 +332,7 @@ def main():
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--device", type=str, default="auto")
+    parser.add_argument("--legacy-replay", action="store_true", help="reproduce a historical pre-contract run")
     args = parser.parse_args()
 
     s2, hw = {}, {}
@@ -356,6 +358,7 @@ def main():
         weight_decay=float(s2.get("weight_decay", 0.01)),
         label_smoothing=float(s2.get("label_smoothing", 0.05)),
         device=args.device,
+        legacy_replay=args.legacy_replay,
     )
 
 

@@ -42,6 +42,7 @@ def run_continual_replay(
     device: str = "cuda",
     staged_only: bool = True,
     staged_output_dir: Optional[Path] = None,
+    legacy_replay: bool = False,
 ) -> dict:
     pkg_root = Path(__file__).resolve().parents[1]
 
@@ -95,6 +96,7 @@ def run_continual_replay(
         lr=5e-5 if resume_dir is not None else 2e-4,
         device=device,
         resume_adapter_dir=resume_dir,
+        legacy_replay=legacy_replay,
     )
 
     reloaded = False
@@ -143,6 +145,7 @@ def main() -> None:
         action="store_true",
         help="Bypass default staged-only behavior and overwrite/reload live adapter.",
     )
+    parser.add_argument("--legacy-replay", action="store_true", help="reproduce a historical pre-contract run")
     args = parser.parse_args()
 
     run_continual_replay(
@@ -157,6 +160,7 @@ def main() -> None:
         device=args.device,
         staged_only=not args.allow_live_reload,
         staged_output_dir=Path(args.staged_output_dir) if args.staged_output_dir else None,
+        legacy_replay=args.legacy_replay,
     )
 
 

@@ -113,8 +113,11 @@ def train_lora_specialist(
     device: str = "cuda",
     resume_adapter_dir: Optional[Path] = None,
     quantization: str = "none",
+    legacy_replay: bool = False,
 ) -> Dict:
-    records = load_jsonl_records(jsonl_files)
+    records = load_jsonl_records(jsonl_files, legacy_replay=legacy_replay)
+    if not records:
+        raise ValueError("No training records found")
     rng = random.Random(42)
     rng.shuffle(records)
     if max_samples > 0 and len(records) > max_samples:
@@ -265,6 +268,7 @@ def main():
     parser.add_argument("--device", type=str, default="cuda")
     parser.add_argument("--resume-adapter-dir", type=str, default=None)
     parser.add_argument("--quantization", choices=("none", "4bit", "8bit"), default="none")
+    parser.add_argument("--legacy-replay", action="store_true", help="reproduce a historical pre-contract run")
     args = parser.parse_args()
 
     train_lora_specialist(
@@ -283,6 +287,7 @@ def main():
         fim_ratio=args.fim_ratio,
         device=args.device,
         quantization=args.quantization,
+        legacy_replay=args.legacy_replay,
     )
 
 

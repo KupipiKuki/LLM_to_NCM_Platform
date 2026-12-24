@@ -111,6 +111,7 @@ def train_shared_and_option_ab(device: str = "cuda") -> Dict[str, Any]:
                 lr=8e-5,
                 lora_r=16,
                 device=device,
+                legacy_replay=True,
             ),
         }
     )
@@ -134,6 +135,7 @@ def train_shared_and_option_ab(device: str = "cuda") -> Dict[str, Any]:
                 lr=8e-5,
                 lora_r=16,
                 device=device,
+                legacy_replay=True,
             ),
         }
     )
@@ -161,6 +163,7 @@ def train_shared_and_option_ab(device: str = "cuda") -> Dict[str, Any]:
                     lr=1.5e-4,
                     lora_r=16,
                     device=device,
+                    legacy_replay=True,
                 ),
             }
         )
@@ -190,6 +193,7 @@ def train_shared_and_option_ab(device: str = "cuda") -> Dict[str, Any]:
                     lr=2e-4,
                     lora_r=8,
                     device=device,
+                    legacy_replay=True,
                 ),
             }
         )

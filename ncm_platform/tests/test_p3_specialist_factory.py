@@ -165,6 +165,7 @@ def test_promote_and_freeze_corpus_quarantine_leakage_and_lineage(tmp_path: Path
     repo_recs = build_repo_sme_training_records()
     out_dir = tmp_path / "frozen"
     manifest = promote_and_freeze_corpus(
+        legacy_replay=True,
         harvester_jsonl=harv,
         repo_sme_records=repo_recs,
         held_out_paths=[blind_path],

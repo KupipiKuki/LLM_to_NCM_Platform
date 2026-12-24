@@ -1,0 +1,139 @@
+{
+  "standard": "ncm-io/1",
+  "interface": "relay_residual_peak_amps",
+  "environment": {
+    "runtime": "CPython 3.12",
+    "dependencies": {}
+  },
+  "prompt_contract": "Receive a list of complex phasors in kA and return a scalar peak magnitude in A. Return 0.0 for an empty list. Reject None and NaN.",
+  "inputs": [
+    {
+      "name": "sampled_ka",
+      "type": "list[complex]",
+      "shape": "[n] where n can be zero",
+      "units": "kA",
+      "handling": {
+        "missing": {
+          "policy": "reject",
+          "behavior": "Reject an omitted argument with TypeError."
+        },
+        "empty": {
+          "policy": "accept",
+          "behavior": "Return 0.0 A."
+        },
+        "none": {
+          "policy": "reject",
+          "behavior": "Reject a null container or element with TypeError."
+        },
+        "nan": {
+          "policy": "reject",
+          "behavior": "Reject NaN in either phasor component with ValueError."
+        }
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "name": "return",
+      "type": "float",
+      "shape": "scalar",
+      "units": "A",
+      "handling": {
+        "missing": {
+          "policy": "reject",
+          "behavior": "Every successful call produces the scalar result."
+        },
+        "empty": {
+          "policy": "not_applicable",
+          "behavior": "The result is a scalar."
+        },
+        "none": {
+          "policy": "reject",
+          "behavior": "A successful call returns a float."
+        },
+        "nan": {
+          "policy": "reject",
+          "behavior": "Reject invalid phasors before returning a result."
+        }
+      }
+    }
+  ],
+  "errors": "Raise TypeError for missing input or null container or element. Raise ValueError if a phasor component is NaN.",
+  "verification": {
+    "status": "planned",
+    "verifier": "python_ast_exec",
+    "evidence": "Draft example with proposed test identifiers",
+    "checks": [
+      {
+        "target": "interface",
+        "scenario": "normal",
+        "test": "test_residual_peak_phasor"
+      },
+      {
+        "target": "inputs.sampled_ka",
+        "scenario": "type",
+        "test": "test_inputs_type"
+      },
+      {
+        "target": "inputs.sampled_ka",
+        "scenario": "shape",
+        "test": "test_inputs_shape"
+      },
+      {
+        "target": "inputs.sampled_ka",
+        "scenario": "units",
+        "test": "test_inputs_units"
+      },
+      {
+        "target": "inputs.sampled_ka",
+        "scenario": "missing",
+        "test": "test_inputs_missing"
+      },
+      {
+        "target": "inputs.sampled_ka",
+        "scenario": "empty",
+        "test": "test_inputs_empty"
+      },
+      {
+        "target": "inputs.sampled_ka",
+        "scenario": "none",
+        "test": "test_inputs_none"
+      },
+      {
+        "target": "inputs.sampled_ka",
+        "scenario": "nan",
+        "test": "test_inputs_nan"
+      },
+      {
+        "target": "outputs.return",
+        "scenario": "type",
+        "test": "test_outputs_type"
+      },
+      {
+        "target": "outputs.return",
+        "scenario": "shape",
+        "test": "test_outputs_shape"
+      },
+      {
+        "target": "outputs.return",
+        "scenario": "units",
+        "test": "test_outputs_units"
+      },
+      {
+        "target": "outputs.return",
+        "scenario": "missing",
+        "test": "test_outputs_missing"
+      },
+      {
+        "target": "outputs.return",
+        "scenario": "none",
+        "test": "test_outputs_none"
+      },
+      {
+        "target": "outputs.return",
+        "scenario": "nan",
+        "test": "test_outputs_nan"
+      }
+    ]
+  }
+}

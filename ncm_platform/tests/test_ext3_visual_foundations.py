@@ -466,6 +466,7 @@ def test_visual_source_intake_rights_lineage_and_grouped_split_guard() -> None:
     manifest = build_visual_release_manifest(
         [good_tex, good_glb, bad_rights, bad_lineage, leaked_a, leaked_b],
         release_id="visual-pilot-rel-001",
+        legacy_replay=True,
     )
     assert manifest["accepted_count"] == 2
     assert manifest["quarantined_count"] == 4

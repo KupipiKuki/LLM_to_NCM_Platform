@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/KupipiKuki/milsoft_windmil_lua_coding_assist",
+  "revision": "4faa35c3ad7a829233a47492f55e79148803ae00",
+  "target_version": "WindMil Lua; exact WindMil build pending",
+  "entries": [
+    {
+      "id": "windmil-reference-instructions",
+      "path": "AGENTS.md",
+      "sha256": "b557081ec8256d48c1b8aa0e075e11e6b0c6f2aa40c2352ac14d881e820d5ecc",
+      "use": "reference",
+      "evidence_level": "Example-only",
+      "execution_status": "inspected-only",
+      "rights_disposition": "GPL-3.0 repository license recorded; bundled artifacts require individual review"
+    }
+  ]
+}

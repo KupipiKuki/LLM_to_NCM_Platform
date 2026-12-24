@@ -15,21 +15,32 @@ import torch
 from torch.utils.data import Dataset
 from tokenizers import Tokenizer
 
+from runtime.io_contract import validate_training_io
+
 
 MASK_ID = 0
 PAD_ID = 1
 EOS_ID = 2
 
 
-def load_jsonl_records(paths: List[Path]) -> List[Dict]:
+def load_jsonl_records(paths: List[Path], *, legacy_replay: bool = False) -> List[Dict]:
     records: List[Dict] = []
     for p in paths:
-        for line in p.read_text(encoding="utf-8").splitlines():
+        for number, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             if not line.strip():
                 continue
             rec = json.loads(line)
+            if not isinstance(rec, dict):
+                raise ValueError(f"{p}:{number}: expected a record object")
             if rec.get("full_code", "").strip() and rec.get("header", "").strip():
+                if rec.get("io_contract") is not None or not legacy_replay:
+                    try:
+                        validate_training_io(rec)
+                    except ValueError as exc:
+                        raise ValueError(f"{p}:{number}: {exc}") from exc
                 records.append(rec)
+            elif not legacy_replay:
+                raise ValueError(f"{p}:{number}: expected header and full_code")
     return records
 
 

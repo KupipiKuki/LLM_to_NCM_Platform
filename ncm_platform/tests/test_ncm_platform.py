@@ -248,16 +248,16 @@ def test_end_to_end_training_multipool_registry_and_telemetry():
         vq_b = ws / "checkpoints" / "pool_b" / "vq_b.pt"
         cfg_a = NCMConfig(domain_name="pool_a", seq_len=64, vocab_size=256, scales=(2, 4, 8, 16, 32, 64), dim=32, codebook_size=32, vq_layers=1, gen_layers=1, nhead=4)
         cfg_b = NCMConfig(domain_name="pool_b", seq_len=128, vocab_size=256, scales=(2, 4, 8, 16, 32, 64, 128), dim=32, codebook_size=32, vq_layers=1, gen_layers=1, nhead=4)
-        train_stage1_vqvae([data_a], tok_a, vq_a, cfg_a, epochs=2, batch_size=2, device="cpu")
-        train_stage1_vqvae([data_b], tok_b, vq_b, cfg_b, epochs=2, batch_size=2, device="cpu")
+        train_stage1_vqvae([data_a], tok_a, vq_a, cfg_a, epochs=2, batch_size=2, device="cpu", legacy_replay=True)
+        train_stage1_vqvae([data_b], tok_b, vq_b, cfg_b, epochs=2, batch_size=2, device="cpu", legacy_replay=True)
 
         # 3. Train Stage 2 base (`core`), transfer (`scimath`), and Pool B (`web_js`)
         core_ckpt = ws / "checkpoints" / "pool_a" / "ncm_core.pt"
         sci_ckpt = ws / "checkpoints" / "pool_a" / "ncm_scimath.pt"
         js_ckpt = ws / "checkpoints" / "pool_b" / "ncm_web_js.pt"
-        train_stage2_specialist("core", [data_a], tok_a, vq_a, core_ckpt, epochs=2, batch_size=2, device="cpu")
-        train_stage2_specialist("scimath", [data_a], tok_a, vq_a, sci_ckpt, init_from_ckpt=core_ckpt, replay_jsonl_files=[data_a], epochs=2, batch_size=2, device="cpu")
-        train_stage2_specialist("web_js", [data_b], tok_b, vq_b, js_ckpt, epochs=2, batch_size=2, device="cpu")
+        train_stage2_specialist("core", [data_a], tok_a, vq_a, core_ckpt, epochs=2, batch_size=2, device="cpu", legacy_replay=True)
+        train_stage2_specialist("scimath", [data_a], tok_a, vq_a, sci_ckpt, init_from_ckpt=core_ckpt, replay_jsonl_files=[data_a], epochs=2, batch_size=2, device="cpu", legacy_replay=True)
+        train_stage2_specialist("web_js", [data_b], tok_b, vq_b, js_ckpt, epochs=2, batch_size=2, device="cpu", legacy_replay=True)
 
         # 4. Load Multi-Pool Registry & verify Stop Gate 4 (hash lock, immutability, determinism)
         reg_path = ws / "registry.json"

@@ -18,6 +18,8 @@ import json
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
+from runtime.io_contract import VERSION, validate_io_contract
+
 
 _HEX64_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 ALLOWED_PERMITTED_USES = frozenset({"training", "evaluation", "redistribution"})
@@ -29,7 +31,7 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def validate_intake_record(record: Mapping[str, Any]) -> Tuple[bool, List[str]]:
+def validate_intake_record(record: Mapping[str, Any], *, legacy_replay: bool = False) -> Tuple[bool, List[str]]:
     """Validate rights, provenance, transformation lineage, and modality metadata for one record."""
     reasons: List[str] = []
 
@@ -77,6 +79,11 @@ def validate_intake_record(record: Mapping[str, Any]) -> Tuple[bool, List[str]]:
         reasons.append("metadata_missing:modality_metadata")
     if record.get("structural_verification_ok") is not True:
         reasons.append("structural_verification_failed")
+    if not legacy_replay or record.get("io_contract") is not None:
+        try:
+            validate_io_contract(record.get("io_contract"), require_verified=True)
+        except ValueError as exc:
+            reasons.append(f"io_contract: {exc}")
 
     return len(reasons) == 0, reasons
 
@@ -86,6 +93,7 @@ def build_visual_release_manifest(
     *,
     release_id: str,
     harvester_commit: str = "procedural-cpu-pilot-v1",
+    legacy_replay: bool = False,
 ) -> Dict[str, Any]:
     """Screen visual intake records, enforce related-group split integrity, and emit a release manifest."""
     accepted: List[Dict[str, Any]] = []
@@ -94,7 +102,7 @@ def build_visual_release_manifest(
 
     preliminary_ok: List[Dict[str, Any]] = []
     for rec in records:
-        ok, reasons = validate_intake_record(rec)
+        ok, reasons = validate_intake_record(rec, legacy_replay=legacy_replay)
         if not ok:
             quarantined.append({
                 "asset_id": rec.get("asset_id"),
@@ -131,6 +139,8 @@ def build_visual_release_manifest(
         "accepted": accepted,
         "quarantined": quarantined,
     }
+    if not legacy_replay:
+        manifest_body["io_standard"] = VERSION
     digest_payload = json.dumps(
         {k: v for k, v in manifest_body.items() if k != "created_at"},
         sort_keys=True,

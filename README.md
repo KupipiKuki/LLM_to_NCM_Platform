@@ -51,4 +51,4 @@ $env:NCM_REGISTRY_PATH = "config/registry_v31_15b_20experts.json"
 .\.venv\Scripts\python.exe -m uvicorn runtime.server.api:app --host 127.0.0.1 --port 8765
 ```
 
-- Detailed Docs: [ncm_platform README](ncm_platform/README.md) · [Operations Guide](ncm_platform/docs/NCM_OPERATIONS_AND_USER_GUIDE.md) · [Architecture & Classroom Guide](ncm_platform/docs/NCM_ARCHITECTURE_DECISIONS_AND_CLASSROOM_GUIDE.md) · [Status Tracker](ncm_platform/PROJECT_STATUS_AND_COMPLETION_TRACKER.md)
+- Detailed Docs: [ncm_platform README](ncm_platform/README.md) · [Operations Guide](ncm_platform/docs/NCM_OPERATIONS_AND_USER_GUIDE.md) · [Architecture & Classroom Guide](ncm_platform/docs/NCM_ARCHITECTURE_DECISIONS_AND_CLASSROOM_GUIDE.md) · [Mistral Vibe bridge](ncm_platform/docs/MISTRAL_CLI_BRIDGE.md) · [Status Tracker](ncm_platform/PROJECT_STATUS_AND_COMPLETION_TRACKER.md)
