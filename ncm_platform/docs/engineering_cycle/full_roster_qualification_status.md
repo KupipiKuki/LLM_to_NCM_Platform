@@ -468,6 +468,25 @@
     - **Memory & Reload:** **Peak combined host RSS = `5.574 GiB`** (`py=2.132` + `llama=3.442`, **2.43 GiB below `< 8.0 GiB`**), **Peak GPU VRAM = `7.481 GiB`**, **`4/4` pre/post deterministic reload** (`backbone_reused_on_reload: true`, `reload_ms=3725.68`), corrupt-registry rollback PASS (`26` surviving experts), REST/MCP E2E & failed-dependency blocking PASS.
   - **Registry & Promotion Status:** `registry_v32_15b_27experts.json` remains pinned (`c5c1ab8c…` / blob `0cb1b0de…`). All promotion-precondition gates (`C1`, `C2`, `C3`, WP-1–WP-4) are now closed and ready for Sol's final promotion sign-off.
 
+### 1n. ADR-1n (`mistral-5-0-flash`), Remote `main` Push Receipt, 5/12 Soak Characterization & Opt-In Scoped Serving Profile (`WP-5`)
+- **ADR-1n Ruling (`mistral-5-0-flash`, session `3f5c428d-99cc-1c48-4e0d-79bcaf12085e`):** Confirmed WP-1–WP-4 & C1–C3 closed; authorized fast-forward push of `main` (`009277a`) + annotated rollback tag `scoped-qual-26experts-f8ac730` on `3d86fa3`; authorized profile-scoped `--cache-ram 512 --no-cache-idle-slots` wiring and opt-in side-by-side serving profile `m2-qwen35-4b-ministral3-3b-26experts-scoped` while keeping `registry_v32_15b_27experts.json` (`c5c1ab8c…`) unchanged as the default profile; held full default replacement pending Sol's final sign-off.
+- **G1 — Remote Push & Rollback Tag Receipt:**
+  - `origin/main` fast-forwarded `c99c3a2..009277a` → **`009277ae37fe324f9d5c23f612572dc5086814b3`** (no force-push; `--no-ff` merge `3d86fa378e24f165e93482bf8211bae8ef096d7a` preserved).
+  - Annotated rollback tag pushed: `refs/tags/scoped-qual-26experts-f8ac730` (`40b39caaa93270a2b6983a9bb45da31d704695be` → `3d86fa378e24f165e93482bf8211bae8ef096d7a`).
+  - Registry pin verified on push tree: `registry_v32_15b_27experts.json` blob `0cb1b0de970cfc63945e7f8dd8518570c9eafc2e`, raw SHA-256 `c5c1ab8c06465608f6614145e7a5b12dab0e12fc8f21dfec13fd414b21c72a79`.
+  - Cleanup: deleted `merge/research-into-main-prep` after remote confirmation; retained `research/us-specialist-backbone` as audit source branch.
+- **5/12 Non-Success Soak Request Characterization (`controller_assisted_scoped_soak_c2_verified_14of14.json`, `f1b68f36…`):**
+  - **Req #3** (`api_schema_contracts` → `fastapi_backend` → `code_review_critique`): `["passed", "failed", "blocked"]` — step 2 failed verification under tight soak budget (`num_candidates=2, max_retries_per_step=1`); step 3 correctly blocked (`blocked_step_count=1`).
+  - **Req #8** (`shell_cli_ops` → `git_workflow_ops`): `["passed", "failed"]` — terminal step 2 failed verification under `num_candidates=2, max_retries_per_step=1`.
+  - **Req #9** (`math_pot` → `code_review_critique`): `["passed", "passed"]` — both steps executed and passed syntax/verification; `code_review_critique` emitted a structured JSON `"FAIL"` review verdict (normal review-gate rejection).
+  - **Req #11** (`bugfix_diff_patch` → `unit_test_synth` → `code_review_critique`): `["failed", "blocked", "blocked"]` — step 1 failed verification; steps 2–3 correctly blocked (`blocked_step_count=2`).
+  - **Req #12** (`regex_parsing` → `logic_reasoner` → `unit_test_synth` → `code_review_critique`): `["failed", "blocked", "blocked", "blocked"]` — step 1 failed verification; steps 2–4 correctly blocked (`blocked_step_count=3`).
+  - **Finding:** All 5 non-successes reflect expected orchestrator dependency blocking (`1+2+3 = 6` blocked steps) or normal verification/review rejection — zero crashes, zero HTTP 5xx, zero unblocked invalid steps, and zero fallbacks (`0` configured, `0` unconfigured).
+- **Opt-In Scoped Serving Profile (`m2-qwen35-4b-ministral3-3b-26experts-scoped`):**
+  - Added `ncm_platform/config/serving_profile_m2_ministral3_3b_26experts_scoped.json` (SHA-256 `c839f2eb0b2a7a528e354275481a949592ad68debee12947b361928e94402a5d`) pinning controller `Qwen3.5-4B-Q4_K_M.gguf` (`00fe7986…`), profile-scoped flags (`--ctx-size 8192 --cache-type-k q8_0 --cache-type-v q8_0 --cache-ram 512 --no-cache-idle-slots --reasoning-budget 1024 --jinja`), read-only scratch registry (`535733c7…`), allowlist `26`, and excluded role `task_planner_router`.
+  - Wired explicit opt-in selection (`--profile m2-qwen35-4b-ministral3-3b-26experts-scoped` or `NCM_SERVING_PROFILE=...`) in `ncm_platform/scripts/start_ncm_serving_stack.py` without changing the default `m1` path or global launcher defaults.
+  - **Acceptance Gates G2–G6 Verified:** `66/66` pytest passed (`29.36s`, `59` baseline + `7` launcher/profile/pin/route tests), `bwrap` self-tests `toolchain=None` and `toolchain='pandapower'` (`3.5.6`) both `all_boundaries_enforced: true`, and live **G6** launcher smoke (`results_full/controller_assisted_soak/wp5_g6_launcher_smoke.json`) **`g6_passed: true`** (`startup_s=84.91`, `26` experts loaded, `core` PASS, `regex_parsing` PASS, `/v1/ncm/orchestrate` PASS via `controller_qwen35_4b`).
+
 ---
 
 ## 2. Corpus & Toolchain Readiness Inventory (Waves 1–4)

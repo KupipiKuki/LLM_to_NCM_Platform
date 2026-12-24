@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "profile_id": "m2-qwen35-4b-ministral3-3b-26experts-scoped",
+  "status": "opt_in_scoped_qualification_candidate",
+  "architecture_label": "one_controller_planner_plus_26_ministral_specialists",
+  "qualification_baseline": {
+    "git_tag": "scoped-qual-26experts-f8ac730",
+    "git_commit": "f8ac73026b7de8626c8f901cd09187f209fbfac3",
+    "architect_decision": "mistral5-flash-adr1n-promotion-decision.md (session 3f5c428d-99cc-1c48-4e0d-79bcaf12085e)",
+    "soak_receipt_sha256": "f1b68f3673cc572968bbff975b45e9529c564eb2539dba4b96a3204369ba821e",
+    "soak_telemetry_sha256": "a28934706919f682edbe166f2173a769f163d5c02c27b574223564899e5e2f86",
+    "verified_gates": {
+      "soak_gates": "14/14 (all_gates_passed=true)",
+      "direct_specialist_surface": "26/26 direct & passed",
+      "peak_combined_host_rss_gib": 5.574,
+      "peak_gpu_vram_gib": 7.481,
+      "reload_pre_and_post": "4/4 pre and 4/4 post (backbone_reused=true)"
+    }
+  },
+  "controller": {
+    "model_alias": "Qwen3.5-4B",
+    "model_gguf": "Qwen3.5-4B-Q4_K_M.gguf",
+    "model_sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+    "planner_executor": "controller_qwen35_4b",
+    "default_ctx_size": 8192,
+    "long_context_ctx_size": 8192,
+    "cache_type_k": "q8_0",
+    "cache_type_v": "q8_0",
+    "cache_ram_mb": 512,
+    "no_cache_idle_slots": true,
+    "reasoning_budget": 1024,
+    "max_tokens": 1536,
+    "response_format": {
+      "type": "json_object"
+    },
+    "jinja_enabled": true
+  },
+  "ncm_runtime": {
+    "registry_path": "C:\\Users\\jmc53\\.ncm_backbone_research\\soak_27role\\registry_ministral3_3b_controller_assisted_26experts_scratch.json",
+    "registry_sha256": "535733c723f2af9cc2c00a8934c7b962d0c5dcc80b64b96de8e0b760be49dab7",
+    "registry_read_only": true,
+    "expected_expert_count": 26,
+    "excluded_downstream_roles": [
+      "task_planner_router"
+    ],
+    "num_candidates": 4,
+    "containment": {
+      "candidate_selection_env": "NCM_BWRAP_VERIFY=1",
+      "bwrap_flags": "--unshare-all --die-with-parent --new-session --clearenv",
+      "namespace_contract": "clean_empty_namespace_both_stages"
+    }
+  },
+  "recovery_policy": {
+    "contract_mode": "authoritative_specialist_immutable_signature",
+    "preserve_source_contract": true,
+    "retain_incumbent_candidate": true,
+    "deterministic_regex_import": true,
+    "explicit_stdlib_imports": false,
+    "ranked_fallback_order": [
+      "ast_valid",
+      "original_public_tests_passed",
+      "all_available_checks_passed"
+    ],
+    "tie_breaker": "incumbent",
+    "max_regression_tests": 2
+  }
+}

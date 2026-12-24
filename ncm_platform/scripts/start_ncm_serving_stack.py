@@ -33,6 +33,33 @@ if str(ROOT_DIR) not in sys.path:
 
 from runtime.engine.recovery_policy import load_serving_profile  # noqa: E402
 
+SCOPED_MINISTRAL_PROFILE_ID = "m2-qwen35-4b-ministral3-3b-26experts-scoped"
+NAMED_SERVING_PROFILES: Dict[str, Optional[Path]] = {
+    "default": None,
+    "m1-qwen35-4b-ncm-27experts-v1": None,
+    SCOPED_MINISTRAL_PROFILE_ID: ROOT_DIR / "config" / "serving_profile_m2_ministral3_3b_26experts_scoped.json",
+}
+
+
+def resolve_serving_profile_path(
+    profile_name: Optional[str] = None,
+    *,
+    env: Optional[Mapping[str, str]] = None,
+) -> Optional[Path]:
+    """Resolve an explicit opt-in serving profile; returns None for the unchanged m1 default."""
+    raw = profile_name
+    if raw is None:
+        source_env = os.environ if env is None else env
+        raw = source_env.get("NCM_SERVING_PROFILE", "").strip() or None
+    if raw is None:
+        return None
+    key = raw.strip()
+    if key in NAMED_SERVING_PROFILES:
+        return NAMED_SERVING_PROFILES[key]
+    raise ValueError(
+        f"Unsupported serving profile '{raw}': expected one of {sorted(NAMED_SERVING_PROFILES.keys())}"
+    )
+
 
 def compute_sha256(path: Path) -> str:
     h = hashlib.sha256()
@@ -94,6 +121,9 @@ def build_ncm_command(
     host: str = "127.0.0.1",
     port: int = 8765,
     base_env: Optional[Mapping[str, str]] = None,
+    controller_url: Optional[str] = None,
+    controller_model: Optional[str] = None,
+    controller_executor: Optional[str] = None,
 ) -> Tuple[List[str], Dict[str, str]]:
     """Construct the exact Sol-approved production FastAPI NCM command and environment."""
     cmd = [
@@ -118,6 +148,12 @@ def build_ncm_command(
     env["USE_HUB_KERNELS"] = "0"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONPATH"] = str(app_dir)
+    if controller_url:
+        env["NCM_CONTROLLER_PLANNER_URL"] = str(controller_url)
+    if controller_model:
+        env["NCM_CONTROLLER_PLANNER_MODEL"] = str(controller_model)
+    if controller_executor:
+        env["NCM_CONTROLLER_PLANNER_EXECUTOR"] = str(controller_executor)
     return cmd, env
 
 
@@ -157,9 +193,15 @@ def build_llama_command(
         str(ctrl["cache_type_k"]),
         "--cache-type-v",
         str(ctrl["cache_type_v"]),
+    ]
+    if ctrl.get("cache_ram_mb") is not None:
+        cmd.extend(["--cache-ram", str(int(ctrl["cache_ram_mb"]))])
+    if bool(ctrl.get("no_cache_idle_slots", False)):
+        cmd.append("--no-cache-idle-slots")
+    cmd.extend([
         "--reasoning-budget",
         str(int(ctrl["reasoning_budget"])),
-    ]
+    ])
     if bool(ctrl.get("jinja_enabled", True)):
         cmd.append("--jinja")
     cmd.extend(["--log-colors", "off"])
@@ -211,7 +253,13 @@ def _kill_tree(proc: Optional[subprocess.Popen]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Start the Sol-approved Qwen3.5-4B + 27-expert NCM serving stack.")
+    parser = argparse.ArgumentParser(description="Start the Sol-approved Qwen3.5-4B + NCM serving stack.")
+    parser.add_argument(
+        "--profile",
+        default=None,
+        choices=sorted(NAMED_SERVING_PROFILES.keys()),
+        help="Optional opt-in serving profile (default: m1-qwen35-4b-ncm-27experts-v1; or set NCM_SERVING_PROFILE).",
+    )
     parser.add_argument("--mode", choices=["8k", "64k"], default="8k", help="Context profile: 8k (8192) or 64k (73728).")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--ncm-port", type=int, default=8765)
@@ -226,25 +274,32 @@ def main() -> int:
     parser.add_argument("--receipt-out", type=Path, default=None, help="Optional path to write startup readiness receipt JSON.")
     args = parser.parse_args()
 
-    profile = load_serving_profile()
+    profile_path = resolve_serving_profile_path(args.profile)
+    profile = load_serving_profile(profile_path)
     venv_py = args.ncm_hold / ".venv" / "Scripts" / "python.exe"
-    registry_path = args.ncm_hold / profile["ncm_runtime"]["registry_path"]
+    raw_reg_path = Path(profile["ncm_runtime"]["registry_path"])
+    registry_path = raw_reg_path if raw_reg_path.is_absolute() else (args.ncm_hold / raw_reg_path)
     gguf_path = args.gguf_path or find_controller_gguf(args.hf_hub, profile["controller"]["model_gguf"])
 
     digests: Dict[str, str] = {}
     if not args.skip_digest_check:
-        print("Verifying pinned SHA-256 digests against serving_profile_m1_qwen35_4b.json...", flush=True)
+        print(f"Verifying pinned SHA-256 digests against {Path(profile['profile_path']).name}...", flush=True)
         digests = validate_profile_digests(profile, gguf_path=gguf_path, registry_path=registry_path)
         print("DIGESTS_VERIFIED: OK", flush=True)
 
     log_dir = args.log_dir or (args.ncm_hold / "logs")
     log_dir.mkdir(parents=True, exist_ok=True)
+    planner_executor = profile["controller"].get("planner_executor")
+    llama_url = f"http://{args.host}:{args.llama_port}"
     ncm_cmd, ncm_env = build_ncm_command(
         venv_python=venv_py,
         app_dir=ROOT_DIR,
         registry_path=registry_path,
         host=args.host,
         port=args.ncm_port,
+        controller_url=llama_url if planner_executor else None,
+        controller_model=str(profile["controller"]["model_alias"]) if planner_executor else None,
+        controller_executor=str(planner_executor) if planner_executor else None,
     )
     llama_cmd = build_llama_command(
         profile,
@@ -282,8 +337,9 @@ def main() -> int:
         health = _wait_http(f"{ncm_url}/health", timeout_s=180.0)
         prof_resp = _get_json(f"{ncm_url}/v1/ncm/serving-profile")
         posture = prof_resp.get("runtime_posture") or {}
-        if not (health.get("ready") and len(health.get("loaded_experts") or []) == 27):
-            raise RuntimeError(f"NCM server not ready with 27 experts: {health}")
+        expected_experts = int(profile["ncm_runtime"].get("expected_expert_count", 27))
+        if not (health.get("ready") and len(health.get("loaded_experts") or []) == expected_experts):
+            raise RuntimeError(f"NCM server not ready with {expected_experts} experts: {health}")
         if not (posture.get("bwrap_verify_enabled") is True and posture.get("benchmark_mode") is False):
             raise RuntimeError(f"NCM runtime posture mismatch: {posture}")
 
