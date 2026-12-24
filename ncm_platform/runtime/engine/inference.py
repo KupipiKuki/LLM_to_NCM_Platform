@@ -43,6 +43,7 @@ class GenerationResponse:
     candidate_index: int
     pool_id: str = "default"
     executed_expert: Optional[str] = None
+    generation_stats: Optional[Dict[str, Any]] = None
 
 
 class NCMInferenceEngine:
@@ -58,6 +59,7 @@ class NCMInferenceEngine:
         self.registry = registry
         self._coarse_latent_records: List[Dict[str, Any]] = []
         self._last_hf_coarse_features: List[Dict[str, Any]] = []
+        self._last_hf_generation_stats: List[Dict[str, Any]] = []
 
     def drain_coarse_latent_telemetry(self) -> List[Dict[str, Any]]:
         """Return and clear captured coarse-latent trajectory records."""
@@ -170,6 +172,21 @@ class NCMInferenceEngine:
                 or "sanitize_path" in low
             ):
                 return _pick("security_sast_hardening")
+        if available_experts is None or "fastapi_backend" in available_experts:
+            if (
+                re.search(r"(?:^|\n)\s*#\s*FastAPI\s*:", text, re.IGNORECASE)
+                or "from fastapi import" in low
+                or "fastapi(" in low
+                or re.search(r"@(?:app|router)\.(?:get|post|put|delete|patch)\b", low)
+            ):
+                return _pick("fastapi_backend")
+        if available_experts is None or "api_schema_contracts" in available_experts:
+            if (
+                re.search(r"(?:^|\n)\s*#\s*API Schema\s*:", text, re.IGNORECASE)
+                or re.search(r"class\s+\w+\s*\(\s*BaseModel\s*\)", text)
+                or "pydantic" in low
+            ):
+                return _pick("api_schema_contracts")
         if available_experts is None or "structured_data_extract" in available_experts:
             if (
                 re.search(r"(?:^|\n)\s*#\s*(?:Extract|Structured Extract)\s*:", text, re.IGNORECASE)
@@ -235,14 +252,32 @@ class NCMInferenceEngine:
         else:
             header_norm = header.rstrip() + "\n"
         if pool.backend == "hf_lora":
-            tok_len = len(pool.hf_tokenizer.encode(header_norm, add_special_tokens=False))
+            prompt_text = header_norm
+            if (
+                expert.verifier_type.lower() in ("task_planner_router", "task_planner")
+                and not header_norm.lstrip().startswith("# Allowed NCM experts")
+            ):
+                from runtime.engine.verifiers import VALID_NCM_27_EXPERTS
+                roster_csv = ", ".join(sorted(VALID_NCM_27_EXPERTS))
+                preamble = (
+                    f"# Allowed NCM experts (use ONLY exact names from this 27-expert roster): {roster_csv}\n"
+                    "# Rules: Decompose the task below into every distinct engineering stage "
+                    "(typically 2-4 ordered steps, never collapse multiple stages into 1 step). "
+                    "Assign each stage its matching canonical expert, link upstream stages via depends_on, "
+                    'and output a single valid JSON object {"steps": [{"id": "s1", "expert": "<canonical_expert>", '
+                    '"depends_on": [], "subtask": "<action>"}, ...]}.\n'
+                )
+                candidate_prompt = preamble + header_norm
+                if len(pool.hf_tokenizer.encode(candidate_prompt, add_special_tokens=False)) <= max(64, seq_len - 32):
+                    prompt_text = candidate_prompt
+            tok_len = len(pool.hf_tokenizer.encode(prompt_text, add_special_tokens=False))
             max_hdr = max(64, seq_len - 32)
             if tok_len > max_hdr:
                 raise WindowExceededError(
                     f"Header length ({tok_len} tokens) exceeds max conditioning budget ({max_hdr})."
                 )
             return HFTextCondition(
-                prompt_text=header_norm,
+                prompt_text=prompt_text,
                 prefix_text=header_norm,
                 num_candidates=num_candidates,
                 is_infill=False,
@@ -1072,12 +1107,26 @@ class NCMInferenceEngine:
         B = cond.num_candidates if num_candidates is None else num_candidates
         if cond.is_infill:
             max_new = 64 if len(cond.suffix_text.splitlines()) <= 3 else 128
+        elif getattr(expert, "max_new_tokens", None) is not None:
+            max_new = max(16, min(1024, int(expert.max_new_tokens)))
         elif expert.verifier_type.lower() == "web_ui":
             max_new = 320
         else:
             max_new = 160
 
-        inputs = hf_tok(cond.prompt_text, return_tensors="pt", add_special_tokens=False).to(self.registry.device)
+        add_bos = (
+            (not cond.is_infill)
+            and (getattr(hf_tok, "bos_token_id", None) is not None)
+            and (hf_tok.bos_token_id != getattr(hf_tok, "eos_token_id", None))
+        )
+        inputs = hf_tok(cond.prompt_text, return_tensors="pt", add_special_tokens=False)
+        if add_bos and (inputs["input_ids"].size(1) == 0 or int(inputs["input_ids"][0, 0].item()) != int(hf_tok.bos_token_id)):
+            bos_t = torch.tensor([[int(hf_tok.bos_token_id)]], dtype=inputs["input_ids"].dtype)
+            inputs["input_ids"] = torch.cat([bos_t, inputs["input_ids"]], dim=1)
+            if "attention_mask" in inputs:
+                ones = torch.ones((1, 1), dtype=inputs["attention_mask"].dtype)
+                inputs["attention_mask"] = torch.cat([ones, inputs["attention_mask"]], dim=1)
+        inputs = inputs.to(self.registry.device)
         prompt_len = inputs["input_ids"].size(1)
 
         with pool.lock:
@@ -1110,7 +1159,42 @@ class NCMInferenceEngine:
             )
 
             eos_ids = self._get_eos_token_ids(hf_tok)
+            if isinstance(eos_ids, int):
+                eos_id_set = {eos_ids}
+            elif eos_ids:
+                eos_id_set = {int(x) for x in eos_ids}
+            else:
+                eos_id_set = set()
+            pad_id = getattr(hf_tok, "pad_token_id", None)
             captured_feats: List[Dict[str, Any]] = []
+            gen_stats: List[Dict[str, Any]] = []
+
+            def _record_row_stats(row_tensor: torch.Tensor) -> str:
+                gen_slice = row_tensor[prompt_len:].tolist()
+                # Strip trailing pad tokens (only if pad_id is distinct from eos_ids)
+                trimmed = list(gen_slice)
+                if pad_id is not None and pad_id not in eos_id_set:
+                    while trimmed and trimmed[-1] == pad_id:
+                        trimmed.pop()
+                hit_eos = any(tid in eos_id_set for tid in trimmed)
+                out_tok_count = len(trimmed)
+                if hit_eos:
+                    stop_reason = "eos"
+                elif out_tok_count >= max_new:
+                    stop_reason = "length_cap"
+                else:
+                    stop_reason = "boundary_stop"
+                decoded = hf_tok.decode(row_tensor[prompt_len:], skip_special_tokens=True)
+                gen_stats.append({
+                    "prompt_tokens": int(prompt_len),
+                    "output_tokens": int(out_tok_count),
+                    "max_new_tokens": int(max_new),
+                    "stop_reason": stop_reason,
+                    "raw_chars": len(decoded),
+                    "temperature": float(temperature),
+                })
+                return decoded
+
             with ctx:
                 out_texts: List[str] = []
                 if temperature <= 1e-5 or B == 1:
@@ -1134,7 +1218,7 @@ class NCMInferenceEngine:
                     else:
                         out_ids = hf_model.generate(**inputs, **gen_kwargs)
                     for row in out_ids:
-                        out_texts.append(hf_tok.decode(row[prompt_len:], skip_special_tokens=True))
+                        out_texts.append(_record_row_stats(row))
                 else:
                     gen_kwargs = {
                         "max_new_tokens": max_new,
@@ -1157,17 +1241,24 @@ class NCMInferenceEngine:
                     else:
                         s_ids = hf_model.generate(**inputs, **gen_kwargs)
                     for row in s_ids:
-                        out_texts.append(hf_tok.decode(row[prompt_len:], skip_special_tokens=True))
+                        out_texts.append(_record_row_stats(row))
             if capture_coarse_latents:
                 self._last_hf_coarse_features = captured_feats
+            self._last_hf_generation_stats = gen_stats
 
         candidates: List[str] = []
-        for comp in out_texts:
+        for idx_c, comp in enumerate(out_texts):
             if cond.is_infill:
                 cleaned_mid = self._trim_infill_suffix_overlap(comp, cond.suffix_text, cond.prefix_text)
-                candidates.append(cond.prefix_text + cleaned_mid + cond.suffix_text)
+                assembled = cond.prefix_text + cleaned_mid + cond.suffix_text
             else:
-                candidates.append(self._trim_hf_completion(expert.verifier_type, cond.prefix_text, comp))
+                assembled = self._trim_hf_completion(expert.verifier_type, cond.prefix_text, comp)
+            if idx_c < len(self._last_hf_generation_stats):
+                self._last_hf_generation_stats[idx_c]["assembled_chars"] = len(assembled)
+                self._last_hf_generation_stats[idx_c]["assembly_empty"] = (
+                    len(assembled.strip()) <= len(cond.prefix_text.strip())
+                )
+            candidates.append(assembled)
         return candidates
 
     def generate_candidates(
@@ -1212,6 +1303,7 @@ class NCMInferenceEngine:
                 for cand in cands
             ]
 
+        collected_gen_stats: List[Dict[str, Any]] = []
         if pool.backend == "hf_lora":
             assert isinstance(cond_tokens, HFTextCondition)
             mean_entropy = 0.0
@@ -1222,6 +1314,7 @@ class NCMInferenceEngine:
                     expert, pool, cond_tokens, temperature=0.0, num_candidates=1,
                     capture_coarse_latents=capture_coarse_latents,
                 )
+                collected_gen_stats.extend(self._last_hf_generation_stats)
                 if capture_coarse_latents:
                     collected_feats.extend(self._last_hf_coarse_features)
                 greedy_ver = _verify_all(greedy_cands)
@@ -1233,6 +1326,7 @@ class NCMInferenceEngine:
                         expert, pool, cond_tokens, temperature=temp, num_candidates=cond_tokens.num_candidates - 1,
                         capture_coarse_latents=capture_coarse_latents,
                     )
+                    collected_gen_stats.extend(self._last_hf_generation_stats)
                     if capture_coarse_latents:
                         collected_feats.extend(self._last_hf_coarse_features)
                     rest_ver = _verify_all(rest_cands)
@@ -1242,6 +1336,7 @@ class NCMInferenceEngine:
                 decoded_candidates = self._generate_hf_lora_candidates(
                     expert, pool, cond_tokens, temp, capture_coarse_latents=capture_coarse_latents
                 )
+                collected_gen_stats.extend(self._last_hf_generation_stats)
                 if capture_coarse_latents:
                     collected_feats.extend(self._last_hf_coarse_features)
                 ver_results = _verify_all(decoded_candidates)
@@ -1310,6 +1405,24 @@ class NCMInferenceEngine:
                 ver_results.append(fb_ver)
                 branched_to = fallback_spec.name
 
+        def _summarize_gen_stats(sel_idx: int) -> Optional[Dict[str, Any]]:
+            if not collected_gen_stats:
+                return None
+            sel = collected_gen_stats[sel_idx] if sel_idx < len(collected_gen_stats) else collected_gen_stats[0]
+            return {
+                "prompt_tokens": sel["prompt_tokens"],
+                "max_new_tokens": sel["max_new_tokens"],
+                "selected_output_tokens": sel["output_tokens"],
+                "selected_stop_reason": sel["stop_reason"],
+                "selected_assembly_empty": bool(sel.get("assembly_empty", False)),
+                "candidates_generated": len(collected_gen_stats),
+                "length_cap_hits": sum(1 for g in collected_gen_stats if g["stop_reason"] == "length_cap"),
+                "eos_hits": sum(1 for g in collected_gen_stats if g["stop_reason"] == "eos"),
+                "boundary_stop_hits": sum(1 for g in collected_gen_stats if g["stop_reason"] == "boundary_stop"),
+                "assembly_empty_count": sum(1 for g in collected_gen_stats if g.get("assembly_empty")),
+                "per_candidate": collected_gen_stats,
+            }
+
         best_code = ""
         last_ver = VerificationResult(ast_valid=False, tests_passed=False, error="No candidates")
         selected_idx = 0
@@ -1333,6 +1446,7 @@ class NCMInferenceEngine:
                     candidate_index=idx,
                     pool_id=expert.pool_id,
                     executed_expert=cand_expert,
+                    generation_stats=_summarize_gen_stats(idx),
                 )
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -1348,6 +1462,7 @@ class NCMInferenceEngine:
             candidate_index=selected_idx,
             pool_id=expert.pool_id,
             executed_expert=selected_expert,
+            generation_stats=_summarize_gen_stats(selected_idx),
         )
 
     def generate_candidate_pool(

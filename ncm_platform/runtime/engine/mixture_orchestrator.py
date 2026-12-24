@@ -78,6 +78,7 @@ class OrchestratorOutcome:
     integration_executed: bool = False
     integration_passed: Optional[bool] = None
     integration_error: Optional[str] = None
+    planner_executor: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -86,6 +87,7 @@ class OrchestratorOutcome:
             "plan_steps": self.plan_steps,
             "plan_valid": self.plan_valid,
             "plan_error": self.plan_error,
+            "planner_executor": self.planner_executor,
             "step_results": [r.to_dict() for r in self.step_results],
             "final_review": self.final_review,
             "success": self.success,
@@ -526,9 +528,147 @@ def _route_single_function_expert(goal: str, available_experts: Optional[set[str
 class MixtureOfSpecialistsOrchestrator:
     """Autonomous multi-specialist DAG planner and executor built atop `NCMInferenceEngine`."""
 
-    def __init__(self, engine: Any, max_context_chars: int = 1400) -> None:
+    def __init__(
+        self,
+        engine: Any,
+        max_context_chars: int = 1400,
+        *,
+        controller_planner_url: Optional[str] = None,
+        controller_planner_model: Optional[str] = None,
+        controller_planner_executor: Optional[str] = None,
+        controller_planner_fn: Optional[Any] = None,
+    ) -> None:
+        import os
+
         self.engine = engine
         self.max_context_chars = max_context_chars
+        self.controller_planner_url = (
+            controller_planner_url
+            if controller_planner_url is not None
+            else (os.environ.get("NCM_CONTROLLER_PLANNER_URL") or "").strip() or None
+        )
+        self.controller_planner_model = (
+            controller_planner_model
+            or (os.environ.get("NCM_CONTROLLER_PLANNER_MODEL") or "Qwen3.5-4B").strip()
+        )
+        self.controller_planner_executor = (
+            controller_planner_executor
+            or (os.environ.get("NCM_CONTROLLER_PLANNER_EXECUTOR") or "controller_qwen35_4b").strip()
+        )
+        self.controller_planner_fn = controller_planner_fn
+
+    def downstream_allowlist(self) -> List[str]:
+        """Derive the canonical downstream specialist allowlist from the mounted registry,
+        explicitly excluding `task_planner_router` to prevent recursive self-dispatch.
+        """
+        avail = self._available_experts()
+        base = set(avail) if avail else set(VALID_NCM_27_EXPERTS)
+        allow = sorted(base - {"task_planner_router"})
+        if not allow:
+            raise ValueError("Active downstream specialist allowlist is empty.")
+        return allow
+
+    def downstream_descriptions(self, allowlist: List[str]) -> Dict[str, str]:
+        """Extract canonical one-line descriptions strictly from the mounted registry
+        for every role in `allowlist`; fail closed on empty or mismatched entries.
+        """
+        if not allowlist or "task_planner_router" in allowlist:
+            raise ValueError("Invalid downstream allowlist for controller planner descriptions.")
+        experts_map = getattr(getattr(self.engine, "registry", None), "experts", None)
+        if not isinstance(experts_map, dict) or not experts_map:
+            raise ValueError("Mounted registry experts map unavailable for controller descriptions.")
+        descs: Dict[str, str] = {}
+        for role in allowlist:
+            if role not in experts_map:
+                raise ValueError(f"Allowlist role {role!r} missing from mounted registry.")
+            spec = experts_map[role]
+            desc = str(getattr(spec, "description", "") or "").strip()
+            if not desc:
+                raise ValueError(f"Mounted registry role {role!r} has an empty description.")
+            descs[role] = desc
+        return descs
+
+    @staticmethod
+    def build_controller_planner_messages(
+        goal: str,
+        allowlist: List[str],
+        descriptions: Optional[Dict[str, str]] = None,
+    ) -> List[Dict[str, str]]:
+        """Pinned user-visible-only prompt for controller-assisted JSON DAG planning.
+        When `descriptions` is provided, appends exact canonical one-line registry descriptions
+        in stable allowlist order (v5); when None, emits names-only (v4 baseline).
+        """
+        if not allowlist or "task_planner_router" in allowlist:
+            raise ValueError("Controller planner allowlist must be non-empty and exclude task_planner_router.")
+        if descriptions is not None:
+            if set(descriptions.keys()) != set(allowlist):
+                raise ValueError("Controller planner descriptions keys do not match active allowlist.")
+            roster_block = "Allowed downstream specialists (use ONLY exact names from this list; NEVER emit task_planner_router):\n" + "\n".join(
+                f"- {role}: {descriptions[role]}" for role in allowlist
+            )
+        else:
+            roster_csv = ", ".join(allowlist)
+            roster_block = f"Allowed downstream specialists (use ONLY exact names from this list; NEVER emit task_planner_router): {roster_csv}"
+        sys_msg = (
+            "You are the NCM task planner controller. Decompose the user's engineering goal into a "
+            "valid acyclic execution DAG JSON object.\n"
+            f"{roster_block}\n"
+            "Rules:\n"
+            "1. Create ONE separate step per distinct stage or deliverable mentioned in the goal (typically 2-4 ordered steps; never collapse distinct stages into one step).\n"
+            "2. Preserve causal ordering via `depends_on` (e.g., ingestion/schema before querying/endpoints before testing/review/CI).\n"
+            "3. Every step object must have exact keys: `id` ('s1', 's2', ...), `expert` (from the allowed list), `depends_on` (list of upstream step IDs), and `subtask` (concise non-empty action).\n"
+            '4. Return ONLY a single valid JSON object: {"steps": [...]}.'
+        )
+        return [
+            {"role": "system", "content": sys_msg},
+            {"role": "user", "content": f"# Plan DAG: {goal.strip()}"},
+        ]
+
+    def plan_goal_via_controller(
+        self,
+        goal: str,
+        *,
+        temperature: float = 0.1,
+        max_tokens: int = 1536,
+        seed: Optional[int] = None,
+        timeout_s: float = 60.0,
+        include_descriptions: bool = False,
+    ) -> Tuple[List[Dict[str, Any]], str, bool, Optional[str]]:
+        """Generate and validate a DAG plan using the pinned external controller planner."""
+        allowlist = self.downstream_allowlist()
+        valid_set = set(allowlist)
+        descs = self.downstream_descriptions(allowlist) if include_descriptions else None
+        messages = self.build_controller_planner_messages(goal, allowlist, descriptions=descs)
+        if self.controller_planner_fn is not None:
+            raw = str(self.controller_planner_fn(goal, allowlist, messages) or "")
+        else:
+            import httpx
+
+            payload: Dict[str, Any] = {
+                "model": self.controller_planner_model,
+                "messages": messages,
+                "temperature": float(temperature),
+                "max_tokens": int(max_tokens),
+                "response_format": {"type": "json_object"},
+            }
+            if seed is not None:
+                payload["seed"] = int(seed)
+            url = f"{self.controller_planner_url.rstrip('/')}/v1/chat/completions"
+            with httpx.Client(timeout=timeout_s, trust_env=False) as client:
+                resp = client.post(url, json=payload)
+                resp.raise_for_status()
+                body = resp.json()
+            raw = str(((body.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+
+        ver = verify_task_planner_candidate(raw, valid_experts=valid_set)
+        if not (ver.ast_valid and ver.tests_passed):
+            return [], raw, False, ver.error or "Controller plan failed DAG verification"
+        try:
+            obj = json.loads(raw[raw.find("{") : raw.rfind("}") + 1])
+            steps = list(obj.get("steps") or [])
+        except Exception as exc:
+            return [], raw, False, f"Invalid JSON from controller planner: {exc}"
+        return steps, raw, True, None
 
     @staticmethod
     def topological_sort(steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -825,12 +965,32 @@ class MixtureOfSpecialistsOrchestrator:
         max_total_runtime_s: float = 120.0,
     ) -> OrchestratorOutcome:
         t0 = time.perf_counter()
-        raw_steps, plan_raw, plan_valid, plan_error = self.plan_goal(
-            goal=goal,
-            override_steps=override_steps,
-            num_candidates=num_candidates,
-            temperature=0.1 if temperature is None else min(0.3, temperature),
+        use_controller = (
+            override_steps is None
+            and (self.controller_planner_fn is not None or self.controller_planner_url is not None)
         )
+        if override_steps is not None:
+            planner_exec = "override_steps"
+            raw_steps, plan_raw, plan_valid, plan_error = self.plan_goal(
+                goal=goal,
+                override_steps=override_steps,
+                num_candidates=num_candidates,
+                temperature=0.1 if temperature is None else min(0.3, temperature),
+            )
+        elif use_controller:
+            planner_exec = self.controller_planner_executor
+            raw_steps, plan_raw, plan_valid, plan_error = self.plan_goal_via_controller(
+                goal=goal,
+                temperature=0.1 if temperature is None else min(0.3, temperature),
+            )
+        else:
+            planner_exec = "task_planner_router"
+            raw_steps, plan_raw, plan_valid, plan_error = self.plan_goal(
+                goal=goal,
+                override_steps=None,
+                num_candidates=num_candidates,
+                temperature=0.1 if temperature is None else min(0.3, temperature),
+            )
         if not plan_valid:
             return OrchestratorOutcome(
                 goal=goal,
@@ -838,9 +998,10 @@ class MixtureOfSpecialistsOrchestrator:
                 plan_steps=raw_steps,
                 plan_valid=False,
                 plan_error=plan_error,
+                planner_executor=planner_exec,
                 success=False,
                 total_latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
-                experts_used=["task_planner_router"],
+                experts_used=[planner_exec],
             )
 
         try:
@@ -852,9 +1013,10 @@ class MixtureOfSpecialistsOrchestrator:
                 plan_steps=raw_steps,
                 plan_valid=False,
                 plan_error=str(exc),
+                planner_executor=planner_exec,
                 success=False,
                 total_latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
-                experts_used=["task_planner_router"],
+                experts_used=[planner_exec],
             )
 
         if len(ordered_steps) > max_steps:
@@ -864,16 +1026,17 @@ class MixtureOfSpecialistsOrchestrator:
                 plan_steps=ordered_steps,
                 plan_valid=False,
                 plan_error=f"Plan exceeds max_steps ({len(ordered_steps)} > {max_steps})",
+                planner_executor=planner_exec,
                 success=False,
                 total_latency_ms=round((time.perf_counter() - t0) * 1000.0, 2),
-                experts_used=["task_planner_router"] if override_steps is None else [],
+                experts_used=[planner_exec] if override_steps is None else [],
             )
 
         step_results: List[OrchestratorStepResult] = []
         upstream_outputs: Dict[str, str] = {}
         upstream_experts: Dict[str, str] = {}
         failed_or_blocked: set[str] = set()
-        experts_used: List[str] = ["task_planner_router"] if override_steps is None else []
+        experts_used: List[str] = [planner_exec] if override_steps is None else []
 
         for step in ordered_steps:
             sid = str(step["id"])
@@ -1094,6 +1257,7 @@ class MixtureOfSpecialistsOrchestrator:
             plan_steps=ordered_steps,
             plan_valid=plan_valid,
             plan_error=plan_error,
+            planner_executor=planner_exec,
             step_results=step_results,
             final_review=final_review,
             success=all_ok,

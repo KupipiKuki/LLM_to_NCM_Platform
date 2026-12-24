@@ -165,6 +165,21 @@ MCP_TOOLS = [
         "description": "Returns the pinned promoted serving profile (m1-qwen35-4b-ncm-27experts-v1), Bubblewrap containment posture, and live registry SHA-256 digests.",
         "inputSchema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "ncm_orchestrate_goal",
+        "description": "Plans and executes a multi-specialist acyclic DAG via POST /v1/ncm/orchestrate.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "goal": {"type": "string", "description": "High-level software/scientific objective."},
+                "override_steps": {"type": "array", "items": {"type": "object"}},
+                "num_candidates": {"type": "integer", "default": 4},
+                "max_retries_per_step": {"type": "integer", "default": 2},
+                "temperature": {"type": "number"},
+            },
+            "required": ["goal"],
+        },
+    },
 ]
 
 VISUAL_MCP_TOOLS = [
@@ -266,6 +281,8 @@ def handle_tool_call(
             resp = client.post("/v1/ncm/infill", json=args, timeout=90.0)
         elif name == "ncm_ensemble_generate":
             resp = client.post("/v1/ncm/ensemble", json=args, timeout=90.0)
+        elif name == "ncm_orchestrate_goal":
+            resp = client.post("/v1/ncm/orchestrate", json=args, timeout=180.0)
         elif name == "ncm_visual_discover":
             inc = bool(args.get("include_portfolio", True))
             resp = client.get(f"/v1/ncm/visual/capabilities?include_portfolio={'true' if inc else 'false'}")
